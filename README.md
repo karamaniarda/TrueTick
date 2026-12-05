@@ -1,43 +1,64 @@
-# TrueTick (`v1.0.0-beta`)
+# TrueTick
 
-Windows 11 sistemlerde donanım topolojisini harici bağımlılık olmadan salt-okunur tespit eden ve yalnızca makineye uygun, kalıcı, tek tıkla geri alınabilir düşük gecikme ayarlarını uygulayan açık kaynaklı yerel masaüstü uygulaması.
+[English](README.md) · [Türkçe](README.tr.md)
 
-## Ne Yapar?
+TrueTick is a lightweight Windows 11 (`x64`) desktop tool that inspects your hardware topology read-only and applies reversible low-latency system tweaks—with zero background services and zero third-party dependencies.
 
-* **Evrensel Donanım & Sistem Taraması:** İşlemci çekirdek topolojisi (P-Core / E-Core ve 3+ katmanlı hibrit ayrımı), bellek kapasitesi ve SMBIOS Type 17 slot/hız bilgisi, bağlı gerçek ekran kartları (sanal ekran bağdaştırıcıları filtrelenir) ve sürücü sürümleri, sistem diski (`C:`) arayüzü ve doluluğu, gerçek monitör EDID adları ve yenileme hızları, aktif ağ bağlantısı, çalışma süresi (`Uptime`) ve etkin başlangıç uygulama sayısını doğrudan Win32/Registry üzerinden okur.
-* **Akıllı Bulgular:** Düşük Hz çalışan monitör, yüksek disk doluluğu, uzun yeniden başlatmasız çalışma süresi, kalabalık başlangıç listesi, OEM güç modu uyarısı veya masaüstünde tek kanal / düşük RAM hızı gibi somut bulguları ilgili Windows ayar kısayollarıyla listeler.
-* **Tam Şeffaflık, Korumalar & Geri Alınabilirlik:** Her optimizasyon modülü dokunacağı kayıt defteri anahtarını veya `powercfg` GUID değerini `Mevcut -> Hedef` biçiminde gösterir. Değişiklik öncesinde yalnızca değişen değerler `%LOCALAPPDATA%\TrueTick\Backups\` klasörüne modül etiketli JSON olarak yedeklenir ve Yönetici yetkisinde 24 saatte en fazla 1 kez kilitlemeyen Windows Sistem Geri Yükleme Noktası denenir. OEM kontrol yazılımları ve gelişmiş ses yazılımları otomatik tespit edilerek çakışma koruması uygulanır.
-* **Gizlilik Temiz Teşhis Raporu:** Markdown formatında kopyalanabilir/dışa aktarılabilir sistem raporu (`TrueTick_Teshis_*.md`) üretir; kullanıcı adı, bilgisayar adı veya ham profil yolu içermez.
+Built on `.NET 10` and `WPF` with no external NuGet packages.
 
-## Ne Yapmaz?
+---
 
-* **Arka Planda Çalışmaz:** Pencere kapandığında hiçbir arka plan servisi, zamanlanmış görev veya başlangıç kaydı bırakmaz ("Aç-Ayarla-Kapat").
-* **Oyun Süreçlerine Dokunmaz:** `OpenProcess`, bellek müdahalesi, sürücü yükleme veya sistem kancası (`hook`) kullanmaz; anti-cheat sistemleriyle çakışacak işlem yapmaz.
-* **Sistem ACL İzinlerini Bozmaz:** Ses hattı (`DisableSysFx`) ayarında sahiplik almaz veya ACL değiştirmez; yalnızca `SeBackupPrivilege` + `SeRestorePrivilege` ile yazar.
-* **Harici Paket / Telemetri İçermez:** Sıfır NuGet paketi ile derlenir, internete veri göndermez.
+## Design Principles
 
-## Desteklenen 7 Optimizasyon Modülü
+* **Open, apply, close:** Leaves no background process, Windows service, scheduled task, or startup entry behind.
+* **No hooks or anti-cheat conflicts:** Never calls `OpenProcess`, loads kernel drivers, or injects into games. Audio settings (`DisableSysFx`) are written using `SeBackupPrivilege` / `SeRestorePrivilege` without altering `TrustedInstaller` ACLs.
+* **Everything is reversible:** Before changing anything, TrueTick records only the values it actually modifies to `%LOCALAPPDATA%\TrueTick\Backups\` as module-tagged JSON. On elevated changes, it also attempts a non-blocking Windows System Restore Point once per 24 hours (`SRSetRestorePointW`).
+* **No telemetry:** Nothing leaves your machine. Exported Markdown reports automatically strip `%USERPROFILE%`, usernames, and hostnames.
 
-| # | Modül | Yetki | Kapsam |
-|---|---|---|---|
-| 1 | **Oyun Tepkisi & Ağ Zamanlayıcısı** | Yönetici | Ön plan kuantumu (`0x26`) ve MMCSS oyun/ağ öncelik parametreleri |
-| 2 | **NVMe SSD Gecikme Koruması** | Yönetici | Aktif güç planı (`AC`) NVMe APST uyku ve gecikme eşiklerini `0 ms` yapar |
-| 3 | **USB Çevre Birimi Güç Koruması** | Yönetici | Aktif güç planı (`AC`) USB Seçici Askıya Alma özelliğini kapatır |
-| 4 | **Hibrit İşlemci (P-Core / E-Core) Dengesi** | Yönetici | Hibrit işlemcilerde `PERFEPP1=20%` (P-Core) ve `PERFEPP=60%` (E-Core); 3+ katmanlı mimaride manuel |
-| 5 | **Çift GPU Uygulama Yönlendirmesi** | Standart | Gerçek entegre + harici çift GPU'lu sistemlerde kurulu arka plan uygulamalarını dahili GPU'ya (`GpuPreference=1;`) yönlendirir |
-| 6 | **Oyun Modu & Arka Plan Kayıt Temizliği** | Standart | Windows Oyun Modunu açar, GameDVR arka plan kaydını kapatır |
-| 7 | **Ses Hattı & Saf Stereo (`DisableSysFx`)** | Yönetici | Varsayılan ses çıkışında APO/SysFx ek DSP zincirini ACL bozmadan kapatır; gelişmiş ses yazılımı tespitinde manuel |
+---
 
-## Kaynak Koddan Derleme
+## Hardware & System Inspection
 
-Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
+TrueTick reads system state directly through Win32 APIs and the Windows Registry:
+
+* CPU core topology via `GetSystemCpuSetInformation` (detects hybrid P/E and 3+ tier layouts)
+* Memory usage (`GlobalMemoryStatusEx`) plus installed capacity, populated slots, and `MT/s` speed via SMBIOS Type 17
+* Physical GPUs and driver versions/dates, filtering out stale PCI entries and virtual display adapters (`Parsec`, `spacedesk`, `OBS`, `VMware`, `VBox`, etc.)
+* Real monitor EDID model names and active/max refresh rates (`QueryDisplayConfig`, `EnumDisplaySettingsW`)
+* System drive (`C:`) interface (`NVMe` / `SATA`) and free space, active Ethernet/Wi-Fi link speed, Windows 11 build/uptime, and enabled startup entries
+
+When issues show up—such as a monitor running below its max refresh rate, high disk usage, long uptime, crowded startup list, or single-channel RAM on desktops—they appear under **Smart Findings** with direct links to the relevant Windows settings.
+
+---
+
+## Optimization Modules
+
+TrueTick ships 7 targeted modules and disables anything that doesn't fit your machine:
+
+| # | Module | Elevation | Condition | What it changes |
+|---|---|---|---|---|
+| 1 | Game Responsiveness & Network Scheduler | Admin | All PCs | `Win32PrioritySeparation=38`, MMCSS `SystemResponsiveness=10`, `NetworkThrottlingIndex=10`, `Latency Sensitive="True"` |
+| 2 | NVMe Latency Protection | Admin | Supported power plans | Active `AC` power plan NVMe Idle Timeout and Primary/Secondary Latency Tolerance set to `0 ms` |
+| 3 | USB Power Protection | Admin | Supported power plans | Active `AC` power plan USB Selective Suspend disabled |
+| 4 | Hybrid CPU EPP Balance | Admin | Hybrid CPUs with both `PERFEPP` & `PERFEPP1` | Sets `PERFEPP1=20%` (P-Core) and `PERFEPP=60%` (E-Core); excluded from auto-apply on 3+ tier CPUs |
+| 5 | Dual GPU App Routing | Standard | Physical iGPU + dGPU | Sets `GpuPreference=1;` for installed background apps (Discord, browsers, Spotify, Steam WebHelper, Apple Music) |
+| 6 | Game Mode & DVR Cleanup | Standard | All PCs | Enables Windows Game Mode and disables background `GameDVR` capture |
+| 7 | Audio Pure Stereo (`DisableSysFx`) | Admin | Active render endpoint | Disables APO/SysFx DSP chain on the default output; excluded from auto-apply if G HUB, Sonar, Synapse, Nahimic, or Dolby Access is installed |
+
+If OEM control software (`OMEN Gaming Hub`, `Armoury Crate`, `Lenovo Vantage`, `MSI Center`) is detected, TrueTick flags it so you know switching OEM power profiles can reset `powercfg` values.
+
+---
+
+## Build & Self-Test
+
+Requirements: Windows 11 (`x64`) and the `.NET 10 SDK`.
 
 ```powershell
-# Çözüm derleme ve otomatik kenar-durum testleri (9 test)
+# Build solution and run the 9 edge-case tests
 dotnet build TrueTick.sln -c Release
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
-# Tek dosya taşınabilir (Self-Contained) yayın
+# Publish a self-contained single-file binary
 dotnet publish src/TrueTick/TrueTick.csproj -c Release -r win-x64 `
   --self-contained true `
   -p:PublishSingleFile=true `
@@ -48,18 +69,17 @@ dotnet publish src/TrueTick/TrueTick.csproj -c Release -r win-x64 `
   -o dist/TrueTick_v1.0.0-beta_Portable
 ```
 
-## Windows SmartScreen ve Bütünlük Doğrulaması (`SHA-256`)
+---
 
-Açık kaynaklı taşınabilir `.exe` dosyası ticari kod imzalama sertifikası ile imzalanmadığı için ilk çalıştırmada Windows Defender SmartScreen *"Windows kişisel bilgisayarınızı korudu"* uyarısı gösterebilir. Dosya bütünlüğünü aşağıdaki `SHA-256` özetiyle doğrulayabilir veya doğrudan kaynak koddan kendiniz derleyebilirsiniz:
+## Download & Checksum (`v1.0.0-beta`)
 
-```powershell
-Get-FileHash .\TrueTick.exe -Algorithm SHA256
-```
+Grab `TrueTick.exe` from the [Releases](https://github.com/karamaniarda/TrueTick/releases/tag/v1.0.0-beta) page. Since the open-source binary isn't signed with a commercial certificate, Windows SmartScreen may show a warning on first run; you can verify the file hash before launching or build from source above.
 
-* **Sürüm:** `v1.0.0-beta` (`win-x64`, Self-Contained Single-File)
-* **Dosya:** `TrueTick.exe`
+* **File:** `TrueTick.exe` (`win-x64`, self-contained, `61.96 MB`)
 * **SHA-256:** `EDD485F301AB25F9E88BE07F526D506A2BC83A00CCC50BD8B526FC71AE4F7D6D`
 
-## Lisans
+---
 
-Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır.
+## License
+
+[MIT](LICENSE)
