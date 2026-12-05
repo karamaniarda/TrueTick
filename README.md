@@ -6,6 +6,8 @@ TrueTick is a lightweight Windows 11 (`x64`) desktop tool that inspects your har
 
 Built on `.NET 10` and `WPF` with no external NuGet packages.
 
+**[Download TrueTick.exe (`v1.0.0-beta`, 61.96 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.0.0-beta/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.0.0-beta)
+
 ---
 
 ## Design Principles

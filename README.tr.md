@@ -6,6 +6,8 @@ Windows 11 sistemlerde donanım topolojisini harici bağımlılık olmadan salt-
 
 `.NET 10` ve `WPF` ile sıfır harici NuGet paketi kullanılarak geliştirilmiştir.
 
+**[TrueTick.exe İndir (`v1.0.0-beta`, 61.96 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.0.0-beta/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.0.0-beta)
+
 ---
 
 ## Tasarım İlkeleri
