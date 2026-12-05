@@ -1,0 +1,27 @@
+# .NET / WPF build outputs
+bin/
+obj/
+dist/
+publish/
+artifacts/
+
+# IDE & user files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# Logs & diagnostic exports
+*.log
+crash.log
+*_Teshis_*.md
+TrueTick_*.md
+
+# OS generated files
+Thumbs.db
+Desktop.ini
+.DS_Store
