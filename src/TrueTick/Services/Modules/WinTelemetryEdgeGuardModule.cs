@@ -10,7 +10,7 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Telemetri, P2P & Edge Freni";
-    public string Category => "Uzman • Arka Plan";
+    public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE72E";
@@ -22,6 +22,13 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
             || editionId.Contains("Education", StringComparison.OrdinalIgnoreCase))
             return 0;
         return 1; // Windows Home / Pro minimum supported level is 1 (Basic/Required)
+    }
+
+    internal static (bool ShouldWriteTelemetry, int EffectiveTarget, string TargetLabel) EvaluateTelemetryTarget(int? currentTelemetry, int skuTarget)
+    {
+        if (currentTelemetry.HasValue && currentTelemetry.Value <= skuTarget)
+            return (false, currentTelemetry.Value, $"{currentTelemetry.Value} (Korunur)");
+        return (true, skuTarget, skuTarget.ToString());
     }
 
     private static string ReadWindowsEditionId()
@@ -37,6 +44,8 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
         int? edgeStartup = ModuleHelpers.ReadRegDword("HKLM", EdgePolicyKey, "StartupBoostEnabled");
         int? edgeBg = ModuleHelpers.ReadRegDword("HKLM", EdgePolicyKey, "BackgroundModeEnabled");
 
+        var (_, _, telemetryTargetLabel) = EvaluateTelemetryTarget(telemetry, targetTelemetry);
+
         bool optimal = telemetry.HasValue && telemetry.Value <= targetTelemetry
             && doMode == 0
             && edgeStartup == 0
@@ -44,7 +53,7 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
 
         var rows = new List<SettingDiffRow>
         {
-            new($"AllowTelemetry ({edition})", telemetry?.ToString() ?? "Varsayılan (3)", targetTelemetry.ToString(), $@"HKLM\{DataCollectionKey}"),
+            new($"AllowTelemetry ({edition})", telemetry?.ToString() ?? "Varsayılan (3)", telemetryTargetLabel, $@"HKLM\{DataCollectionKey}"),
             new("DODownloadMode (P2P Update)", doMode?.ToString() ?? "Varsayılan (1)", "0 (Yalnız HTTP)", $@"HKLM\{DeliveryOptKey}"),
             new("Edge StartupBoostEnabled", edgeStartup?.ToString() ?? "Varsayılan (1)", "0 (Kapalı)", $@"HKLM\{EdgePolicyKey}"),
             new("Edge BackgroundModeEnabled", edgeBg?.ToString() ?? "Varsayılan (1)", "0 (Kapalı)", $@"HKLM\{EdgePolicyKey}")
@@ -54,8 +63,8 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
             Id: Id,
             Title: Title,
             Category: Category,
-            ShortSummary: "Windows telemetri paylaşımını ve Edge arka plan yükünü azaltır.",
-            EngineeringNote: $"Resmi grup politikaları ile Home/Pro'da AllowTelemetry=1 (Enterprise/Edu'da 0), DODownloadMode=0 ve Edge StartupBoost/BackgroundMode=0 ayarlar; Windows Update'i bozmaz.",
+            ShortSummary: "Arka plan veri paylaşımını ve tarayıcı ön yükleme yükünü azaltır.",
+            EngineeringNote: "Resmi grup politikaları ile Home/Pro'da AllowTelemetry<=1 (mevcut 0 ise korunur, Enterprise/Edu'da 0), DODownloadMode=0 ve Edge StartupBoost/BackgroundMode=0 ayarlar; Windows Update'i bozmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Frenli" : "Varsayılan",
             RequiresAdmin: true,
@@ -77,6 +86,9 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
         if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
 
         int targetTelemetry = GetSkuSafeTelemetryLevel(ReadWindowsEditionId());
+        int? currentTelemetry = ModuleHelpers.ReadRegDword("HKLM", DataCollectionKey, "AllowTelemetry");
+        var (shouldWriteTelemetry, effectiveTelemetry, _) = EvaluateTelemetryTarget(currentTelemetry, targetTelemetry);
+
         var staged = new OptimizationBackup
         {
             ModuleId = Id,
@@ -84,22 +96,27 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
             RequiresAdmin = true,
             RegistryEntries = new List<RegistryBackupEntry>
             {
-                BackupManager.CaptureRegistryValue("HKLM", DataCollectionKey, "AllowTelemetry", false, Id),
                 BackupManager.CaptureRegistryValue("HKLM", DeliveryOptKey, "DODownloadMode", false, Id),
                 BackupManager.CaptureRegistryValue("HKLM", EdgePolicyKey, "StartupBoostEnabled", false, Id),
                 BackupManager.CaptureRegistryValue("HKLM", EdgePolicyKey, "BackgroundModeEnabled", false, Id)
             }
         };
+        if (shouldWriteTelemetry)
+            staged.RegistryEntries.Insert(0, BackupManager.CaptureRegistryValue("HKLM", DataCollectionKey, "AllowTelemetry", false, Id));
 
         try
         {
-            ModuleHelpers.WriteRegDword("HKLM", DataCollectionKey, "AllowTelemetry", targetTelemetry);
+            if (shouldWriteTelemetry)
+                ModuleHelpers.WriteRegDword("HKLM", DataCollectionKey, "AllowTelemetry", effectiveTelemetry);
             ModuleHelpers.WriteRegDword("HKLM", DeliveryOptKey, "DODownloadMode", 0);
             ModuleHelpers.WriteRegDword("HKLM", EdgePolicyKey, "StartupBoostEnabled", 0);
             ModuleHelpers.WriteRegDword("HKLM", EdgePolicyKey, "BackgroundModeEnabled", 0);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add($"Telemetri & Edge: AllowTelemetry={targetTelemetry}, DODownloadMode=0, Edge StartupBoost/Bg=0");
+            string telemetryProof = shouldWriteTelemetry
+                ? $"AllowTelemetry={effectiveTelemetry}"
+                : $"AllowTelemetry={effectiveTelemetry} (korundu)";
+            proofLines?.Add($"Telemetri & Edge: {telemetryProof}, DODownloadMode=0, Edge StartupBoost/Bg=0");
             return new OperationResult(true, "Windows telemetri, P2P teslimat ve Edge arka plan freni uygulandı.", BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)

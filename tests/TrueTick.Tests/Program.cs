@@ -30,6 +30,18 @@ internal static class Program
         RunTest("15. .truetick.json profil dışa/içe aktarma ve bozuk şema reddi", Test15_ProfileExportImportAndSchemaRejection);
         RunTest("16. Drift tespiti + Akıllı Darboğaz kuralları (Tek kanal RAM, Uptime > 5g, Pilde/Prizde 60Hz, VPN filtresi)", Test16_DriftAndSmartBottleneckRules);
         RunTest("17. Laptop PCIe x8/x4 + Masaüstü x8 kuralı, MPO-farkındalıklı Mixed-Hz ve 10/8/2 katman simetrisi", Test17_LaptopPcieMpoMixedHzAndTierSymmetry);
+        RunTest("18. SafeTempCleanup \\.net\\ ve AppContext.BaseDirectory dışlama koruması", Test18_SafeTempCleanupDotNetAndBaseDirExclusion);
+        RunTest("19. GpuPresentationHygiene DwmDvrEnabledV1 dokunmama + masaüstü AMD iGPU EnableUlps koruması", Test19_GpuPresentationHygieneNoDwmDvrAndDesktopAmdUlpsGuard);
+        RunTest("20. HybridGpuRouting masaüstü (!IsLaptop) AutoRecommended=false + ConflictWarning koruması", Test20_HybridGpuRoutingDesktopGuard);
+        RunTest("21. WinTelemetryEdgeGuard mevcut AllowTelemetry=0 korunma (0 -> 1 yükseltmeme)", Test21_WinTelemetryPreserveZeroValue);
+        RunTest("22. DesktopCoreParkingOff homojen CPU (IsHetero=false) CPMINCORES1 atlama kuralı", Test22_DesktopCoreParkingHomogeneousSkipsCpMinCores1);
+        RunTest("23. NvidiaFvSvcModule durum etiketi netliği (Varsayılan / Frenli)", Test23_NvidiaFvSvcStateLabelClarity);
+        RunTest("24. EthernetEeeGuard Intel NIC (EEELinkAdvertisement / ULPMode / ReduceSpeedOnPowerDown) eşleşmesi", Test24_EthernetEeeIntelNicKeysMatching);
+        RunTest("25. BitLocker 5..8 Türkçe etiket eşlemesi ve lghub_agent ses yazılımı tespiti", Test25_BitLockerStatus5To8AndLgHubAudioDetection);
+        RunTest("26. Sade kategori disiplini (7 tekil kategori) ve HybridGpuRouting kartında spesifik uygulama adı olmaması", Test26_PlainCategoriesAndNoAppNamesOnHybridGpuCard);
+        RunTest("27. Akıllı kart sıralama (Pakette -> Manuel -> Aktif -> Gerekmez) ve Güvenli Temel ilerleme sayacı", Test27_SmartCardSortingAndSafeBaselineProgress);
+        RunTest("28. Darboğaz kısayolları (display_mixed_hz / disk_full) ve Önerilenleri Uygula dinamik ipucu", Test28_BottleneckShortcutsAndRecommendedToolTip);
+        RunTest("29. Servis gevşetme koruması (4 -> 3 engeli): Win11AiWidgetsBrake & OsServicesFastStartup", Test29_ServiceDisabledToManualPreservationGuard);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -796,6 +808,312 @@ internal static class Program
         var mpoDefaultCard = HardwareProbe.BuildSmartFindings(hwMpoDefault).SingleOrDefault(f => f.Key == "display_mixed_hz");
         Assert(mpoDefaultCard is not null && mpoDefaultCard.Detail.Contains("değerlendirilebilir", StringComparison.OrdinalIgnoreCase),
             "MPO aktif değilken Mixed-Hz kartı MPO ayarını önerebilmeliydi.");
+    }
+
+    private static void Test18_SafeTempCleanupDotNetAndBaseDirExclusion()
+    {
+        Assert(!SafeTempCleanupModule.IsSafeToCleanPath(@"C:\Users\test\AppData\Local\Temp\.net\TrueTick\abc123\clrjit.dll"),
+            @"\.net\ altındaki tek-dosya çıkarım DLL'i temizlikten kesinlikle hariç tutulmalıydı.");
+        Assert(!SafeTempCleanupModule.IsSafeToCleanPath(@"C:\Users\test\AppData\Local\Temp\.net"),
+            @"\.net kök klasörünün kendisi temizlikten hariç tutulmalıydı.");
+        Assert(!SafeTempCleanupModule.IsSafeToCleanPath(@"C:/Users/test/AppData/Local/Temp/.NET/TrueTick/hostfxr.dll"),
+            "Büyük/küçük harf ve eğik çizgi farkında .NET klasörü hariç tutulmalıydı.");
+
+        string activeExeFile = Path.Combine(AppContext.BaseDirectory, "TrueTick.dll");
+        Assert(!SafeTempCleanupModule.IsSafeToCleanPath(activeExeFile),
+            "Aktif AppContext.BaseDirectory içindeki dosya temizlikten hariç tutulmalıydı.");
+        Assert(!SafeTempCleanupModule.IsSafeToCleanPath(@"C:\CustomRunDir\sub\native.dll", @"C:\CustomRunDir\"),
+            "Özel activeBaseDirectory altındaki dosya hariç tutulmalıydı.");
+
+        Assert(SafeTempCleanupModule.IsSafeToCleanPath(@"C:\Users\test\AppData\Local\Temp\old_log_123.tmp", @"C:\Program Files\TrueTick\"),
+            "Normal kilitli olmayan geçici dosya temizlenebilir olmalıydı.");
+    }
+
+    private static void Test19_GpuPresentationHygieneNoDwmDvrAndDesktopAmdUlpsGuard()
+    {
+        var desktopNvWithAmdIgpu = CreateMockHardware(false, 1) with
+        {
+            IsLaptop = false,
+            IsHybridGpu = true,
+            GpuDevices = new[]
+            {
+                new GpuDeviceInfo("NVIDIA GeForce RTX 5070 Ti", "32.0", "01.01.2026", 16L * 1024 * 1024 * 1024, "0000"),
+                new GpuDeviceInfo("AMD Radeon(TM) Graphics", "32.0", "01.01.2026", 512L * 1024 * 1024, "0001")
+            }
+        };
+
+        var mod = new GpuPresentationHygieneModule();
+        var status = mod.Inspect(desktopNvWithAmdIgpu);
+        Assert(!status.DiffRows.Any(r => r.Label.Contains("DwmDvrEnabledV1", StringComparison.OrdinalIgnoreCase)),
+            "GpuPresentationHygiene NVIDIA DwmDvrEnabledV1 anahtarına dokunmamalıydı.");
+
+        Assert(!GpuPresentationHygieneModule.ShouldApplyAmdUlps(desktopNvWithAmdIgpu, desktopNvWithAmdIgpu.GpuDevices[1]),
+            "Masaüstü NVIDIA dGPU sistemde boşta duran AMD CPU iGPU için EnableUlps uygulanmamalıydı.");
+
+        var desktopAmdDgpu = new GpuDeviceInfo("AMD Radeon RX 7800 XT", "32.0", "01.01.2026", 16L * 1024 * 1024 * 1024, "0000");
+        Assert(GpuPresentationHygieneModule.ShouldApplyAmdUlps(desktopNvWithAmdIgpu, desktopAmdDgpu),
+            "Masaüstü gerçek AMD harici GPU için EnableUlps izinli olmalıydı.");
+
+        var laptopWithAmdIgpu = desktopNvWithAmdIgpu with { IsLaptop = true };
+        Assert(GpuPresentationHygieneModule.ShouldApplyAmdUlps(laptopWithAmdIgpu, laptopWithAmdIgpu.GpuDevices[1]),
+            "Laptop AMD iGPU için EnableUlps izinli olmalıydı.");
+    }
+
+    private static void Test20_HybridGpuRoutingDesktopGuard()
+    {
+        var desktopHybrid = CreateMockHardware(false, 1) with
+        {
+            IsLaptop = false,
+            IsHybridGpu = true
+        };
+
+        var (desktopAuto, desktopWarn) = HybridGpuRoutingModule.EvaluateDesktopGuard(desktopHybrid);
+        Assert(!desktopAuto, "Masaüstü PC'de (!IsLaptop) hybrid_gpu_routing AutoRecommended=false olmalıydı.");
+        Assert(!string.IsNullOrWhiteSpace(desktopWarn) && desktopWarn.Contains("PCIe", StringComparison.OrdinalIgnoreCase),
+            "Masaüstü PC'de hybrid_gpu_routing açık PCIe kopyalama uyarısı (ConflictWarning) içermeliydi.");
+
+        var inspectedDesktop = new HybridGpuRoutingModule().Inspect(desktopHybrid);
+        Assert(!inspectedDesktop.AutoRecommended && !string.IsNullOrWhiteSpace(inspectedDesktop.ConflictWarning),
+            "Inspect çıktısı masaüstü PC'de AutoRecommended=false ve ConflictWarning dönmeliydi.");
+
+        var laptopHybrid = desktopHybrid with { IsLaptop = true };
+        var (laptopAuto, laptopWarn) = HybridGpuRoutingModule.EvaluateDesktopGuard(laptopHybrid);
+        Assert(laptopAuto && laptopWarn is null, "Laptop hibrit GPU'da AutoRecommended=true ve uyarı null olmalıydı.");
+    }
+
+    private static void Test21_WinTelemetryPreserveZeroValue()
+    {
+        var (writeWhenZero, effZero, labelZero) = WinTelemetryEdgeGuardModule.EvaluateTelemetryTarget(0, 1);
+        Assert(!writeWhenZero && effZero == 0 && labelZero.Contains("0") && labelZero.Contains("Korunur", StringComparison.OrdinalIgnoreCase),
+            "Mevcut AllowTelemetry=0 iken 1'e yükseltilmemeli ve korunduğu belirtilmeliydi.");
+
+        var (writeWhenEqual, effEqual, _) = WinTelemetryEdgeGuardModule.EvaluateTelemetryTarget(1, 1);
+        Assert(!writeWhenEqual && effEqual == 1, "Mevcut AllowTelemetry=1 hedefle eşitken üzerine yazılmamalıydı.");
+
+        var (writeWhenThree, effThree, labelThree) = WinTelemetryEdgeGuardModule.EvaluateTelemetryTarget(3, 1);
+        Assert(writeWhenThree && effThree == 1 && labelThree == "1", "Mevcut AllowTelemetry=3 iken hedef 1 yazılmalıydı.");
+
+        var (writeWhenNull, effNull, _) = WinTelemetryEdgeGuardModule.EvaluateTelemetryTarget(null, 1);
+        Assert(writeWhenNull && effNull == 1, "AllowTelemetry yokken hedef 1 yazılmalıydı.");
+    }
+
+    private static void Test22_DesktopCoreParkingHomogeneousSkipsCpMinCores1()
+    {
+        var (homogOptimal, homogRows) = DesktopCoreParkingOffModule.EvaluateParkingStatus(
+            isHetero: false, cp0: 100, cp1: 0, aspm: 0);
+        Assert(homogOptimal, "Homojen CPU'da CPMINCORES=100 ve ASPM=0 iken CPMINCORES1=0 yüzünden suboptimal sayılmamalıydı.");
+        Assert(!homogRows.Any(r => r.Label.Contains("CPMINCORES1", StringComparison.OrdinalIgnoreCase)),
+            "Homojen CPU'da CPMINCORES1 satırı DiffRows içinde yer almamalıydı.");
+
+        var (heteroOptimal, heteroRows) = DesktopCoreParkingOffModule.EvaluateParkingStatus(
+            isHetero: true, cp0: 100, cp1: 0, aspm: 0);
+        Assert(!heteroOptimal, "Hibrit CPU'da CPMINCORES1=0 iken suboptimal dönmeliydi.");
+        Assert(heteroRows.Any(r => r.Label.Contains("CPMINCORES1", StringComparison.OrdinalIgnoreCase)),
+            "Hibrit CPU'da CPMINCORES1 satırı DiffRows içinde yer almalıydı.");
+    }
+
+    private static void Test23_NvidiaFvSvcStateLabelClarity()
+    {
+        var (notAppliedState, notAppliedLabel) = NvidiaFvSvcModule.EvaluateServiceState(
+            ServiceNative.StartTypeManual, running: true);
+        Assert(notAppliedState == ModuleState.Improvable
+            && string.Equals(notAppliedLabel, "Varsayılan", StringComparison.Ordinal)
+            && !string.Equals(notAppliedLabel, "Aktif", StringComparison.OrdinalIgnoreCase),
+            $"FvSvc çalışırken (modül uygulanmamışken) etiket 'Varsayılan' olmalıydı; gerçek='{notAppliedLabel}'");
+
+        var (appliedState, appliedLabel) = NvidiaFvSvcModule.EvaluateServiceState(
+            ServiceNative.StartTypeDisabled, running: false);
+        Assert(appliedState == ModuleState.Optimal && string.Equals(appliedLabel, "Frenli", StringComparison.Ordinal),
+            $"FvSvc devre dışı + durdurulmuşken etiket 'Frenli' olmalıydı; gerçek='{appliedLabel}'");
+    }
+
+    private static void Test24_EthernetEeeIntelNicKeysMatching()
+    {
+        var intelAdapterKeys = new[]
+        {
+            "EEELinkAdvertisement",
+            "ULPMode",
+            "ReduceSpeedOnPowerDown",
+            "*FlowControl",
+            "*InterruptModeration"
+        };
+
+        var matched = EthernetEeeGuardModule.MatchSupportedEeeParams(intelAdapterKeys);
+        Assert(matched.Count == 3
+            && matched.Contains("EEELinkAdvertisement")
+            && matched.Contains("ULPMode")
+            && matched.Contains("ReduceSpeedOnPowerDown"),
+            $"Intel NIC'te yalnızca 3 resmi EEE anahtarı eşleşmeliydi; gerçek={string.Join(",", matched)}");
+        Assert(!matched.Contains("*EEE") && !matched.Contains("GigaLite"),
+            "Adaptörde bulunmayan Realtek anahtarları uydurulmamalıydı.");
+        Assert(!matched.Contains("*FlowControl") && !matched.Contains("*InterruptModeration"),
+            "*FlowControl ve *InterruptModeration EEE listesine dahil edilmemeliydi.");
+    }
+
+    private static void Test25_BitLockerStatus5To8AndLgHubAudioDetection()
+    {
+        Assert(HardwareProbe.MapBitLockerStatus(5) == ("Duraklatıldı", false), "BitLocker 5 eşlemesi hatalı.");
+        Assert(HardwareProbe.MapBitLockerStatus(6) == ("Kilitli", true), "BitLocker 6 eşlemesi hatalı.");
+        Assert(HardwareProbe.MapBitLockerStatus(7) == ("Etkinleştirme Bekliyor", false), "BitLocker 7 eşlemesi hatalı.");
+        Assert(HardwareProbe.MapBitLockerStatus(8) == ("Kısmi Şifreli", true), "BitLocker 8 eşlemesi hatalı.");
+
+        var (_, audioSuites) = HardwareProbe.MatchSoftwareSuites(new[] { "lghub_agent" }, Array.Empty<string>());
+        Assert(audioSuites.Contains("Logitech G HUB"), "lghub_agent servisi Logitech G HUB olarak tanınmalıydı.");
+    }
+
+    private static void Test26_PlainCategoriesAndNoAppNamesOnHybridGpuCard()
+    {
+        var allowedCategories = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Giriş", "Görüntü", "Sistem", "Disk", "Ağ", "Ses", "Bakım"
+        };
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"TrueTickTests_{Guid.NewGuid():N}");
+        try
+        {
+            var engine = new OptimizationEngine(new BackupManager(Path.Combine(tempDir, "Backups")));
+            var snap = CreateMockHardware(true, 2) with { IsLaptop = true, IsHybridGpu = true };
+            var mods = engine.InspectAll(snap);
+
+            Assert(mods.Count == 20, $"20 modül bekleniyordu; gerçek={mods.Count}");
+            foreach (var m in mods)
+            {
+                Assert(allowedCategories.Contains(m.Category),
+                    $"Modül '{m.Id}' izin verilen 7 tekil kategoriden birine sahip olmalıydı; gerçek='{m.Category}'");
+            }
+
+            var hybrid = mods.Single(m => m.Id == OptimizationEngine.ModHybridGpuRouting);
+            Assert(!hybrid.ShortSummary.Contains("Discord", StringComparison.OrdinalIgnoreCase)
+                && !hybrid.ShortSummary.Contains("Spotify", StringComparison.OrdinalIgnoreCase)
+                && !hybrid.ShortSummary.Contains("Tarayıcı", StringComparison.OrdinalIgnoreCase),
+                $"HybridGpuRouting kart özeti spesifik uygulama adları içermemeliydi; gerçek='{hybrid.ShortSummary}'");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static void Test27_SmartCardSortingAndSafeBaselineProgress()
+    {
+        static OptimizationModuleStatus Make(string id, string title, string cat, ModuleState state, bool autoRec, ModuleTier tier = ModuleTier.Recommended) =>
+            new(id, title, cat, "Özet", "Not", state, state.ToString(), true,
+                Array.Empty<SettingDiffRow>(), Array.Empty<string>(), autoRec, null, tier);
+
+        var input = new List<OptimizationModuleStatus>
+        {
+            Make("na_disk", "Gerekmez Disk", "Disk", ModuleState.NotApplicable, true),
+            Make("opt_sys", "Aktif Sistem", "Sistem", ModuleState.Optimal, true),
+            Make("man_audio", "Manuel Ses", "Ses", ModuleState.Improvable, false),
+            Make("pkg_net", "Pakette Ağ", "Ağ", ModuleState.Improvable, true),
+            Make("pkg_input", "Pakette Giriş", "Giriş", ModuleState.Improvable, true),
+            Make("opt_manual", "Aktif Manuel", "Görüntü", ModuleState.Optimal, false),
+            Make("opt_optional", "İsteğe Bağlı", "Sistem", ModuleState.Optimal, false, ModuleTier.Optional),
+            Make("maint_temp", "Bakım", "Bakım", ModuleState.Improvable, false, ModuleTier.Maintenance)
+        };
+
+        var orderedRec = OptimizationEngine.OrderTierModulesForScan(input.Where(m => m.Tier == ModuleTier.Recommended));
+        var ids = orderedRec.Select(m => m.Id).ToList();
+        var expected = new[] { "pkg_input", "pkg_net", "man_audio", "opt_manual", "opt_sys", "na_disk" };
+        Assert(ids.SequenceEqual(expected),
+            $"Beklenen sıralama [{string.Join(", ", expected)}], gerçek [{string.Join(", ", ids)}]");
+
+        // Safe baseline progress counts ONLY Recommended + AutoRecommended + != NotApplicable:
+        // Eligible = { opt_sys (Optimal), pkg_net (Improvable), pkg_input (Improvable) } -> 1 / 3
+        var (ready, total) = OptimizationEngine.CalculateSafeBaselineProgress(input);
+        Assert(ready == 1 && total == 3,
+            $"Güvenli Temel sayacı yalnızca Pakette + uygulanabilir modülleri saymalıydı (1/3); gerçek={ready}/{total}");
+    }
+
+    private static void Test28_BottleneckShortcutsAndRecommendedToolTip()
+    {
+        var hw = CreateMockHardware(false, 1) with
+        {
+            StorageC = new StorageSnapshot("C:", "Mock NVMe", "NVMe", 500, 20, 96),
+            Displays = new[]
+            {
+                new DisplayDiagnostic(@"\\.\DISPLAY1", "DISPLAY1 (Dahili)", 2560, 1440, 240, 240, true, false, true),
+                new DisplayDiagnostic(@"\\.\DISPLAY2", "DISPLAY2 (Harici)", 1920, 1080, 144, 144, false, false, false)
+            }
+        };
+
+        var findings = HardwareProbe.BuildSmartFindings(hw, 2);
+        var mixedHz = findings.SingleOrDefault(f => f.Key == "display_mixed_hz");
+        Assert(mixedHz is not null && mixedHz.ActionKey == "open_display" && !string.IsNullOrWhiteSpace(mixedHz.ActionLabel),
+            "display_mixed_hz kartı open_display kısayoluna sahip olmalıydı.");
+
+        var diskFull = findings.SingleOrDefault(f => f.Key == "disk_full");
+        Assert(diskFull is not null && diskFull.ActionKey == "open_storage" && !string.IsNullOrWhiteSpace(diskFull.ActionLabel),
+            "disk_full kartı open_storage kısayoluna sahip olmalıydı.");
+
+        var mods = new List<OptimizationModuleStatus>
+        {
+            new("a", "Fare Hassasiyeti", "Giriş", "s", "e", ModuleState.Improvable, "İyileştirilebilir", false,
+                Array.Empty<SettingDiffRow>(), Array.Empty<string>(), true, null, ModuleTier.Recommended),
+            new("b", "Manuel Ses", "Ses", "s", "e", ModuleState.Improvable, "İyileştirilebilir", true,
+                Array.Empty<SettingDiffRow>(), Array.Empty<string>(), false, null, ModuleTier.Recommended),
+            new("c", "NVMe Güç", "Disk", "s", "e", ModuleState.Improvable, "İyileştirilebilir", true,
+                Array.Empty<SettingDiffRow>(), Array.Empty<string>(), true, null, ModuleTier.Recommended)
+        };
+
+        string tip = OptimizationEngine.BuildRecommendedApplyToolTip(mods);
+        Assert(tip.Contains("• Fare Hassasiyeti") && tip.Contains("• NVMe Güç") && !tip.Contains("Manuel Ses"),
+            $"Önerilenleri Uygula ipucu yalnızca Pakette bekleyen modülleri listelemeliydi; gerçek='{tip}'");
+    }
+
+    private static void Test29_ServiceDisabledToManualPreservationGuard()
+    {
+        // 1. Core shared rule: current=4, target=3 -> compliant, no write, "Devre Dışı (4) (Korunur)"
+        var guard = ServiceNative.EvaluateStartTypeTarget(ServiceNative.StartTypeDisabled, ServiceNative.StartTypeManual);
+        Assert(guard.IsCompliant && !guard.ShouldWrite && guard.TargetLabel == "Devre Dışı (4) (Korunur)",
+            $"4 -> 3 koruması başarısız: compliant={guard.IsCompliant}, shouldWrite={guard.ShouldWrite}, label='{guard.TargetLabel}'");
+
+        var autoToManual = ServiceNative.EvaluateStartTypeTarget(ServiceNative.StartTypeAutomatic, ServiceNative.StartTypeManual);
+        Assert(!autoToManual.IsCompliant && autoToManual.ShouldWrite && autoToManual.TargetLabel == "Elle (3)",
+            $"2 -> 3 hedefi yazılmalıydı: compliant={autoToManual.IsCompliant}, shouldWrite={autoToManual.ShouldWrite}, label='{autoToManual.TargetLabel}'");
+
+        var manualToDisabled = ServiceNative.EvaluateStartTypeTarget(ServiceNative.StartTypeManual, ServiceNative.StartTypeDisabled);
+        Assert(!manualToDisabled.IsCompliant && manualToDisabled.ShouldWrite && manualToDisabled.TargetLabel == "Devre Dışı (4)",
+            $"3 -> 4 hedefi yazılmalıydı: compliant={manualToDisabled.IsCompliant}, shouldWrite={manualToDisabled.ShouldWrite}");
+
+        // 2. Win11AiWidgetsBrakeModule: WSAIFabricSvc already Disabled (4) -> optimal=true, no write, preserved label
+        var (aiOpt, aiWrite, aiRow) = Win11AiWidgetsBrakeModule.EvaluateState(
+            clickToDo: 1, aiData: 1, taskbarDa: 0, hasAiSvc: true, aiSvcStart: ServiceNative.StartTypeDisabled);
+        Assert(aiOpt && !aiWrite && aiRow is not null
+            && aiRow.CurrentValue == "Devre Dışı (4)"
+            && aiRow.TargetValue == "Devre Dışı (4) (Korunur)",
+            $"Win11AiWidgetsBrake WSAIFabricSvc=4 iken korunmalıydı: opt={aiOpt}, write={aiWrite}, target='{aiRow?.TargetValue}'");
+
+        // 3. OsServicesFastStartupModule: WerSvc=4, InventorySvc=4, DiagTrack=4, SysMain=4 -> optimal=true, zero writes, preserved labels
+        var allReadyStates = new (string Name, int TargetStartType, int? CurrentStartType)[]
+        {
+            ("DiagTrack", ServiceNative.StartTypeDisabled, ServiceNative.StartTypeDisabled),
+            ("WerSvc", ServiceNative.StartTypeManual, ServiceNative.StartTypeDisabled),
+            ("InventorySvc", ServiceNative.StartTypeManual, ServiceNative.StartTypeDisabled),
+            ("SysMain", ServiceNative.StartTypeDisabled, ServiceNative.StartTypeDisabled)
+        };
+        var (osOpt, osRows, osToWrite) = OsServicesFastStartupModule.EvaluateState(
+            hiberboot: 0, lastAccess: unchecked((int)0x80000001), allReadyStates);
+        Assert(osOpt, "WerSvc ve InventorySvc zaten Devre Dışı (4) iken OsServicesFastStartup optimal sayılmalıydı.");
+        Assert(osToWrite.Count == 0, $"Zaten uyumlu/korunan servislerde yazma listesi boş olmalıydı; gerçek={osToWrite.Count}");
+
+        var werRow = osRows.Single(r => r.Label == "Servis: WerSvc");
+        var invRow = osRows.Single(r => r.Label == "Servis: InventorySvc");
+        Assert(werRow.CurrentValue == "Devre Dışı (4)" && werRow.TargetValue == "Devre Dışı (4) (Korunur)",
+            $"WerSvc DiffRow korunur etiketi bekleniyordu; gerçek='{werRow.TargetValue}'");
+        Assert(invRow.CurrentValue == "Devre Dışı (4)" && invRow.TargetValue == "Devre Dışı (4) (Korunur)",
+            $"InventorySvc DiffRow korunur etiketi bekleniyordu; gerçek='{invRow.TargetValue}'");
+
+        // 4. Partial case: DiagTrack=2 (needs write), WerSvc=4 (must be skipped/preserved)
+        var mixedStates = new (string Name, int TargetStartType, int? CurrentStartType)[]
+        {
+            ("DiagTrack", ServiceNative.StartTypeDisabled, ServiceNative.StartTypeAutomatic),
+            ("WerSvc", ServiceNative.StartTypeManual, ServiceNative.StartTypeDisabled),
+            ("InventorySvc", ServiceNative.StartTypeManual, ServiceNative.StartTypeManual)
+        };
+        var (mixOpt, _, mixToWrite) = OsServicesFastStartupModule.EvaluateState(0, unchecked((int)0x80000001), mixedStates);
+        Assert(!mixOpt && mixToWrite.Count == 1 && mixToWrite[0].Name == "DiagTrack",
+            $"Yalnızca DiagTrack yazma listesinde olmalıydı; gerçek=[{string.Join(",", mixToWrite.Select(x => x.Name))}]");
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

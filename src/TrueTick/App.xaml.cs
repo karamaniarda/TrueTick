@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -11,9 +13,24 @@ namespace TrueTick;
 public partial class App : Application
 {
     private const int ATTACH_PARENT_PROCESS = -1;
+    private const int SW_SHOW = 5;
+    private const int SW_RESTORE = 9;
+    private const string SingleInstanceMutexName = @"Local\TrueTick_SingleInstance_v1";
+
+    private Mutex? _singleInstanceMutex;
+    private bool _ownsSingleInstanceMutex;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool AttachConsole(int dwProcessId);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -28,10 +45,102 @@ public partial class App : Application
             return;
         }
 
+        bool isElevating = e.Args is not null
+            && e.Args.Any(a => string.Equals(a, "--elevating", StringComparison.OrdinalIgnoreCase));
+
+        if (!TryAcquireSingleInstanceMutex(isElevating))
+        {
+            BringExistingInstanceToFront();
+            Shutdown(0);
+            return;
+        }
+
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         var win = new MainWindow();
         MainWindow = win;
         win.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        ReleaseSingleInstanceMutex();
+        base.OnExit(e);
+    }
+
+    private bool TryAcquireSingleInstanceMutex(bool isElevating)
+    {
+        try
+        {
+            var mutex = new Mutex(initiallyOwned: false, SingleInstanceMutexName);
+            bool acquired;
+            try
+            {
+                acquired = mutex.WaitOne(isElevating ? 3000 : 0, exitContext: false);
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+
+            if (acquired)
+            {
+                _singleInstanceMutex = mutex;
+                _ownsSingleInstanceMutex = true;
+                return true;
+            }
+
+            mutex.Dispose();
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private void ReleaseSingleInstanceMutex()
+    {
+        var mutex = _singleInstanceMutex;
+        _singleInstanceMutex = null;
+        bool owns = _ownsSingleInstanceMutex;
+        _ownsSingleInstanceMutex = false;
+
+        if (mutex is null) return;
+        try
+        {
+            if (owns) mutex.ReleaseMutex();
+        }
+        catch { }
+        finally
+        {
+            try { mutex.Dispose(); } catch { }
+        }
+    }
+
+    private static void BringExistingInstanceToFront()
+    {
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            foreach (var proc in Process.GetProcessesByName(current.ProcessName))
+            {
+                try
+                {
+                    if (proc.Id == current.Id) continue;
+                    IntPtr hWnd = proc.MainWindowHandle;
+                    if (hWnd == IntPtr.Zero) continue;
+                    ShowWindow(hWnd, IsIconic(hWnd) ? SW_RESTORE : SW_SHOW);
+                    SetForegroundWindow(hWnd);
+                    break;
+                }
+                catch { }
+                finally
+                {
+                    proc.Dispose();
+                }
+            }
+        }
+        catch { }
     }
 
     private static bool TryHandleCli(string[] args, out int exitCode)
@@ -177,7 +286,7 @@ public partial class App : Application
         {
             Directory.CreateDirectory(dir);
             var sb = new StringBuilder();
-            sb.AppendLine($"=== [{DateTime.Now:yyyy-MM-dd HH:mm:ss}] TrueTick v1.1.0 ({source}) ===");
+            sb.AppendLine($"=== [{DateTime.Now:yyyy-MM-dd HH:mm:ss}] TrueTick v1.1.1 ({source}) ===");
             sb.AppendLine($"{ex.GetType().FullName}: {ex.Message}");
             sb.AppendLine(ex.StackTrace ?? "(Yığın izi yok)");
             if (ex.InnerException is not null)

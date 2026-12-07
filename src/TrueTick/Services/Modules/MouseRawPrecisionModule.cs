@@ -16,7 +16,7 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Doğrudan Fare Hassasiyeti";
-    public string Category => "Giriş & Tepki";
+    public string Category => "Giriş";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => false;
     public string IconGlyph => "\uE962";

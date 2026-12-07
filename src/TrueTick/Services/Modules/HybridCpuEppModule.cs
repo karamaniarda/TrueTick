@@ -6,7 +6,7 @@ public sealed class HybridCpuEppModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Hibrit İşlemci Dengesi";
-    public string Category => "İşlemci & Güç";
+    public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE950";
@@ -38,8 +38,8 @@ public sealed class HybridCpuEppModule : IOptimizationModule
             return new OptimizationModuleStatus(
                 Id: ModuleId,
                 Title: "Hibrit İşlemci Dengesi",
-                Category: "İşlemci & Güç",
-                ShortSummary: "Homojen işlemcide hibrit çekirdek ayrımı gerekmez.",
+                Category: "Sistem",
+                ShortSummary: "Standart işlemcide hibrit çekirdek ayrımı gerekmez.",
                 EngineeringNote: "Bu modül yalnızca heterojen (P-Core / E-Core) işlemcilerde etkindir.",
                 State: ModuleState.NotApplicable,
                 StateLabel: "Uygulanamaz",
@@ -56,8 +56,8 @@ public sealed class HybridCpuEppModule : IOptimizationModule
             return new OptimizationModuleStatus(
                 Id: ModuleId,
                 Title: "Hibrit İşlemci Dengesi",
-                Category: "İşlemci & Güç",
-                ShortSummary: "Aktif güç planı ayrı hibrit çekirdek ayarlarını desteklemiyor.",
+                Category: "Sistem",
+                ShortSummary: "Aktif güç planı hibrit çekirdek ayarlarını desteklemiyor.",
                 EngineeringNote: "Hem Class 0 (PERFEPP) hem Class 1 (PERFEPP1) doğrulanamadığı için bu sistemde otomatik uygulanmaz.",
                 State: ModuleState.NotApplicable,
                 StateLabel: "Uygulanamaz",
@@ -109,8 +109,8 @@ public sealed class HybridCpuEppModule : IOptimizationModule
         return new OptimizationModuleStatus(
             Id: ModuleId,
             Title: "Hibrit İşlemci Dengesi",
-            Category: "İşlemci & Güç",
-            ShortSummary: "Performans çekirdeklerini hızlandırır, verimlilik sessizliğini korur.",
+            Category: "Sistem",
+            ShortSummary: "Performans çekirdeklerini hızlandırır, boşta sessizliği korur.",
             EngineeringNote: "Yalnızca aktif planda PERFEPP=%60, PERFEPP1=%20, Class 1 P-Core LATENCYHINTEPP1=%0 ve LATENCYHINTPERF1=%100 ayarlar; Class 0 E-Core gecikme ipuçlarına ve çekirdek park etmeye dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Optimal" : "İyileştirilebilir",

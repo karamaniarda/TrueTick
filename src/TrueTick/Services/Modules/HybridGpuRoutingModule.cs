@@ -11,7 +11,7 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Arka Plan Uygulama GPU Ayrımı";
-    public string Category => "Hibrit GPU & Sessizlik";
+    public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => false;
     public string IconGlyph => "\uE7F4";
@@ -177,7 +177,7 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
                 Id: Id,
                 Title: Title,
                 Category: Category,
-                ShortSummary: "Tek GPU'lu sistemlerde uygulama GPU ayrımı gerekmez.",
+                ShortSummary: "Tek ekran kartlı sistemlerde uygulama ayrımı gerekmez.",
                 EngineeringNote: "Bu modül yalnızca dahili (iGPU) + harici (dGPU) çift grafik mimarisine sahip sistemlerde etkindir.",
                 State: ModuleState.NotApplicable,
                 StateLabel: "Uygulanamaz",
@@ -234,25 +234,41 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
         }
 
         bool optimal = alreadyOk == targets.Count && staleEntries.Count == 0 && !spotifyNeedsRepair;
-        string? warn = spotifyNeedsRepair && spotifyRunning
+        var (autoRecommended, desktopWarn) = EvaluateDesktopGuard(hw);
+
+        string? spotifyWarn = spotifyNeedsRepair && spotifyRunning
             ? "Not: Spotify şu an çalışıyor; ui.hardware_acceleration onarımı için Spotify kapalıyken tekrar uygulayabilirsiniz."
             : null;
+        string? warn = desktopWarn is not null && spotifyWarn is not null
+            ? $"{desktopWarn} {spotifyWarn}"
+            : desktopWarn ?? spotifyWarn;
 
         return new OptimizationModuleStatus(
             Id: Id,
             Title: Title,
             Category: Category,
-            ShortSummary: $"Tarayıcı, Discord ve Spotify'ı dahili GPU'ya yönlendirir ({alreadyOk}/{targets.Count}).",
+            ShortSummary: $"Oyun dışı arka plan uygulamalarını dahili grafiğe yönlendirir ({alreadyOk}/{targets.Count}).",
             EngineeringNote: "Jeton-korumalı ayrıştırıcı ile yalnızca GpuPreference=1; jetonunu günceller (mevcut AutoHDREnable / SwapEffectUpgradeEnable bayraklarını asla ezmez). Diskte artık olmayan eski Discord\\app-* ve Opera GX sürüm kayıtlarını yedekleyip temizler.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
             RequiresAdmin: false,
             DiffRows: rows,
             AffectedItems: affected,
-            AutoRecommended: true,
+            AutoRecommended: autoRecommended,
             ConflictWarning: warn,
             Tier: Tier,
             IconGlyph: IconGlyph);
+    }
+
+    internal static (bool AutoRecommended, string? ConflictWarning) EvaluateDesktopGuard(HardwareSnapshot hw)
+    {
+        if (!hw.IsLaptop)
+        {
+            return (false,
+                "Uyarı (Masaüstü PC): Masaüstü bilgisayarlarda monitör doğrudan harici ekran kartına (dGPU) bağlıdır; arka plan uygulamalarını işlemci dahili GPU'suna (iGPU) yönlendirmek güç tasarrufu yerine PCIe üzerinden kare kopyalama yükü oluşturabileceği için otomatik öneriden çıkarıldı.");
+        }
+
+        return (true, null);
     }
 
     public OperationResult Apply(

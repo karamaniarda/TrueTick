@@ -7,7 +7,7 @@ public sealed class AudioPureStereoModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Saf Stereo Ses Çıkışı";
-    public string Category => "Ses & Gecikme";
+    public string Category => "Ses";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE767";
@@ -27,7 +27,7 @@ public sealed class AudioPureStereoModule : IOptimizationModule
             return new OptimizationModuleStatus(
                 Id: ModuleId,
                 Title: "Saf Stereo Ses Çıkışı",
-                Category: "Ses & Gecikme",
+                Category: "Ses",
                 ShortSummary: "Varsayılan ses çıkış aygıtı okunamadı.",
                 EngineeringNote: "Aktif bir MMDevice ses çıkış aygıtı tespit edilemedi.",
                 State: ModuleState.NotApplicable,
@@ -55,9 +55,9 @@ public sealed class AudioPureStereoModule : IOptimizationModule
         return new OptimizationModuleStatus(
             Id: ModuleId,
             Title: "Saf Stereo Ses Çıkışı",
-            Category: "Ses & Gecikme",
-            ShortSummary: "Varsayılan ses aygıtındaki yazılımsal efekt gecikmesini kapatır.",
-            EngineeringNote: "TrustedInstaller ACL'sine dokunmadan SeBackupPrivilege/SeRestorePrivilege ile yalnızca aktif ses aygıtında DisableSysFx=1 ayarlar; PCI ses aygıtlarına MSISupported yazmaz.",
+            Category: "Ses",
+            ShortSummary: "Varsayılan ses çıkışındaki yazılımsal efekt gecikmesini kapatır.",
+            EngineeringNote: "TrustedInstaller ACL'sine dokunmadan SeBackupPrivilege/SeRestorePrivilege ile yalnızca aktif ses aygıtında DisableSysFx=1 ayarlar; PCI ses aygıtlarına MSISupported yazmaz. Not: Logitech G733 gibi dahili DSP/EQ veya sanal surround yazılımı kullanan USB oyuncu kulaklıklarında EQ/efekt kullanıyorsanız DisableSysFx=1 bu efektleri devre dışı bırakabilir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
             RequiresAdmin: true,

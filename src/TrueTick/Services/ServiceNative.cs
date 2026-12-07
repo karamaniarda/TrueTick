@@ -131,6 +131,21 @@ public static class ServiceNative
         _ => startType.Value.ToString()
     };
 
+    /// <summary>
+    /// Evaluates whether a service's current StartType satisfies the target without ever loosening
+    /// an already stricter Disabled (4) service back to Manual (3).
+    /// </summary>
+    public static (bool IsCompliant, bool ShouldWrite, string TargetLabel) EvaluateStartTypeTarget(
+        int? currentStartType,
+        int targetStartType)
+    {
+        if (currentStartType == StartTypeDisabled && targetStartType == StartTypeManual)
+            return (true, false, $"{FormatStartType(StartTypeDisabled)} (Korunur)");
+
+        bool compliant = currentStartType == targetStartType;
+        return (compliant, !compliant, FormatStartType(targetStartType));
+    }
+
     public static bool TrySetStartType(string serviceName, int startType, bool stopIfRunning, out string error)
     {
         error = string.Empty;

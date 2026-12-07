@@ -6,7 +6,18 @@ TrueTick is a lightweight Windows 11 (`x64`) desktop and CLI tool that inspects 
 
 Built on `.NET 10` and `WPF` with **zero external NuGet packages**.
 
-**[Download TrueTick.exe (`v1.1.0`, 62.01 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.1.0/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.1.0)
+**[Download TrueTick.exe (`v1.1.1`, 62.01 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.1.1/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.1.1)
+
+---
+
+## What's New in v1.1.1
+
+* **Field-safety fixes:** NVIDIA Instant Replay is no longer disrupted (`DwmDvrEnabledV1` untouched); desktop AMD iGPU `EnableUlps` guard; desktop PCs no longer auto-recommend background-app GPU routing.
+* **Never loosens strict settings:** `AllowTelemetry = 0` stays `0`, and services already `Disabled (4)` are never relaxed to `Manual (3)`.
+* **Hardware support:** Intel NIC EEE keys, BitLocker status codes 5–8, Logitech G HUB detection, homogeneous-CPU core-parking handling.
+* **Single-instance lock** (`Mutex`) and safer temp cleanup (skips `.NET` extraction folders and the running app directory).
+* **Simpler UI:** sharper logo, plain-language cards, `Pakette` / `Manuel` distinction, 3-section `ⓘ` details, "Safe Baseline" progress bar, clickable bottleneck cards and a post-action summary bar.
+* **29/29** deterministic tests pass.
 
 ---
 
@@ -83,7 +94,7 @@ Export and import privacy-clean `.truetick.json` profiles (module IDs + optional
 Requirements: Windows 11 (`x64`) and the `.NET 10 SDK`.
 
 ```powershell
-# Build solution (0 errors, 0 warnings) and run all 17 deterministic tests
+# Build solution (0 errors, 0 warnings) and run all 29 deterministic tests
 dotnet build TrueTick.sln -c Release
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
@@ -95,17 +106,17 @@ dotnet publish src/TrueTick/TrueTick.csproj -c Release -r win-x64 `
   -p:EnableCompressionInSingleFile=true `
   -p:DebugType=none `
   -p:DebugSymbols=false `
-  -o dist/TrueTick_v1.1.0_Portable
+  -o dist/TrueTick_v1.1.1_Portable
 ```
 
 ---
 
-## Download & Checksum (`v1.1.0`)
+## Download & Checksum (`v1.1.1`)
 
-Grab `TrueTick.exe` from the [Releases](https://github.com/karamaniarda/TrueTick/releases/tag/v1.1.0) page. Since the open-source binary isn't signed with a commercial certificate, Windows SmartScreen may show a warning on first run; verify the file hash before launching or build from source above.
+Grab `TrueTick.exe` from the [Releases](https://github.com/karamaniarda/TrueTick/releases/tag/v1.1.1) page. Since the open-source binary isn't signed with a commercial certificate, Windows SmartScreen may show a warning on first run; verify the file hash before launching or build from source above.
 
 * **File:** `TrueTick.exe` (`win-x64`, self-contained, `62.01 MB`)
-* **SHA-256:** `6925F0E55B565673047E52AC62A7A524A792B79440B11C35169B4296D50B70A3`
+* **SHA-256:** `7E7F9EFC096AB165625E112D9099E538892EB9848D77F888CE029E154AF7BDC2`
 
 ---
 

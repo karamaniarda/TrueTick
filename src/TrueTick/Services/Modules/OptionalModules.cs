@@ -10,7 +10,7 @@ public sealed class GlobalTimerResModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Genel Zamanlayıcı Hassasiyeti";
-    public string Category => "Uzman • Çekirdek";
+    public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE916";
@@ -24,7 +24,7 @@ public sealed class GlobalTimerResModule : IOptimizationModule
             Id: Id,
             Title: Title,
             Category: Category,
-            ShortSummary: "Windows 11 kare zamanlayıcısını tüm sistemde sıkılaştırır.",
+            ShortSummary: "Windows kare zamanlamasını tüm sistem genelinde sıkılaştırır.",
             EngineeringNote: "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel altında GlobalTimerResolutionRequests=1 ayarlar. Etkinleşmesi için sistemi yeniden başlatmanız gerekir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Etkin" : "Varsayılan",
@@ -93,10 +93,18 @@ public sealed class NvidiaFvSvcModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "NVIDIA Boşta GPU Uyandırma Freni";
-    public string Category => "Uzman • Hibrit GPU";
+    public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE708";
+
+    internal static (ModuleState State, string StateLabel) EvaluateServiceState(int? startType, bool running)
+    {
+        bool optimal = startType == ServiceNative.StartTypeDisabled && !running;
+        return optimal
+            ? (ModuleState.Optimal, "Frenli")
+            : (ModuleState.Improvable, "Varsayılan");
+    }
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
@@ -108,7 +116,7 @@ public sealed class NvidiaFvSvcModule : IOptimizationModule
         {
             return new OptimizationModuleStatus(
                 Id: Id, Title: Title, Category: Category,
-                ShortSummary: "Yalnızca FrameView yüklü hibrit NVIDIA laptoplarda geçerlidir.",
+                ShortSummary: "Yalnızca çift grafikli NVIDIA laptoplarda geçerlidir.",
                 EngineeringNote: "Sistemde hibrit NVIDIA laptop + FvSvc servisi kombinasyonu tespit edilmedi.",
                 State: ModuleState.NotApplicable, StateLabel: "Uygulanamaz",
                 RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
@@ -117,14 +125,14 @@ public sealed class NvidiaFvSvcModule : IOptimizationModule
 
         int? startType = ServiceNative.GetServiceStartType(ServiceName);
         bool running = ServiceNative.IsServiceRunning(ServiceName);
-        bool optimal = startType == ServiceNative.StartTypeDisabled && !running;
+        var (state, stateLabel) = EvaluateServiceState(startType, running);
 
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
-            ShortSummary: "Masaüstünde harici kartı uyandıran FrameView servisini durdurur.",
+            ShortSummary: "Masaüstünde harici ekran kartını uyandıran servisi durdurur.",
             EngineeringNote: "FvSvc servisini Devre Dışı (4) yapıp durdurur (ServiceStartTypeBackupEntry ile yedeklenir). Çalışan NVIDIA Overlay sürecini zorla sonlandırmaz; değişiklik sonrası temizlik için yeniden başlatma önerilir.",
-            State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Devre Dışı" : "Aktif",
+            State: state,
+            StateLabel: stateLabel,
             RequiresAdmin: true,
             DiffRows: new[]
             {
@@ -193,7 +201,7 @@ public sealed class NetRscFlowControlModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Ağ Paket Birleştirme (RSC) Kapalı";
-    public string Category => "Uzman • Ağ";
+    public string Category => "Ağ";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE704";
@@ -226,7 +234,7 @@ public sealed class NetRscFlowControlModule : IOptimizationModule
         {
             return new OptimizationModuleStatus(
                 Id: Id, Title: Title, Category: Category,
-                ShortSummary: "Aktif ağ sürücüsü RSC kayıt parametrelerini açıkta sunmuyor.",
+                ShortSummary: "Aktif ağ sürücüsü paket birleştirme ayarını sunmuyor.",
                 EngineeringNote: "Sürücü üzerinde *RscIPv4 / *RscIPv6 anahtarı bulunamadı.",
                 State: ModuleState.NotApplicable, StateLabel: "Uygulanamaz",
                 RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
@@ -316,10 +324,41 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Windows 11 AI & Widgets Freni";
-    public string Category => "Uzman • Arka Plan";
+    public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE945";
+
+    internal static (bool Optimal, bool ShouldWriteAiService, SettingDiffRow? AiServiceRow) EvaluateState(
+        int? clickToDo,
+        int? aiData,
+        int? taskbarDa,
+        bool hasAiSvc,
+        int? aiSvcStart)
+    {
+        bool aiCompliant = true;
+        bool shouldWriteAi = false;
+        SettingDiffRow? aiRow = null;
+
+        if (hasAiSvc)
+        {
+            var eval = ServiceNative.EvaluateStartTypeTarget(aiSvcStart, ServiceNative.StartTypeManual);
+            aiCompliant = eval.IsCompliant;
+            shouldWriteAi = eval.ShouldWrite;
+            aiRow = new SettingDiffRow(
+                "WSAIFabricSvc",
+                ServiceNative.FormatStartType(aiSvcStart),
+                eval.TargetLabel,
+                $@"SCM\{AiFabricService}");
+        }
+
+        bool optimal = clickToDo == 1
+            && aiData == 1
+            && taskbarDa == 0
+            && aiCompliant;
+
+        return (optimal, shouldWriteAi, aiRow);
+    }
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
@@ -329,10 +368,7 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         bool hasAiSvc = ServiceNative.ServiceExists(AiFabricService);
         int? aiSvcStart = hasAiSvc ? ServiceNative.GetServiceStartType(AiFabricService) : null;
 
-        bool optimal = clickToDo == 1
-            && aiData == 1
-            && taskbarDa == 0
-            && (!hasAiSvc || aiSvcStart >= ServiceNative.StartTypeManual);
+        var (optimal, _, aiRow) = EvaluateState(clickToDo, aiData, taskbarDa, hasAiSvc, aiSvcStart);
 
         var rows = new List<SettingDiffRow>
         {
@@ -340,12 +376,12 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
             new("DisableAIDataAnalysis (Recall)", aiData?.ToString() ?? "Varsayılan (0)", "1 (Kapalı)", $@"HKLM\{WindowsAiPolicyKey}"),
             new("TaskbarDa (Widgets)", taskbarDa?.ToString() ?? "Varsayılan (1)", "0 (Kapalı)", $@"HKCU\{ExplorerAdvKey}")
         };
-        if (hasAiSvc)
-            rows.Add(new SettingDiffRow("WSAIFabricSvc", ServiceNative.FormatStartType(aiSvcStart), "Elle (3)", $@"SCM\{AiFabricService}"));
+        if (aiRow is not null)
+            rows.Add(aiRow);
 
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
-            ShortSummary: "Click to Do, Recall ve Widgets arka plan bellek yükünü kapatır.",
+            ShortSummary: "Arka plan yapay zeka ve araçlar paneli bellek yükünü kapatır.",
             EngineeringNote: "Yalnızca resmi grup politikası anahtarlarını ve WSAIFabricSvc başlangıç türünü (Elle) düzenler; TrustedInstaller ACL sahipliğine asla dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Frenli" : "Varsayılan",
@@ -364,31 +400,84 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         bool hasAiSvc = ServiceNative.ServiceExists(AiFabricService);
         var staged = new OptimizationBackup
         {
-            ModuleId = Id, ModuleTitle = Title, RequiresAdmin = true,
-            RegistryEntries = new List<RegistryBackupEntry>
-            {
-                BackupManager.CaptureRegistryValue("HKLM", WindowsAiPolicyKey, "DisableClickToDo", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", WindowsAiPolicyKey, "DisableAIDataAnalysis", false, Id),
-                BackupManager.CaptureRegistryValue("HKCU", ExplorerAdvKey, "TaskbarDa", false, Id)
-            }
+            ModuleId = Id, ModuleTitle = Title, RequiresAdmin = true
         };
-        if (hasAiSvc)
-            staged.ServiceEntries.Add(BackupManager.CaptureServiceStartType(AiFabricService, Id));
+
+        int appliedCount = 0;
+        bool taskbarSkippedByAcl = false;
+        var appliedParts = new List<string>();
 
         try
         {
-            ModuleHelpers.WriteRegDword("HKLM", WindowsAiPolicyKey, "DisableClickToDo", 1);
-            ModuleHelpers.WriteRegDword("HKLM", WindowsAiPolicyKey, "DisableAIDataAnalysis", 1);
-            ModuleHelpers.WriteRegDword("HKCU", ExplorerAdvKey, "TaskbarDa", 0);
+            try
+            {
+                var clickToDoBackup = BackupManager.CaptureRegistryValue("HKLM", WindowsAiPolicyKey, "DisableClickToDo", false, Id);
+                ModuleHelpers.WriteRegDword("HKLM", WindowsAiPolicyKey, "DisableClickToDo", 1);
+                staged.RegistryEntries.Add(clickToDoBackup);
+                appliedParts.Add("DisableClickToDo=1");
+                appliedCount++;
+            }
+            catch (UnauthorizedAccessException) when (isAdmin) { }
+
+            try
+            {
+                var aiDataBackup = BackupManager.CaptureRegistryValue("HKLM", WindowsAiPolicyKey, "DisableAIDataAnalysis", false, Id);
+                ModuleHelpers.WriteRegDword("HKLM", WindowsAiPolicyKey, "DisableAIDataAnalysis", 1);
+                staged.RegistryEntries.Add(aiDataBackup);
+                appliedParts.Add("DisableAIDataAnalysis=1");
+                appliedCount++;
+            }
+            catch (UnauthorizedAccessException) when (isAdmin) { }
+
+            // Isolated try/catch for HKCU\...\Explorer\Advanced\TaskbarDa — ACL lock on Home/OEM builds must NOT abort WSAIFabricSvc or backup!
+            try
+            {
+                var taskbarBackup = BackupManager.CaptureRegistryValue("HKCU", ExplorerAdvKey, "TaskbarDa", false, Id);
+                ModuleHelpers.WriteRegDword("HKCU", ExplorerAdvKey, "TaskbarDa", 0);
+                staged.RegistryEntries.Add(taskbarBackup);
+                appliedParts.Add("TaskbarDa=0");
+                appliedCount++;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                taskbarSkippedByAcl = true;
+            }
+
             if (hasAiSvc)
-                ServiceNative.TrySetStartType(AiFabricService, ServiceNative.StartTypeManual, stopIfRunning: false, out _);
+            {
+                int? curAiStart = ServiceNative.GetServiceStartType(AiFabricService);
+                var aiEval = ServiceNative.EvaluateStartTypeTarget(curAiStart, ServiceNative.StartTypeManual);
+                if (aiEval.ShouldWrite)
+                {
+                    var svcBackup = BackupManager.CaptureServiceStartType(AiFabricService, Id);
+                    if (ServiceNative.TrySetStartType(AiFabricService, ServiceNative.StartTypeManual, stopIfRunning: false, out _))
+                    {
+                        staged.ServiceEntries.Add(svcBackup);
+                        appliedParts.Add("WSAIFabricSvc=Manual");
+                        appliedCount++;
+                    }
+                }
+            }
+
+            if (appliedCount == 0)
+            {
+                return new OperationResult(
+                    false,
+                    "Windows/ACL koruması nedeniyle AI ve Widgets kayıt anahtarları yazılamadı (yönetici yetkisi mevcut).",
+                    RequiresElevation: false);
+            }
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add("Win11 AI & Widgets: DisableClickToDo=1, DisableAIDataAnalysis=1, TaskbarDa=0" + (hasAiSvc ? ", WSAIFabricSvc=Manual" : ""));
-            return new OperationResult(true, "Windows 11 AI ve Widgets arka plan politikaları uygulandı.", BackupFilePath: savedPath);
+            proofLines?.Add($"Win11 AI & Widgets: {string.Join(", ", appliedParts)}" + (taskbarSkippedByAcl ? " (TaskbarDa ACL koruması nedeniyle atlandı)" : ""));
+            string msg = taskbarSkippedByAcl
+                ? "Windows 11 AI politikaları uygulandı; Windows/ACL koruması nedeniyle TaskbarDa (Widgets) anahtarı atlandı."
+                : "Windows 11 AI ve Widgets arka plan politikaları uygulandı.";
+            return new OperationResult(true, msg, RequiresElevation: false, BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)
         {
+            if (isAdmin)
+                return new OperationResult(false, "Windows/ACL koruması nedeniyle kısıtlı anahtarlar atlandı/yazılamadı.", RequiresElevation: false);
             return new OperationResult(false, "Erişim engellendi. Yönetici olarak yeniden başlatın.", RequiresElevation: true);
         }
         catch (Exception ex)
@@ -419,7 +508,7 @@ public sealed class DwmMpoToggleModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Çoklu Ekran Akıcılık (MPO)";
-    public string Category => "Uzman • Grafik";
+    public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE7F4";
@@ -431,7 +520,7 @@ public sealed class DwmMpoToggleModule : IOptimizationModule
 
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
-            ShortSummary: "Farklı Hz çift ekranda imleç ve pencere takılmasını giderir.",
+            ShortSummary: "Farklı yenileme hızlı çift ekranda pencere takılmasını giderir.",
             EngineeringNote: "HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm altında OverlayTestMode=5 ayarlar (etkinleşmesi için yeniden başlatma gerekir).",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "MPO Kapalı (5)" : "Varsayılan (Açık)",
@@ -498,28 +587,36 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Çekirdek Park Etme Kapalı";
-    public string Category => "Uzman • Güç";
+    public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE950";
 
-    public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
+    internal static (bool Optimal, List<SettingDiffRow> Rows) EvaluateParkingStatus(bool isHetero, int? cp0, int? cp1, int? aspm)
     {
-        string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
-        int? cp0 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores);
-        int? cp1 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1);
-        int? aspm = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubPciExpress, PowerNative.PcieAspm);
-
-        bool optimal = cp0 == 100 && (!cp1.HasValue || cp1 == 100) && (!aspm.HasValue || aspm == 0);
+        bool cp1Ok = !isHetero || !cp1.HasValue || cp1 == 100;
+        bool optimal = cp0 == 100 && cp1Ok && (!aspm.HasValue || aspm == 0);
 
         var rows = new List<SettingDiffRow>
         {
             new("CPMINCORES (AC)", cp0.HasValue ? $"%{cp0}" : "Okunamadı", "%100", "powrprof SUB_PROCESSOR\\CPMINCORES")
         };
-        if (cp1.HasValue)
+        if (isHetero && cp1.HasValue)
             rows.Add(new SettingDiffRow("CPMINCORES1 (AC)", $"%{cp1}", "%100", "powrprof SUB_PROCESSOR\\CPMINCORES1"));
         if (aspm.HasValue)
             rows.Add(new SettingDiffRow("PCIe ASPM (AC)", aspm switch { 0 => "Kapalı (0)", 1 => "Orta (1)", 2 => "Maks (2)", _ => aspm.ToString()! }, "Kapalı (0)", "powrprof SUB_PCIEXPRESS\\ASPM"));
+
+        return (optimal, rows);
+    }
+
+    public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
+    {
+        string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
+        int? cp0 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores);
+        int? cp1 = hw.IsHetero ? ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1) : null;
+        int? aspm = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubPciExpress, PowerNative.PcieAspm);
+
+        var (optimal, rows) = EvaluateParkingStatus(hw.IsHetero, cp0, cp1, aspm);
 
         string laptopWarn = hw.IsLaptop
             ? "Ödünleşim (LAPTOP UYARISI): Bu ayar masaüstü PC'ler için tasarlanmıştır! Laptoplarda boşta CPU sıcaklığını +5–7°C artırıp fanların sürekli dönmesine yol açar."
@@ -527,8 +624,8 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
 
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
-            ShortSummary: "Masaüstü PC'de tüm çekirdekleri ve PCIe hattını uyanık tutar.",
-            EngineeringNote: "CPMINCORES=%100, CPMINCORES1=%100 ve PCIe ASPM=0 ayarlar. Yalnızca masaüstü sistemlerde veya tam performans öncelikli kurulumlarda önerilir.",
+            ShortSummary: "Masaüstü bilgisayarda işlemci çekirdeklerini sürekli uyanık tutar.",
+            EngineeringNote: "CPMINCORES=%100 (hibrit işlemcilerde ayrıca CPMINCORES1=%100) ve PCIe ASPM=0 ayarlar. Yalnızca masaüstü sistemlerde veya tam performans öncelikli kurulumlarda önerilir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Park Kapalı" : "Varsayılan",
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
@@ -547,7 +644,7 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
             return new OperationResult(false, "Aktif güç planı GUID'i okunamadı.");
 
         int? cp0 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores);
-        int? cp1 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1);
+        int? cp1 = hw.IsHetero ? ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1) : null;
         int? aspm = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubPciExpress, PowerNative.PcieAspm);
 
         var staged = new OptimizationBackup { ModuleId = Id, ModuleTitle = Title, RequiresAdmin = true };
@@ -563,7 +660,7 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
             });
             if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores, 100)) written++;
         }
-        if (cp1.HasValue)
+        if (hw.IsHetero && cp1.HasValue)
         {
             staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
             {
@@ -603,7 +700,8 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
             return new OperationResult(false, "Aktif güç planı GUID'i okunamadı.");
 
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores, 0);
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1, 0);
+        if (hw.IsHetero)
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1, 0);
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubPciExpress, PowerNative.PcieAspm, 1);
         ModuleHelpers.ReactivatePowerScheme(scheme);
         return new OperationResult(true, "Çekirdek park etme ve PCIe ASPM varsayılan değerlere döndürüldü.");
@@ -621,7 +719,7 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Hızlı Başlatma & Sistem Servisleri";
-    public string Category => "Uzman • Sistem & Servisler";
+    public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE713";
@@ -642,12 +740,11 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
         return list.Where(x => ServiceNative.ServiceExists(x.Item1)).ToList();
     }
 
-    public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
+    internal static (bool Optimal, List<SettingDiffRow> Rows, List<(string Name, int TargetStartType)> ServicesToWrite) EvaluateState(
+        int? hiberboot,
+        int? lastAccess,
+        IEnumerable<(string Name, int TargetStartType, int? CurrentStartType)> serviceStates)
     {
-        int? hiberboot = ModuleHelpers.ReadRegDword("HKLM", PowerSessionKey, "HiberbootEnabled");
-        int? lastAccess = ModuleHelpers.ReadRegDword("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate");
-        var services = GetTargetServices(hw);
-
         bool lastAccessOptimal = lastAccess.HasValue && (lastAccess.Value & 1) == 1;
         bool optimal = hiberboot == 0 && lastAccessOptimal;
 
@@ -656,13 +753,29 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
             new("HiberbootEnabled (Fast Startup)", hiberboot?.ToString() ?? "1", "0 (Temiz Açılış)", $@"HKLM\{PowerSessionKey}"),
             new("NtfsDisableLastAccessUpdate", lastAccess.HasValue ? $"0x{lastAccess.Value:X}" : "Varsayılan", "Kapalı (bit 0 = 1)", $@"HKLM\{FileSystemKey}")
         };
+        var toWrite = new List<(string Name, int TargetStartType)>();
 
-        foreach (var (svc, target) in services)
+        foreach (var (svc, target, cur) in serviceStates)
         {
-            int? cur = ServiceNative.GetServiceStartType(svc);
-            if (cur != target) optimal = false;
-            rows.Add(new SettingDiffRow($"Servis: {svc}", ServiceNative.FormatStartType(cur), ServiceNative.FormatStartType(target), $@"SCM\{svc}"));
+            var eval = ServiceNative.EvaluateStartTypeTarget(cur, target);
+            if (!eval.IsCompliant) optimal = false;
+            if (eval.ShouldWrite) toWrite.Add((svc, target));
+            rows.Add(new SettingDiffRow($"Servis: {svc}", ServiceNative.FormatStartType(cur), eval.TargetLabel, $@"SCM\{svc}"));
         }
+
+        return (optimal, rows, toWrite);
+    }
+
+    public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
+    {
+        int? hiberboot = ModuleHelpers.ReadRegDword("HKLM", PowerSessionKey, "HiberbootEnabled");
+        int? lastAccess = ModuleHelpers.ReadRegDword("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate");
+        var services = GetTargetServices(hw);
+
+        var serviceStates = services
+            .Select(s => (s.Name, s.TargetStartType, ServiceNative.GetServiceStartType(s.Name)))
+            .ToList();
+        var (optimal, rows, _) = EvaluateState(hiberboot, lastAccess, serviceStates);
 
         string ssdNote = hw.StorageC.IsSsdConfirmed
             ? "C: diski IOCTL ile SSD doğrulandığı için SysMain pakete dahil."
@@ -670,7 +783,7 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
 
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
-            ShortSummary: "Temiz çekirdek açılışı sağlar ve seçili arka plan servislerini kısar.",
+            ShortSummary: "Her açılışta temiz başlangıç sağlar, seçili arka plan servislerini kısar.",
             EngineeringNote: $"HiberbootEnabled=0, NtfsDisableLastAccessUpdate=1 ve DiagTrack/WerSvc/InventorySvc (+ yalnızca SSD doğrulanırsa SysMain) servislerini ServiceStartTypeBackupEntry yedeğiyle ayarlar. {ssdNote}",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Uygulandı" : "Varsayılan",
@@ -687,6 +800,14 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
         if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
 
         var services = GetTargetServices(hw);
+        var servicesToWrite = new List<(string Name, int TargetStartType)>();
+        foreach (var (svc, target) in services)
+        {
+            int? cur = ServiceNative.GetServiceStartType(svc);
+            if (ServiceNative.EvaluateStartTypeTarget(cur, target).ShouldWrite)
+                servicesToWrite.Add((svc, target));
+        }
+
         var staged = new OptimizationBackup
         {
             ModuleId = Id, ModuleTitle = Title, RequiresAdmin = true,
@@ -696,7 +817,7 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
                 BackupManager.CaptureRegistryValue("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate", false, Id)
             }
         };
-        foreach (var (svc, _) in services)
+        foreach (var (svc, _) in servicesToWrite)
             staged.ServiceEntries.Add(BackupManager.CaptureServiceStartType(svc, Id));
 
         try
@@ -706,12 +827,15 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
             if ((curLa & 1) == 0)
                 ModuleHelpers.WriteRegDword("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate", unchecked((int)0x80000001));
 
-            foreach (var (svc, target) in services)
+            foreach (var (svc, target) in servicesToWrite)
                 ServiceNative.TrySetStartType(svc, target, stopIfRunning: target == ServiceNative.StartTypeDisabled, out _);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add($"OS Servis & FastStartup: Hiberboot=0, LastAccess=Kapalı, Servisler={string.Join(", ", services.Select(s => s.Name))}");
-            return new OperationResult(true, $"Hızlı Başlatma, NTFS LastAccess ve {services.Count} servis ayarlandı.", BackupFilePath: savedPath);
+            string svcSummary = servicesToWrite.Count > 0
+                ? string.Join(", ", servicesToWrite.Select(s => s.Name))
+                : "Tümü zaten uyumlu/korundu";
+            proofLines?.Add($"OS Servis & FastStartup: Hiberboot=0, LastAccess=Kapalı, Yazılan Servisler={svcSummary}");
+            return new OperationResult(true, $"Hızlı Başlatma, NTFS LastAccess ve {servicesToWrite.Count} servis ayarlandı.", BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)
         {

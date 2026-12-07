@@ -10,7 +10,7 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Oyun Zamanlayıcı Önceliği";
-    public string Category => "Çekirdek & Zamanlayıcı";
+    public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE945";
@@ -52,7 +52,7 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
             Id: Id,
             Title: Title,
             Category: Category,
-            ShortSummary: "Ön plandaki oyunlara daha hızlı işlemci ve grafik sırası ayırır.",
+            ShortSummary: "Ön plandaki oyunlara işlemci ve grafik önceliği verir.",
             EngineeringNote: "Win32PrioritySeparation=38 kısa ve değişken ön plan kuantumu verir; SystemResponsiveness=10 arka plan ayrımını %20'den %10'a çeker; Tasks\\Games altında GPU Priority=8, Priority=6, Scheduling/SFIO=High ve Latency Sensitive=True ayarlanır.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Optimal" : "İyileştirilebilir",

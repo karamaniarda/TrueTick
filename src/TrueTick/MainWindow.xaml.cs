@@ -25,8 +25,10 @@ public partial class MainWindow : Window
     private readonly BackupManager _backupManager;
     private readonly OptimizationEngine _engine;
     private readonly DispatcherTimer _toastTimer;
+    private readonly DispatcherTimer _recentAppliedTimer;
     private readonly List<string> _logLines = new();
     private readonly SemaphoreSlim _opLock = new(1, 1);
+    private readonly Dictionary<ModuleTier, List<string>> _cachedTierOrder = new();
 
     private HardwareSnapshot? _hardware;
     private IReadOnlyList<OptimizationModuleStatus> _modules = Array.Empty<OptimizationModuleStatus>();
@@ -35,6 +37,8 @@ public partial class MainWindow : Window
     private ModuleTier _activeTier = ModuleTier.Recommended;
     private string? _busyModuleId;
     private bool _isBusyRevert;
+    private string? _recentlyAppliedModuleId;
+    private bool _recentlyAppliedBulk;
     private string? _openDetailModuleId;
 
     private sealed record GpuCardItemView(
@@ -49,15 +53,21 @@ public partial class MainWindow : Window
         string Detail,
         string ActionLabel,
         string ActionKey,
-        Visibility ActionVisibility
+        Visibility ActionVisibility,
+        Cursor CardCursor
     );
 
     private sealed record ModuleCardView(
         string Id,
         string Title,
+        string CategoryLabel,
         string ShortSummary,
         Brush CardBorderBrush,
-        Visibility AdminBadgeVisibility,
+        Brush LeftStripeBrush,
+        double CardOpacity,
+        string PackageLabelText,
+        Visibility PackageLabelVisibility,
+        Brush PackageLabelBrush,
         Visibility DriftBadgeVisibility,
         Visibility ApplyButtonVisibility,
         Visibility OptimalControlsVisibility,
@@ -65,6 +75,7 @@ public partial class MainWindow : Window
         bool CanApply,
         bool CanRevert,
         string ApplyButtonText,
+        string OptimalStatusText,
         string RevertButtonText
     );
 
@@ -88,6 +99,16 @@ public partial class MainWindow : Window
         {
             _toastTimer.Stop();
             ToastBorder.Visibility = Visibility.Collapsed;
+        };
+
+        _recentAppliedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
+        _recentAppliedTimer.Tick += (_, _) =>
+        {
+            _recentAppliedTimer.Stop();
+            _recentlyAppliedModuleId = null;
+            _recentlyAppliedBulk = false;
+            if (_modules.Count > 0)
+                RenderModulesSummaryAndList(_modules);
         };
 
         SourceInitialized += OnSourceInitialized;
@@ -154,6 +175,12 @@ public partial class MainWindow : Window
         ApplyTierPillStyle(BtnTierRecommended, tier == ModuleTier.Recommended);
         ApplyTierPillStyle(BtnTierOptional, tier == ModuleTier.Optional);
         ApplyTierPillStyle(BtnTierMaintenance, tier == ModuleTier.Maintenance);
+        TxtTierGuidance.Text = tier switch
+        {
+            ModuleTier.Recommended => "Kişisel deneyimi bozmayan güvenli temel; 'Önerilenleri Uygula' yalnızca bu cihaz için pakete dahil edilen ayarları uygular.",
+            ModuleTier.Optional => "Kullanım alışkanlığına bağlı ayarlar; uygulamadan önce ⓘ ile kişisel ayarlara etkisini inceleyin.",
+            _ => "Eski bozuk ayar onarımı ve oyun önbelleklerine dokunmayan güvenli geçici dosya temizliği."
+        };
         RenderActiveTierModules();
     }
 
@@ -213,14 +240,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task RunFullRefreshAsync(string trigger)
+    private async Task RunFullRefreshAsync(string trigger, bool recomputeSortOrder = true)
     {
         if (!await _opLock.WaitAsync(0))
             return;
 
         try
         {
-            await RunFullRefreshCoreAsync(trigger);
+            await RunFullRefreshCoreAsync(trigger, recomputeSortOrder);
         }
         finally
         {
@@ -228,7 +255,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task RunFullRefreshCoreAsync(string trigger)
+    private async Task RunFullRefreshCoreAsync(string trigger, bool recomputeSortOrder = true)
     {
         BtnRescan.IsEnabled = false;
         TxtRescanLabel.Text = "Taranıyor...";
@@ -247,6 +274,9 @@ public partial class MainWindow : Window
             _hardware = hw;
             _modules = mods;
 
+            if (recomputeSortOrder || _cachedTierOrder.Count == 0)
+                RebuildCachedTierOrder(mods);
+
             RenderOverview(hw, mods);
             RenderModulesSummaryAndList(mods);
             RenderBottomStatusBar(mods);
@@ -264,13 +294,62 @@ public partial class MainWindow : Window
         }
     }
 
+    internal static (int Ready, int Total) CalculateSafeBaselineProgress(IReadOnlyList<OptimizationModuleStatus> mods) =>
+        OptimizationEngine.CalculateSafeBaselineProgress(mods);
+
+    internal static List<OptimizationModuleStatus> OrderTierModulesForScan(IEnumerable<OptimizationModuleStatus> tierModules) =>
+        OptimizationEngine.OrderTierModulesForScan(tierModules);
+
+    internal static bool RequiresRebootForModule(string moduleId) =>
+        OptimizationEngine.RequiresRebootForModule(moduleId);
+
+    internal static string BuildRecommendedApplyToolTip(IReadOnlyList<OptimizationModuleStatus> mods) =>
+        OptimizationEngine.BuildRecommendedApplyToolTip(mods);
+
+    private void RebuildCachedTierOrder(IReadOnlyList<OptimizationModuleStatus> mods)
+    {
+        _cachedTierOrder.Clear();
+        foreach (var tier in new[] { ModuleTier.Recommended, ModuleTier.Optional, ModuleTier.Maintenance })
+        {
+            var ordered = OrderTierModulesForScan(mods.Where(m => m.Tier == tier));
+            _cachedTierOrder[tier] = ordered.Select(m => m.Id).ToList();
+        }
+    }
+
+    private void UpdateBaselineProgressBars(IReadOnlyList<OptimizationModuleStatus> mods)
+    {
+        var (ready, total) = CalculateSafeBaselineProgress(mods);
+        string label = $"Güvenli Temel: {ready} / {total} Hazır";
+        double pct = total > 0 ? Math.Round(100.0 * ready / total, 1) : 100.0;
+
+        TxtOverviewBaseline.Text = label;
+        PbOverviewBaseline.Value = pct;
+        TxtOptBaseline.Text = label;
+        PbOptBaseline.Value = pct;
+    }
+
+    private void ShowPostActionBar(int appliedCount, bool requiresReboot)
+    {
+        string summary = requiresReboot
+            ? $"{appliedCount} ayar uygulandı • Tam etki için yeniden başlatma gerekiyor"
+            : $"{appliedCount} ayar uygulandı • Değişiklik hemen etkinleşti";
+        TxtPostActionSummary.Text = summary;
+        BtnPostActionRestart.Visibility = requiresReboot ? Visibility.Visible : Visibility.Collapsed;
+        PanelPostActionBar.Visibility = Visibility.Visible;
+    }
+
+    private void TriggerRecentAppliedFeedback(string? moduleId, bool isBulk)
+    {
+        _recentlyAppliedModuleId = moduleId;
+        _recentlyAppliedBulk = isBulk;
+        _recentAppliedTimer.Stop();
+        _recentAppliedTimer.Start();
+    }
+
     private void RenderBottomStatusBar(IReadOnlyList<OptimizationModuleStatus> mods)
     {
-        var rec = mods.Where(m => m.Tier == ModuleTier.Recommended).ToList();
-        int recActive = rec.Count(m => m.State == ModuleState.Optimal);
-        int recTotal = rec.Count;
-
-        TxtStatusSummary.Text = $"{recActive} / {recTotal} önerilen aktif • Detay için ⓘ simgesine tıkla";
+        var (ready, total) = CalculateSafeBaselineProgress(mods);
+        TxtStatusSummary.Text = $"Güvenli Temel: {ready} / {total} hazır • Detay ve kişisel etki için ⓘ simgesine tıkla";
 
         var drifted = mods.Where(m => m.IsDrifted && m.Tier != ModuleTier.Maintenance).ToList();
         if (drifted.Count > 0)
@@ -358,6 +437,8 @@ public partial class MainWindow : Window
             : "Ekran okunamadı";
         TxtStartupLine.Text = $"Başlangıç: {hw.StartupAppCount}";
 
+        UpdateBaselineProgressBars(mods);
+
         if (findings.Count == 0)
         {
             BorderNoFindings.Visibility = Visibility.Visible;
@@ -383,7 +464,7 @@ public partial class MainWindow : Window
             string glyph = r.Key switch
             {
                 "display_underclocked" or "display_battery_60hz" or "display_mixed_hz" => "\uE7F4",
-                "disk_full" or "trim_disabled" => "\uEDA2",
+                "disk_full" or "disk_low_space" or "trim_disabled" => "\uEDA2",
                 "uptime_over_5_days" or "hpet_forced" => "\uE777",
                 "startup_heavy" => "\uE7B5",
                 "ram_single_channel" or "ram_low_xmp" or "ram_high_idle" or "ram_16gb_apu_uma" => "\uEEA0",
@@ -393,6 +474,7 @@ public partial class MainWindow : Window
                 _ => "\uE946"
             };
 
+            bool hasAction = !string.IsNullOrWhiteSpace(r.ActionKey);
             list.Add(new SmartFindingView(
                 IconGlyph: glyph,
                 IconColor: string.Equals(r.Severity, "Warn", StringComparison.OrdinalIgnoreCase) ? warnFg : accentFg,
@@ -400,7 +482,8 @@ public partial class MainWindow : Window
                 Detail: r.Detail,
                 ActionLabel: r.ActionLabel,
                 ActionKey: r.ActionKey,
-                ActionVisibility: string.IsNullOrWhiteSpace(r.ActionLabel) ? Visibility.Collapsed : Visibility.Visible));
+                ActionVisibility: string.IsNullOrWhiteSpace(r.ActionLabel) ? Visibility.Collapsed : Visibility.Visible,
+                CardCursor: hasAction ? Cursors.Hand : Cursors.Arrow));
         }
 
         return list;
@@ -416,9 +499,18 @@ public partial class MainWindow : Window
         BtnTierOptional.Content = $"İsteğe Bağlı ({optCount})";
         BtnTierMaintenance.Content = $"Bakım ({mntCount})";
 
+        UpdateBaselineProgressBars(mods);
+
         int autoImprovable = mods.Count(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && m.State == ModuleState.Improvable);
         BtnApplyRecommended.IsEnabled = autoImprovable > 0 && _busyModuleId is null;
-        TxtApplyRecLabel.Text = autoImprovable > 0 ? $"Önerilenleri Uygula ({autoImprovable})" : "Tüm Öneriler Aktif";
+        BtnApplyRecommended.ToolTip = BuildRecommendedApplyToolTip(mods);
+
+        if (string.Equals(_busyModuleId, "__bulk__", StringComparison.Ordinal))
+            TxtApplyRecLabel.Text = "Uygulanıyor...";
+        else if (_recentlyAppliedBulk)
+            TxtApplyRecLabel.Text = "Uygulandı ✓";
+        else
+            TxtApplyRecLabel.Text = autoImprovable > 0 ? $"Önerilenleri Uygula ({autoImprovable})" : "Tüm Öneriler Aktif";
 
         RenderActiveTierModules();
     }
@@ -427,11 +519,30 @@ public partial class MainWindow : Window
     {
         var borderSubtle = (Brush)FindResource("BorderSubtle");
         var borderAccent = (Brush)FindResource("AccentSubtleBorder");
+        var accentBrush = (Brush)FindResource("AccentBrush");
+        var manualStripeBrush = (Brush)FindResource("ManualStripeBrush");
         bool anyBusy = _busyModuleId is not null;
 
-        var filtered = _modules.Where(m => m.Tier == _activeTier).Select(m =>
+        var tierMods = _modules.Where(m => m.Tier == _activeTier).ToList();
+        if (_cachedTierOrder.TryGetValue(_activeTier, out var orderList) && orderList.Count > 0)
+        {
+            var rankMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < orderList.Count; i++)
+                rankMap[orderList[i]] = i;
+
+            tierMods = tierMods
+                .OrderBy(m => rankMap.TryGetValue(m.Id, out int r) ? r : int.MaxValue)
+                .ToList();
+        }
+        else
+        {
+            tierMods = OrderTierModulesForScan(tierMods);
+        }
+
+        var filtered = tierMods.Select(m =>
         {
             bool isThisBusy = string.Equals(_busyModuleId, m.Id, StringComparison.Ordinal);
+            bool isRecentlyApplied = string.Equals(_recentlyAppliedModuleId, m.Id, StringComparison.Ordinal);
             bool isApplicable = m.State != ModuleState.NotApplicable;
 
             bool canApply = !anyBusy && isApplicable && m.State == ModuleState.Improvable;
@@ -442,14 +553,47 @@ public partial class MainWindow : Window
 
             string applyLabel = isThisBusy && !_isBusyRevert
                 ? "Uygulanıyor..."
-                : (m.Tier == ModuleTier.Maintenance ? "Çalıştır" : "Uygula");
+                : (isRecentlyApplied ? "Uygulandı ✓" : (m.Tier == ModuleTier.Maintenance ? "Çalıştır" : "Uygula"));
+
+            string optimalText = isRecentlyApplied ? "Uygulandı ✓" : "✓ Aktif";
+
+            // 3 clean visual weights: Pakette (3 px mint), Manuel (3 px amber), Optimal/Gerekmez (no stripe, ~0.62 opacity)
+            Brush leftStripe = Brushes.Transparent;
+            string packageText = string.Empty;
+            Visibility packageVis = Visibility.Collapsed;
+            Brush packageBrush = accentBrush;
+
+            if (m.Tier == ModuleTier.Recommended && m.State == ModuleState.Improvable)
+            {
+                if (m.AutoRecommended)
+                {
+                    leftStripe = accentBrush;
+                    packageText = "Pakette";
+                    packageVis = Visibility.Visible;
+                    packageBrush = accentBrush;
+                }
+                else
+                {
+                    leftStripe = manualStripeBrush;
+                    packageText = "Manuel";
+                    packageVis = Visibility.Visible;
+                    packageBrush = manualStripeBrush;
+                }
+            }
+
+            double cardOpacity = (m.State == ModuleState.Optimal || m.State == ModuleState.NotApplicable) ? 0.62 : 1.0;
 
             return new ModuleCardView(
                 Id: m.Id,
                 Title: m.Title,
+                CategoryLabel: m.Category,
                 ShortSummary: m.ShortSummary,
                 CardBorderBrush: m.State == ModuleState.Optimal ? borderAccent : borderSubtle,
-                AdminBadgeVisibility: m.RequiresAdmin ? Visibility.Visible : Visibility.Collapsed,
+                LeftStripeBrush: leftStripe,
+                CardOpacity: cardOpacity,
+                PackageLabelText: packageText,
+                PackageLabelVisibility: packageVis,
+                PackageLabelBrush: packageBrush,
                 DriftBadgeVisibility: m.IsDrifted ? Visibility.Visible : Visibility.Collapsed,
                 ApplyButtonVisibility: m.State == ModuleState.Improvable ? Visibility.Visible : Visibility.Collapsed,
                 OptimalControlsVisibility: m.State == ModuleState.Optimal ? Visibility.Visible : Visibility.Collapsed,
@@ -457,10 +601,58 @@ public partial class MainWindow : Window
                 CanApply: canApply,
                 CanRevert: canRevert,
                 ApplyButtonText: applyLabel,
+                OptimalStatusText: optimalText,
                 RevertButtonText: isThisBusy && _isBusyRevert ? "Geri..." : "Geri Al");
         }).ToList();
 
         LstActiveTierModules.ItemsSource = filtered;
+    }
+
+    private static (string Header, string Body, bool IsAmberTone) BuildPersonalImpactGuidance(OptimizationModuleStatus m)
+    {
+        if (m.State == ModuleState.NotApplicable)
+        {
+            return ("Bu cihazda gerekmez",
+                "Donanım veya sürücü yapılandırmanız bu ayara ihtiyaç duymadığı için otomatik ve tekil uygulama kapalı tutulur.",
+                false);
+        }
+
+        if (m.Tier == ModuleTier.Recommended)
+        {
+            if (m.AutoRecommended)
+            {
+                string extra = m.Id switch
+                {
+                    OptimizationEngine.ModAudioPureStereo => "Kişisel ayarlara etkisi: Kulaklığınızda özel EQ veya sanal surround yazılımı kullanıyorsanız bu ayar yazılımsal efektleri devre dışı bırakabilir; aksi hâlde doğrudan düşük gecikmeli saf stereo sağlar.",
+                    OptimizationEngine.ModMouseRawPrecision => "Kişisel ayarlara etkisi: Masaüstünde Windows fare ivmesi (işaretçi hassasiyetini artır) kapanır; oyunlarda tutarlı nişan alma için güvenli temeldir.",
+                    _ => "Kişisel ayarlara etkisi: Oyun içi grafik kalitesini veya günlük kişisel tercihleri bozmaz; bu cihaz için güvenli temel pakete dahil edilmiştir ve tek tıkla geri alınır."
+                };
+                return ("Bu cihazda: Pakette (Önerilenlere dahil)", extra, false);
+            }
+
+            string manualReason = m.Id switch
+            {
+                OptimizationEngine.ModHybridGpuRouting => "Bu cihaz masaüstü olduğu için monitör doğrudan harici ekran kartına bağlıdır; arka plan uygulamalarını işlemci dahili grafiğine yönlendirmek ek kopyalama yükü yaratabileceğinden paketten çıkarıldı.",
+                OptimizationEngine.ModAudioPureStereo => "Sistemde ses efekt/EQ yazılımı tespit edildiği için kişisel kulaklık profilinizin bozulmaması adına paketten çıkarıldı; isterseniz tekil uygulayabilirsiniz.",
+                OptimizationEngine.ModGameModeDvr => "Çift CCD Ryzen X3D çekirdek parkı Game Bar entegrasyonuna bağlı olduğundan otomatik paketten çıkarıldı.",
+                OptimizationEngine.ModGpuPresentationHygiene => "Harici GPU VRAM kapasitesi eşik altında veya yalnızca dahili grafik bulunduğundan otomatik paketten çıkarıldı.",
+                _ => "Donanım veya yazılım uyumluluğu nedeniyle otomatik pakete dahil edilmedi; aşağıdaki uyarıyı dikkate alarak isterseniz tekil uygulayabilirsiniz."
+            };
+            return ("Bu cihazda: Manuel (Pakette değil)", manualReason, true);
+        }
+
+        if (m.Tier == ModuleTier.Optional)
+        {
+            string body = !string.IsNullOrWhiteSpace(m.TradeoffNote)
+                ? m.TradeoffNote
+                : "Kullanım alışkanlığına bağlı uzman ayarıdır; otomatik pakete asla girmez.";
+            return ("İsteğe Bağlı — Kişisel kullanım tercihine bağlı", body, true);
+        }
+
+        string maintBody = !string.IsNullOrWhiteSpace(m.TradeoffNote)
+            ? m.TradeoffNote
+            : "Tek seferlik bakım aracıdır; otomatik önerilenler paketine dahil edilmez.";
+        return ("Bakım Aracı", maintBody, true);
     }
 
     private void PopulateDetailModal(string moduleId)
@@ -471,7 +663,7 @@ public partial class MainWindow : Window
         _openDetailModuleId = m.Id;
         TxtDetailIcon.Text = m.IconGlyph;
         TxtDetailTitle.Text = m.Title;
-        TxtDetailState.Text = m.State == ModuleState.Optimal ? "✓ Aktif" : m.StateLabel;
+        TxtDetailState.Text = m.State == ModuleState.Optimal ? "✓ Aktif" : (m.State == ModuleState.NotApplicable ? "Gerekmez" : m.StateLabel);
 
         string stateBgKey = m.State switch
         {
@@ -490,33 +682,31 @@ public partial class MainWindow : Window
 
         string tierLabel = m.Tier switch
         {
-            ModuleTier.Recommended => "Önerilen",
-            ModuleTier.Optional => "İsteğe Bağlı (Uzman)",
+            ModuleTier.Recommended => m.AutoRecommended ? "Önerilen (Pakette)" : "Önerilen (Manuel)",
+            ModuleTier.Optional => "İsteğe Bağlı",
             _ => "Bakım"
         };
         TxtDetailMeta.Text = $"{tierLabel} • {m.Category} • {(m.RequiresAdmin ? "Yönetici gerekir" : "Standart kullanıcı")}";
-        TxtDetailWhatItDoes.Text = $"{m.ShortSummary} {m.EngineeringNote}";
 
-        if (m.Tier == ModuleTier.Recommended)
+        // 1. Ne değiştirir?
+        TxtDetailWhatItDoes.Text = m.ShortSummary;
+
+        // 2. Kişisel ayarlara etkisi / Neden burada?
+        var (guidanceHeader, guidanceBody, isAmber) = BuildPersonalImpactGuidance(m);
+        if (!isAmber)
         {
             BorderDetailGuidance.Background = (Brush)FindResource("AccentSubtleBg");
             BorderDetailGuidance.BorderBrush = (Brush)FindResource("AccentSubtleBorder");
             TxtDetailGuidanceHeader.Foreground = (Brush)FindResource("AccentBrush");
-            TxtDetailGuidanceHeader.Text = "Karar rehberi — Güvenli • Görselliğe etkisi yok";
-            TxtDetailGuidanceBody.Text = m.AutoRecommended
-                ? "Bu ayar oyun içi grafik kalitesini bozmadan sistem gecikmesini azaltır; tüm değişiklikler otomatik yedeklenir ve tek tıkla geri alınır."
-                : "Bu ayar donanım/yazılım güvenliği nedeniyle otomatik paketten hariç tutulmuştur; aşağıdaki uyarıyı okuyarak isterseniz tekil uygulayabilirsiniz.";
         }
         else
         {
             BorderDetailGuidance.Background = (Brush)FindResource("StatusWarnBg");
             BorderDetailGuidance.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#59461E"));
             TxtDetailGuidanceHeader.Foreground = (Brush)FindResource("StatusWarnFg");
-            TxtDetailGuidanceHeader.Text = "Karar rehberi — Ne zaman açmalı / açarsan ne değişir?";
-            TxtDetailGuidanceBody.Text = string.IsNullOrWhiteSpace(m.TradeoffNote)
-                ? "Bu modül otomatik pakete dahil değildir; kullanım senaryonuza göre tekil olarak seçilir."
-                : m.TradeoffNote;
         }
+        TxtDetailGuidanceHeader.Text = guidanceHeader;
+        TxtDetailGuidanceBody.Text = guidanceBody;
 
         if (!string.IsNullOrWhiteSpace(m.ConflictWarning))
         {
@@ -528,6 +718,8 @@ public partial class MainWindow : Window
             BorderDetailWarning.Visibility = Visibility.Collapsed;
         }
 
+        // 3. Teknik Detaylar
+        TxtDetailEngineeringNote.Text = m.EngineeringNote;
         LstDetailDiffRows.ItemsSource = m.DiffRows;
         if (m.AffectedItems.Count > 0)
         {
@@ -613,7 +805,7 @@ public partial class MainWindow : Window
             _isBusyRevert = false;
             try
             {
-                await RunFullRefreshCoreAsync(refreshTrigger);
+                await RunFullRefreshCoreAsync(refreshTrigger, recomputeSortOrder: false);
             }
             finally
             {
@@ -715,6 +907,12 @@ public partial class MainWindow : Window
                 AppendLog($"  [Geri Yükleme Noktası] {res.RestorePointNote}");
             AppendLog($"Uygula [{moduleId}] ({sw.ElapsedMilliseconds} ms): {res.Message}");
             HandleOperationFeedback(res);
+
+            if (res.Success)
+            {
+                TriggerRecentAppliedFeedback(moduleId, isBulk: false);
+                ShowPostActionBar(1, RequiresRebootForModule(moduleId));
+            }
         }, "Doğrulama okuması");
     }
 
@@ -735,6 +933,11 @@ public partial class MainWindow : Window
     private async void BtnApplyRecommended_Click(object sender, RoutedEventArgs e)
     {
         if (_hardware is null) return;
+        var pendingIds = _modules
+            .Where(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && m.State == ModuleState.Improvable)
+            .Select(m => m.Id)
+            .ToList();
+
         await RunExclusiveMutationAsync("__bulk__", isRevert: false, async () =>
         {
             TxtApplyRecLabel.Text = "Uygulanıyor...";
@@ -746,6 +949,14 @@ public partial class MainWindow : Window
                 AppendLog($"  [Geri Yükleme Noktası] {res.RestorePointNote}");
             AppendLog($"Önerilenleri Uygula ({sw.ElapsedMilliseconds} ms): {res.Message}");
             HandleOperationFeedback(res);
+
+            if (res.Success && pendingIds.Count > 0)
+            {
+                int appliedCount = res.ProofSummaryLines is { Count: > 0 } ? res.ProofSummaryLines.Count : pendingIds.Count;
+                bool needsReboot = pendingIds.Any(RequiresRebootForModule);
+                TriggerRecentAppliedFeedback(null, isBulk: true);
+                ShowPostActionBar(appliedCount, needsReboot);
+            }
         }, "Toplu doğrulama");
     }
 
@@ -862,27 +1073,75 @@ public partial class MainWindow : Window
         }, "Toplu geri alma doğrulaması");
     }
 
-    private void BtnFindingAction_Click(object sender, RoutedEventArgs e)
+    private void ExecuteFindingAction(string? actionKey)
     {
-        if (sender is not Button btn || btn.Tag is not string actionKey) return;
+        if (string.IsNullOrWhiteSpace(actionKey)) return;
 
         switch (actionKey)
         {
             case "open_display":
                 TryLaunchUri("ms-settings:display", "Windows Ekran Ayarları açıldı.");
                 break;
+            case "open_storage":
+                TryLaunchUri("ms-settings:storage", "Windows Depolama Ayarları açıldı.");
+                break;
             case "open_startup":
                 TryLaunchUri("ms-settings:startupapps", "Windows Başlangıç Uygulamaları açıldı.");
                 break;
             case "go_optimizations":
                 SelectTab(1);
+                SelectTier(ModuleTier.Recommended);
                 break;
+        }
+    }
+
+    private void BtnFindingAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string actionKey) return;
+        e.Handled = true;
+        ExecuteFindingAction(actionKey);
+    }
+
+    private void BorderFindingCard_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is string actionKey && !string.IsNullOrWhiteSpace(actionKey))
+            ExecuteFindingAction(actionKey);
+    }
+
+    private void BtnClosePostActionBar_Click(object sender, RoutedEventArgs e)
+    {
+        PanelPostActionBar.Visibility = Visibility.Collapsed;
+    }
+
+    private void BtnPostActionRestart_Click(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show(
+            "Uygulanan sistem değişikliklerinin tam etkinleşmesi için bilgisayar şimdi yeniden başlatılacak.\n\nAçık çalışmalarınızı kaydettiğinizden emin misiniz?",
+            "TrueTick — Yeniden Başlatma Onayı",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
+
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("shutdown", "/r /t 0")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Yeniden başlatma başlatılamadı: {ex.Message}", isError: true);
         }
     }
 
     private void TryLaunchUri(string uri, string logMsg)
     {
-        if (uri is not ("ms-settings:display" or "ms-settings:startupapps"))
+        if (uri is not ("ms-settings:display" or "ms-settings:storage" or "ms-settings:startupapps"))
             return;
         try
         {

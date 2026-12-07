@@ -220,7 +220,7 @@ public sealed class BackupManager
         return copied;
     }
 
-    public string TryCreateDailyRestorePoint(bool isAdmin, string description = "TrueTick v1.1.0")
+    public string TryCreateDailyRestorePoint(bool isAdmin, string description = "TrueTick v1.1.1")
     {
         if (!isAdmin)
             return "Geri yükleme noktası atlandı (Yönetici yetkisi gerekli).";

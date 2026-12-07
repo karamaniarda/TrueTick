@@ -8,10 +8,10 @@
   <!-- Sağ alt: ~10° eğik geometrik taktik nane yeşili T -->
   <polygon points="118,100 218,100 213,128 178,128 162,220 132,220 148,128 113,128" fill="#10E593"/>
 
-  <!-- Sağ üst: 4 eşit simetrik beyaz kol (24x16, 8 birim boşluk) + merkez nane yeşili nokta -->
-  <rect x="192" y="16" width="16" height="24" fill="#FFFFFF"/>
-  <rect x="192" y="72" width="16" height="24" fill="#FFFFFF"/>
-  <rect x="160" y="48" width="24" height="16" fill="#FFFFFF"/>
-  <rect x="216" y="48" width="24" height="16" fill="#FFFFFF"/>
+  <!-- Sağ üst: 4 eşit simetrik beyaz kol (24x12, 8 birim boşluk) + merkez nane yeşili nokta -->
+  <rect x="194" y="16" width="12" height="24" fill="#FFFFFF"/>
+  <rect x="194" y="72" width="12" height="24" fill="#FFFFFF"/>
+  <rect x="160" y="50" width="24" height="12" fill="#FFFFFF"/>
+  <rect x="216" y="50" width="24" height="12" fill="#FFFFFF"/>
   <rect x="192" y="48" width="16" height="16" fill="#10E593"/>
 </svg>

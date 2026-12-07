@@ -6,12 +6,11 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
 
     private const string GraphicsDriversKey = @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers";
     private const string GameConfigStoreKey = @"System\GameConfigStore";
-    private const string NvShadowPlayKey = @"Software\NVIDIA Corporation\Global\ShadowPlay\NVSPCAPS";
     private const string DisplayClassBaseKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
     public string Id => ModuleId;
     public string Title => "Grafik Sunum & Sürücü Hijyeni";
-    public string Category => "Grafik & Sunum";
+    public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE7F8";
@@ -46,18 +45,35 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
         return (true, null, maxVramGb);
     }
 
-    private static bool HasNvidiaGpu(HardwareSnapshot hw) =>
-        hw.GpuDevices.Any(g => g.Name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)
-            || g.Name.Contains("GeForce", StringComparison.OrdinalIgnoreCase));
+    internal static bool IsAmdGpuName(string? name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && (name.Contains("AMD", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Radeon", StringComparison.OrdinalIgnoreCase));
 
-    private static List<GpuDeviceInfo> GetAmdIntegratedGpusWithUlps(HardwareSnapshot hw)
+    /// <summary>
+    /// Restricts AMD EnableUlps to true AMD discrete GPUs or laptop setups.
+    /// Never touches idle CPU AMD iGPUs on desktop PCs where an NVIDIA/Intel discrete GPU is primary.
+    /// </summary>
+    internal static bool ShouldApplyAmdUlps(HardwareSnapshot hw, GpuDeviceInfo gpu)
+    {
+        if (!IsAmdGpuName(gpu.Name))
+            return false;
+
+        if (HardwareProbe.IsDiscreteGpuName(gpu.Name))
+            return true;
+
+        if (hw.IsLaptop && HardwareProbe.IsIntegratedGpuName(gpu.Name))
+            return true;
+
+        return false;
+    }
+
+    private static List<GpuDeviceInfo> GetAmdUlpsTargetGpus(HardwareSnapshot hw)
     {
         var result = new List<GpuDeviceInfo>();
         foreach (var g in hw.GpuDevices)
         {
-            if (HardwareProbe.IsIntegratedGpuName(g.Name)
-                && (g.Name.Contains("AMD", StringComparison.OrdinalIgnoreCase) || g.Name.Contains("Radeon", StringComparison.OrdinalIgnoreCase))
-                && !string.IsNullOrWhiteSpace(g.ClassSubKey))
+            if (ShouldApplyAmdUlps(hw, g) && !string.IsNullOrWhiteSpace(g.ClassSubKey))
             {
                 string sub = $@"{DisplayClassBaseKey}\{g.ClassSubKey}";
                 if (ModuleHelpers.ValueExists("HKLM", sub, "EnableUlps"))
@@ -65,14 +81,6 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             }
         }
         return result;
-    }
-
-    private static int? ReadNvDwmDvrValue()
-    {
-        byte[]? bin = ModuleHelpers.ReadRegBinary("HKCU", NvShadowPlayKey, "DwmDvrEnabledV1");
-        if (bin is not null && bin.Length >= 1)
-            return bin[0];
-        return ModuleHelpers.ReadRegDword("HKCU", NvShadowPlayKey, "DwmDvrEnabledV1");
     }
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
@@ -83,14 +91,10 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
         int? fseMode = ModuleHelpers.ReadRegDword("HKCU", GameConfigStoreKey, "GameDVR_FSEBehaviorMode");
         int? fseHonor = ModuleHelpers.ReadRegDword("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode");
 
-        bool hasNvidia = HasNvidiaGpu(hw) && ModuleHelpers.ValueExists("HKCU", NvShadowPlayKey, "DwmDvrEnabledV1");
-        int? nvDwmDvr = hasNvidia ? ReadNvDwmDvrValue() : null;
-
-        var amdUlpsGpus = GetAmdIntegratedGpusWithUlps(hw);
+        var amdUlpsGpus = GetAmdUlpsTargetGpus(hw);
 
         bool hagsOk = hags == 2;
         bool fsoOk = (fseMode ?? 0) == 0 && (fseHonor ?? 0) == 0;
-        bool nvOk = !hasNvidia || nvDwmDvr == 0;
         bool ulpsOk = true;
 
         var rows = new List<SettingDiffRow>
@@ -98,15 +102,6 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             new("HwSchMode (HAGS)", hags switch { 2 => "Açık (2)", 1 => "Kapalı (1)", _ => "Varsayılan" }, "Açık (2)", $@"HKLM\{GraphicsDriversKey}"),
             new("DisableFullscreenOptimizations (Global)", fsoOk ? "0 (FSO Etkin)" : $"FSEMode={fseMode ?? 0}", "0 (FSO Etkin)", $@"HKCU\{GameConfigStoreKey}")
         };
-
-        if (hasNvidia)
-        {
-            rows.Add(new SettingDiffRow(
-                "NVIDIA DwmDvrEnabledV1",
-                nvDwmDvr == 0 ? "0 (Kapalı)" : $"{nvDwmDvr ?? 1} (Açık)",
-                "0 (Kapalı)",
-                $@"HKCU\{NvShadowPlayKey}"));
-        }
 
         foreach (var amd in amdUlpsGpus)
         {
@@ -120,14 +115,14 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
                 $@"HKLM\{sub}"));
         }
 
-        bool optimal = hagsOk && fsoOk && nvOk && ulpsOk;
+        bool optimal = hagsOk && fsoOk && ulpsOk;
 
         return new OptimizationModuleStatus(
             Id: Id,
             Title: Title,
             Category: Category,
-            ShortSummary: "Donanım GPU zamanlamayı ve temiz oyun sunum akışını düzenler.",
-            EngineeringNote: "HwSchMode=2 (HAGS, yeniden başlatma sonrası etkinleşir), global Fullscreen Optimizations=0 (DX12 flip-model korur), NVIDIA varsa Instant Replay'e dokunmadan DwmDvrEnabledV1=0 ve AMD iGPU varsa EnableUlps=0 ayarlar.",
+            ShortSummary: "Donanım grafik zamanlamasını ve akıcı oyun sunumunu düzenler.",
+            EngineeringNote: "HwSchMode=2 (HAGS, yeniden başlatma sonrası etkinleşir), global Fullscreen Optimizations=0 (DX12 flip-model korur) ve yalnızca gerçek AMD dGPU veya laptop AMD GPU'da EnableUlps=0 ayarlar. NVIDIA ShadowPlay / Instant Replay (DwmDvrEnabledV1) kayıt tercihine dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
             RequiresAdmin: RequiresAdmin,
@@ -149,8 +144,7 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
         if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
 
         int? beforeHags = ModuleHelpers.ReadRegDword("HKLM", GraphicsDriversKey, "HwSchMode");
-        bool hasNvidia = HasNvidiaGpu(hw) && ModuleHelpers.ValueExists("HKCU", NvShadowPlayKey, "DwmDvrEnabledV1");
-        var amdUlpsGpus = GetAmdIntegratedGpusWithUlps(hw);
+        var amdUlpsGpus = GetAmdUlpsTargetGpus(hw);
 
         var staged = new OptimizationBackup
         {
@@ -162,8 +156,6 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
         staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", GraphicsDriversKey, "HwSchMode", false, Id));
         staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_FSEBehaviorMode", false, Id));
         staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode", false, Id));
-        if (hasNvidia)
-            staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", NvShadowPlayKey, "DwmDvrEnabledV1", false, Id));
         foreach (var amd in amdUlpsGpus)
             staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", $@"{DisplayClassBaseKey}\{amd.ClassSubKey}", "EnableUlps", false, Id));
 
@@ -173,21 +165,11 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_FSEBehaviorMode", 0);
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode", 0);
 
-            if (hasNvidia)
-            {
-                byte[]? existingBin = ModuleHelpers.ReadRegBinary("HKCU", NvShadowPlayKey, "DwmDvrEnabledV1");
-                if (existingBin is not null)
-                    ModuleHelpers.WriteRegBinary("HKCU", NvShadowPlayKey, "DwmDvrEnabledV1", new byte[Math.Max(4, existingBin.Length)]);
-                else
-                    ModuleHelpers.WriteRegDword("HKCU", NvShadowPlayKey, "DwmDvrEnabledV1", 0);
-            }
-
             foreach (var amd in amdUlpsGpus)
                 ModuleHelpers.WriteRegDword("HKLM", $@"{DisplayClassBaseKey}\{amd.ClassSubKey}", "EnableUlps", 0);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
             proofLines?.Add($"GPU Sunum: HwSchMode {beforeHags?.ToString() ?? "Varsayılan"} -> 2, FSO=Etkin"
-                + (hasNvidia ? ", DwmDvrEnabledV1=0" : "")
                 + (amdUlpsGpus.Count > 0 ? ", AMD EnableUlps=0" : ""));
             return new OperationResult(true, "GPU sunum ve sürücü hijyeni uygulandı (HAGS değişikliği yeniden başlatma sonrası etkinleşir).", BackupFilePath: savedPath);
         }
@@ -211,7 +193,7 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             ModuleHelpers.WriteRegDword("HKLM", GraphicsDriversKey, "HwSchMode", 2);
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_FSEBehaviorMode", 0);
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode", 0);
-            foreach (var amd in GetAmdIntegratedGpusWithUlps(hw))
+            foreach (var amd in GetAmdUlpsTargetGpus(hw))
                 ModuleHelpers.WriteRegDword("HKLM", $@"{DisplayClassBaseKey}\{amd.ClassSubKey}", "EnableUlps", 1);
             return new OperationResult(true, "GPU sunum ayarları Windows 11 varsayılanlarına döndürüldü.");
         }

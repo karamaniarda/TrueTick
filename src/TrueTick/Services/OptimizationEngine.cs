@@ -104,6 +104,7 @@ public sealed class OptimizationEngine
             var psi = new ProcessStartInfo
             {
                 FileName = exe,
+                Arguments = "--elevating",
                 UseShellExecute = true,
                 Verb = "runas"
             };
@@ -497,7 +498,7 @@ public sealed class OptimizationEngine
         IReadOnlyList<OptimizationModuleStatus> modules)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("# TrueTick v1.1.0 — Sistem Teşhis Raporu");
+        sb.AppendLine("# TrueTick v1.1.1 — Sistem Teşhis Raporu");
         sb.AppendLine($"- **Tarama Zamanı:** {hw.ScannedAt:dd.MM.yyyy HH:mm:ss} ({hw.ScanElapsedMs} ms)");
         sb.AppendLine($"- **Yetki Seviyesi:** {(IsAdministrator() ? "Yönetici (Admin)" : "Standart Kullanıcı")}");
         sb.AppendLine($"- **Cihaz & Güç:** {hw.DeviceTypeLabel} • Plan: {hw.ActivePowerSchemeName} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}");
@@ -562,5 +563,79 @@ public sealed class OptimizationEngine
         }
 
         return SanitizeReportPrivacy(sb.ToString());
+    }
+
+    public static (int Ready, int Total) CalculateSafeBaselineProgress(IReadOnlyList<OptimizationModuleStatus> mods)
+    {
+        var eligible = mods
+            .Where(m => m.Tier == ModuleTier.Recommended
+                && m.AutoRecommended
+                && m.State != ModuleState.NotApplicable)
+            .ToList();
+        int ready = eligible.Count(m => m.State == ModuleState.Optimal);
+        return (ready, eligible.Count);
+    }
+
+    public static int GetCategorySortRank(string? category) => (category ?? string.Empty).Trim() switch
+    {
+        "Giriş" => 0,
+        "Görüntü" => 1,
+        "Sistem" => 2,
+        "Disk" => 3,
+        "Ağ" => 4,
+        "Ses" => 5,
+        "Bakım" => 6,
+        _ => 7
+    };
+
+    public static int GetModulePriorityRank(OptimizationModuleStatus m)
+    {
+        if (m.State == ModuleState.Improvable)
+        {
+            if (m.Tier == ModuleTier.Recommended)
+                return m.AutoRecommended ? 0 : 1; // 0 = Pakette, 1 = Manuel
+            return 0;
+        }
+        if (m.State == ModuleState.Optimal)
+            return 2;
+        return 3; // NotApplicable (Gerekmez)
+    }
+
+    public static List<OptimizationModuleStatus> OrderTierModulesForScan(IEnumerable<OptimizationModuleStatus> tierModules)
+    {
+        return tierModules
+            .Select((m, idx) => (Module: m, OriginalIndex: idx))
+            .OrderBy(x => GetModulePriorityRank(x.Module))
+            .ThenBy(x => GetCategorySortRank(x.Module.Category))
+            .ThenBy(x => x.OriginalIndex)
+            .Select(x => x.Module)
+            .ToList();
+    }
+
+    public static bool RequiresRebootForModule(string moduleId) => moduleId switch
+    {
+        ModWinGamePrioNet
+            or ModGpuPresentationHygiene
+            or ModEthernetEeeGuard
+            or ModGlobalTimerRes
+            or ModNvidiaFvSvc
+            or ModNetRscFlowControl
+            or ModDwmMpoToggle
+            or ModOsServicesFastStartup
+            or ModBrokenTweakRepair => true,
+        _ => false
+    };
+
+    public static string BuildRecommendedApplyToolTip(IReadOnlyList<OptimizationModuleStatus> mods)
+    {
+        var pending = mods
+            .Where(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && m.State == ModuleState.Improvable)
+            .Select(m => m.Title)
+            .ToList();
+
+        if (pending.Count == 0)
+            return "Bu cihaz için paketteki tüm önerilen ayarlar zaten aktif.";
+
+        return "Bu cihaz için pakete dahil edilen ayarlar:\n• " + string.Join("\n• ", pending);
     }
 }

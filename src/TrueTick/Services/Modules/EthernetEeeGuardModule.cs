@@ -5,22 +5,40 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
     public const string ModuleId = "ethernet_eee_guard";
     private const string NetClassBaseKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
 
-    // Strictly power-saving parameters ONLY — NEVER *FlowControl or *InterruptModeration here!
-    private static readonly string[] EeeParams =
+    // Strictly power-saving parameters ONLY (Realtek + Intel I219-V/I225-V/I226-V) — NEVER *FlowControl or *InterruptModeration!
+    internal static readonly string[] EeeParams =
     {
         "*EEE",
         "AdvancedEEE",
         "PowerSavingMode",
         "EnableGreenEthernet",
-        "GigaLite"
+        "GigaLite",
+        "EEELinkAdvertisement",
+        "ULPMode",
+        "ReduceSpeedOnPowerDown"
     };
 
     public string Id => ModuleId;
     public string Title => "Ethernet Enerji Tasarrufu Freni";
-    public string Category => "Ağ & Gecikme";
+    public string Category => "Ağ";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE839";
+
+    internal static List<string> MatchSupportedEeeParams(IEnumerable<string> availableValueNames)
+    {
+        var available = new HashSet<string>(
+            availableValueNames.Where(n => !string.IsNullOrWhiteSpace(n)),
+            StringComparer.OrdinalIgnoreCase);
+
+        var matched = new List<string>();
+        foreach (string p in EeeParams)
+        {
+            if (available.Contains(p))
+                matched.Add(p);
+        }
+        return matched;
+    }
 
     private static List<string> FindPresentEeeParams(string subKey)
     {
@@ -44,7 +62,7 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
                 Title: Title,
                 Category: Category,
                 ShortSummary: "Yalnızca aktif kablolu Ethernet bağlantısında uygulanır.",
-                EngineeringNote: "Yalnızca aktif fiziksel Ethernet bağdaştırıcısında *EEE, AdvancedEEE, PowerSavingMode, EnableGreenEthernet ve GigaLite parametrelerini kapatır (*FlowControl ve *InterruptModeration değiştirilmez).",
+                EngineeringNote: "Yalnızca aktif fiziksel Ethernet bağdaştırıcısında halihazırda mevcut Realtek/Intel EEE parametrelerini (*EEE, AdvancedEEE, PowerSavingMode, EnableGreenEthernet, GigaLite, EEELinkAdvertisement, ULPMode, ReduceSpeedOnPowerDown) kapatır (*FlowControl ve *InterruptModeration değiştirilmez).",
                 State: ModuleState.NotApplicable,
                 StateLabel: "Uygulanamaz",
                 RequiresAdmin: true,
@@ -63,7 +81,7 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
                 Id: Id,
                 Title: Title,
                 Category: Category,
-                ShortSummary: "Ethernet sürücüsü EEE güç tasarrufu anahtarlarını açıkta sunmuyor.",
+                ShortSummary: "Kablolu ağ sürücüsü bu güç tasarrufu ayarını sunmuyor.",
                 EngineeringNote: "Sürücü üzerinde uyumlu EEE parametresi tespit edilmedi.",
                 State: ModuleState.NotApplicable,
                 StateLabel: "Uygulanamaz",
@@ -89,7 +107,7 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Kablolu ağda güç tasarrufu kaynaklı ping dalgalanmasını keser.",
-            EngineeringNote: "Yalnızca mevcut sürücüdeki EEE / Green Ethernet / GigaLite değerlerini 0 yapar; *FlowControl ve *InterruptModeration ayarlarına dokunmaz. Değişiklik bağdaştırıcı veya sistem yeniden başlatıldığında tam etkinleşir.",
+            EngineeringNote: "Yalnızca mevcut sürücüdeki Realtek/Intel EEE / Green Ethernet / ULP değerlerini 0 yapar; adaptörde olmayan anahtar eklemez, *FlowControl ve *InterruptModeration ayarlarına dokunmaz. Değişiklik bağdaştırıcı veya sistem yeniden başlatıldığında tam etkinleşir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
             RequiresAdmin: true,

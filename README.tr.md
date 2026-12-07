@@ -1,4 +1,4 @@
-# TrueTick (`v1.1.0`)
+# TrueTick (`v1.1.1`)
 
 [English](README.md) · [Türkçe](README.tr.md)
 
@@ -6,7 +6,18 @@ Windows 11 (`x64`) sistemlerde donanım topolojisini harici bağımlılık olmad
 
 `.NET 10` ve `WPF` ile **sıfır harici NuGet paketi** kullanılarak geliştirilmiştir.
 
-**[TrueTick.exe İndir (`v1.1.0`, 62.01 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.1.0/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.1.0)
+**[TrueTick.exe İndir (`v1.1.1`, 62.01 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.1.1/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.1.1)
+
+---
+
+## v1.1.1 Yenilikleri
+
+* **Saha güvenlik düzeltmeleri:** NVIDIA Instant Replay artık bozulmuyor (`DwmDvrEnabledV1`'e dokunulmaz); masaüstü AMD iGPU `EnableUlps` koruması; masaüstü PC'lerde arka plan uygulama GPU yönlendirmesi otomatik önerilmez.
+* **Sıkı ayarlar asla gevşetilmez:** `AllowTelemetry = 0` olarak kalır; zaten `Devre Dışı (4)` olan servisler `Elle (3)` durumuna çekilmez.
+* **Donanım desteği:** Intel NIC EEE anahtarları, BitLocker durum kodları 5–8, Logitech G HUB algılama, homojen CPU çekirdek park etme düzeltmesi.
+* **Tek örnek kilidi** (`Mutex`) ve daha güvenli geçici dosya temizliği (`.NET` açma klasörleri ve çalışan uygulama dizini hariç).
+* **Sadeleşen arayüz:** keskin logo, sade Türkçe kartlar, `Pakette` / `Manuel` ayrımı, 3 bölümlü `ⓘ` detayı, "Güvenli Temel" çubuğu, tıklanabilir darboğaz kartları ve işlem sonrası özet şeridi.
+* **29/29** deterministik test başarılı.
 
 ---
 
@@ -42,7 +53,7 @@ Windows 11 (`x64`) sistemlerde donanım topolojisini harici bağımlılık olmad
 
 ---
 
-## Derleme ve Test (17/17 PASS)
+## Derleme ve Test (29/29 PASS)
 
 Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
 
@@ -57,14 +68,14 @@ dotnet publish src/TrueTick/TrueTick.csproj -c Release -r win-x64 `
   -p:EnableCompressionInSingleFile=true `
   -p:DebugType=none `
   -p:DebugSymbols=false `
-  -o dist/TrueTick_v1.1.0_Portable
+  -o dist/TrueTick_v1.1.1_Portable
 ```
 
 ---
 
-## İndirme & Doğrulama (`v1.1.0`)
+## İndirme & Doğrulama (`v1.1.1`)
 
 * **Dosya:** `TrueTick.exe` (`win-x64`, taşınabilir tek dosya, `62.01 MB`)
-* **SHA-256:** `6925F0E55B565673047E52AC62A7A524A792B79440B11C35169B4296D50B70A3`
+* **SHA-256:** `7E7F9EFC096AB165625E112D9099E538892EB9848D77F888CE029E154AF7BDC2`
 
 [MIT Lisansı](LICENSE)

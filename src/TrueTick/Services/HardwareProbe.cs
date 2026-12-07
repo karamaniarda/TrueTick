@@ -1140,6 +1140,35 @@ public static class HardwareProbe
         CollectUninstallDisplayNames(RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", displayNames);
         CollectUninstallDisplayNames(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Uninstall", displayNames);
 
+        // Additional Logitech G HUB check (registry / lghub_agent executable) for installations without standard Uninstall entries
+        try
+        {
+            bool hasLgHub = false;
+            string lgHubExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LGHUB", "lghub_agent.exe");
+            if (File.Exists(lgHubExe))
+                hasLgHub = true;
+
+            if (!hasLgHub)
+            {
+                using var lm64 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+                using var k1 = lm64.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\lghub.exe", writable: false);
+                using var k2 = lm64.OpenSubKey(@"SOFTWARE\Logitech\LGHUB", writable: false);
+                if (k1 is not null || k2 is not null)
+                    hasLgHub = true;
+            }
+
+            if (!hasLgHub)
+            {
+                using var cu = Registry.CurrentUser.OpenSubKey(@"Software\Logitech\G HUB", writable: false);
+                if (cu is not null)
+                    hasLgHub = true;
+            }
+
+            if (hasLgHub)
+                displayNames.Add("Logitech G HUB");
+        }
+        catch { }
+
         return MatchSoftwareSuites(services, displayNames);
     }
 
@@ -1195,7 +1224,7 @@ public static class HardwareProbe
             oem.Add("MSI Center");
 
         var audio = new List<string>();
-        if (HasAny(new[] { "LGHUBUpdaterService", "lghub_updater" }, new[] { "Logitech G HUB" }))
+        if (HasAny(new[] { "LGHUBUpdaterService", "lghub_updater", "lghub_agent", "LogiRegistryService" }, new[] { "Logitech G HUB", "LGHUB" }))
             audio.Add("Logitech G HUB");
         if (HasAny(new[] { "SteelSeriesUpdateService", "SSAudioSvc" }, new[] { "SteelSeries GG", "SteelSeries Sonar", "SteelSeries Engine" }))
             audio.Add("SteelSeries GG/Sonar");
@@ -1870,7 +1899,9 @@ public static class HardwareProbe
                 Key: "display_mixed_hz",
                 Severity: "Info",
                 Title: $"Karma yenileme hızlı çoklu ekran ({summary})",
-                Detail: detail));
+                Detail: detail,
+                ActionLabel: "Ekran Ayarlarını Aç",
+                ActionKey: "open_display"));
         }
 
         // 3. Win11 ActiveOverlayAcPowerScheme Efficiency Lock
@@ -1929,7 +1960,9 @@ public static class HardwareProbe
                 Key: "disk_full",
                 Severity: "Warn",
                 Title: $"Sistem diski (C:) doluluk uyarısı (%{hw.StorageC.UsedPercent})",
-                Detail: $"Yalnızca {hw.StorageC.FreeGb:0.#} GB boş alan kaldı. NVMe/SSD yazma kararlılığı için en az %15 boş alan önerilir."));
+                Detail: $"Yalnızca {hw.StorageC.FreeGb:0.#} GB boş alan kaldı. NVMe/SSD yazma kararlılığı için en az %15 boş alan önerilir.",
+                ActionLabel: "Depolama Ayarlarını Aç",
+                ActionKey: "open_storage"));
         }
 
         // 6. Long Uptime (> 5 days — Fast Startup accumulation)
@@ -2017,6 +2050,20 @@ public static class HardwareProbe
         return list;
     }
 
+    internal static (string Label, bool Active) MapBitLockerStatus(int status) => status switch
+    {
+        0 => ("Kapalı (Şifresiz)", false),
+        1 => ("Aktif (Şifreli)", true),
+        2 => ("Askıda", false),
+        3 => ("Şifreleniyor", true),
+        4 => ("Şifre Çözülüyor", true),
+        5 => ("Duraklatıldı", false),
+        6 => ("Kilitli", true),
+        7 => ("Etkinleştirme Bekliyor", false),
+        8 => ("Kısmi Şifreli", true),
+        _ => ($"Durum: {status}", false)
+    };
+
     private static (string Label, bool Active) ReadBitLockerStatus()
     {
         object? shellObj = null;
@@ -2038,15 +2085,7 @@ public static class HardwareProbe
                         if (prop is not null)
                         {
                             int status = Convert.ToInt32(prop);
-                            return status switch
-                            {
-                                0 => ("Kapalı (Şifresiz)", false),
-                                1 => ("Aktif (Şifreli)", true),
-                                2 => ("Askıda", false),
-                                3 => ("Şifreleniyor", true),
-                                4 => ("Şifre Çözülüyor", true),
-                                _ => ($"Durum: {status}", false)
-                            };
+                            return MapBitLockerStatus(status);
                         }
                     }
                 }

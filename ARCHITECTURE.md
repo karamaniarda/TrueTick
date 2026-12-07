@@ -1,4 +1,4 @@
-# TrueTick — Mimari Belgesi (`v1.1.0`)
+# TrueTick — Mimari Belgesi (`v1.1.1`)
 
 ## 1. Mimari İlke ("Aç-Ayarla-Kapat")
 
@@ -12,6 +12,9 @@
   * **`Maintenance` (2 modül — 1×2):** Bozuk eski ayar onarımı ve shader önbelleklerine dokunmayan güvenli geçici dosya temizliği. Otomatik pakete girmez.
 * **Tek Koyu Obsidyen Arayüz & Sabit Pencere (`1020×640`):** Açık Tema ve sol menü olmadan `WindowChrome` (`CaptionHeight=52`) tabanlı tek parça üst sekmeli koyu kabuk (`#0D1014` / `#11151B` / `#151A22` / `#10E593`), 2 sütunlu kaydırmasız kart ızgarası ve ana listeyi hareket ettirmeyen `ⓘ` Detay / İşlem Günlüğü / Kanıt modal overlay'leri.
 * **Atomik & Çok Türlü Yedekleme (`BackupManager`):** `DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary` (base64) kayıt türleri ile `PowerCfg`, `ServiceStartType`, `ScheduledTask` ve `JsonFile` yedeklerini destekler (v1.0.0-beta JSON'larıyla tam geriye dönük uyumlu). Yedekler mutasyon doğrulandıktan sonra `.tmp -> File.Move` ile atomik diske yazılır; `RestoreAll` kullanıcının mevcut aktif güç planını koruyup silinmiş planları atlar.
+* **Tek Örnek Kilidi (`Single-Instance Mutex`):** `App.xaml.cs` içinde uygulamanın ikinci kez başlatılmasını engeller.
+* **Sıkı Ayar Koruması (`ServiceNative.EvaluateStartTypeTarget`):** Mevcut başlangıç türü `Devre Dışı (4)` ve hedef `Elle (3)` ise yazma yapılmaz, yedek kaydı eklenmez, durum uyumlu (`Korunur`) sayılır.
+* **Gömülü Logo:** `Assets/truetick-logo.png` (`256×256`) ve `truetick.ico` `TrueTick.csproj` içinde `Resource` olarak gömülüdür.
 * **Taşınabilir Profil (`.truetick.json`) & CLI:** Kişisel yol/kimlik içermeyen açık şema doğrulamalı profil dışa/içe aktarma (`ProfileManager`) ve GUI açmadan çalışan `--export-report <dosya.md>` / `--apply-profile <profil.truetick.json>` CLI desteği (`App.xaml.cs`).
 
 ---
@@ -27,8 +30,8 @@ TrueTick/
 ├── LICENSE
 ├── .gitignore
 ├── src/
-│   └── TrueTick/                           (v1.1.0 — net10.0-windows, UseWPF=true, 0 NuGet)
-│       ├── TrueTick.csproj                 (AssemblyName: TrueTick, Version: 1.1.0)
+│   └── TrueTick/                           (v1.1.1 — net10.0-windows, UseWPF=true, 0 NuGet)
+│       ├── TrueTick.csproj                 (AssemblyName: TrueTick, Version: 1.1.1)
 │       ├── App.xaml / App.xaml.cs          (Tek koyu obsidyen tema, global hata yakalayıcı, CLI --export-report / --apply-profile)
 │       ├── MainWindow.xaml / .xaml.cs      (1020×640 sabit WindowChrome kabuğu, üst sekmeler, 10/8/2 simetrik kartlar, ⓘ Detay Overlay)
 │       └── Services/
@@ -56,7 +59,7 @@ TrueTick/
 │               ├── OptionalModules.cs      (7 Optional modül sınıfı)
 │               └── MaintenanceModules.cs   (2 Maintenance modül sınıfı)
 └── tests/
-    └── TrueTick.Tests/                     (Sıfır NuGet izole deterministik test paketi — 17 test)
+    └── TrueTick.Tests/                     (Sıfır NuGet izole deterministik test paketi — 29 test)
         ├── TrueTick.Tests.csproj
         └── Program.cs
 ```

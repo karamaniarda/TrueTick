@@ -17,7 +17,7 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Bozuk Eski Ayar Onarıcı";
-    public string Category => "Bakım • Onarım";
+    public string Category => "Bakım";
     public ModuleTier Tier => ModuleTier.Maintenance;
     public bool RequiresAdmin => true;
     public string IconGlyph => "\uE90F";
@@ -48,8 +48,8 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
             ShortSummary: optimal
-                ? "Bilinen hatalı üçüncü parti ayar kalıntısı tespit edilmedi."
-                : $"{issueCount} adet hatalı üçüncü parti ayar yedekle onarılmaya hazır.",
+                ? "Sistemde bozuk veya zararlı eski kayıt bulunamadı."
+                : $"{issueCount} bozuk eski sistem ayarı yedekle onarılmaya hazır.",
             EngineeringNote: "IoPageLockLimit=1 (bellek kilidi hatası), 100'den küçük fare/klavye giriş kuyruğu (paket düşüşü) ve bozuk GameDVR_DXGIHonorFSEWindowsCompatible=1 değerlerini yedek alarak onarır.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Temiz" : $"{issueCount} Sorun",
@@ -132,7 +132,7 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
 {
     public const string ModuleId = "safe_temp_cleanup";
 
-    // STRICT BLACKLIST — shader caches are NEVER deleted!
+    // STRICT BLACKLIST — shader caches & .NET single-file self-extract folders are NEVER deleted!
     private static readonly string[] ExcludedPathSegments =
     {
         @"NVIDIA\DXCache",
@@ -141,25 +141,40 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         @"AMD\DxCache",
         @"AMD\GLCache",
         @"D3DSCache",
-        @"ShaderCache"
+        @"ShaderCache",
+        @"\.net\"
     };
 
     public string Id => ModuleId;
     public string Title => "Güvenli Geçici Dosya & CrashDump Temizliği";
-    public string Category => "Bakım • Depolama";
+    public string Category => "Bakım";
     public ModuleTier Tier => ModuleTier.Maintenance;
     public bool RequiresAdmin => false;
     public string IconGlyph => "\uE74D";
 
     internal static bool IsSafeToCleanPath(string fullPath)
+        => IsSafeToCleanPath(fullPath, AppContext.BaseDirectory);
+
+    internal static bool IsSafeToCleanPath(string fullPath, string? activeBaseDirectory)
     {
         if (string.IsNullOrWhiteSpace(fullPath)) return false;
         string normalized = fullPath.Replace('/', '\\');
+        string normWithTrailing = normalized.TrimEnd('\\') + "\\";
+
         foreach (string seg in ExcludedPathSegments)
         {
-            if (normalized.Contains(seg, StringComparison.OrdinalIgnoreCase))
+            if (normWithTrailing.Contains(seg, StringComparison.OrdinalIgnoreCase))
                 return false;
         }
+
+        if (!string.IsNullOrWhiteSpace(activeBaseDirectory))
+        {
+            string normBase = activeBaseDirectory.Replace('/', '\\').TrimEnd('\\') + "\\";
+            if (normWithTrailing.StartsWith(normBase, StringComparison.OrdinalIgnoreCase)
+                || normBase.StartsWith(normWithTrailing, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
         return true;
     }
 
@@ -210,7 +225,7 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
             ShortSummary: hasCleanable
-                ? $"Shader önbelleklerine dokunmadan {totalMb:0.#} MB geçici dosya temizlenir."
+                ? $"Oyun önbelleklerine dokunmadan {totalMb:0.#} MB geçici dosya temizlenir."
                 : $"Geçici klasörler temiz ({totalMb:0.#} MB).",
             EngineeringNote: "Yalnızca %LOCALAPPDATA%\\Temp ve %LOCALAPPDATA%\\CrashDumps içindeki kilitli olmayan dosyaları temizler. NVIDIA\\DXCache, AMD\\DxCache ve D3DSCache shader önbellekleri KESİNLİKLE hariç tutulur.",
             State: hasCleanable ? ModuleState.Improvable : ModuleState.Optimal,

@@ -14,7 +14,7 @@ public sealed class GameModeDvrModule : IOptimizationModule
 
     public string Id => ModuleId;
     public string Title => "Oyun Modu & Arka Plan Kaydı";
-    public string Category => "Windows Oyun Katmanı";
+    public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => false;
     public string IconGlyph => "\uE7FC";
@@ -45,8 +45,8 @@ public sealed class GameModeDvrModule : IOptimizationModule
         return new OptimizationModuleStatus(
             Id: ModuleId,
             Title: "Oyun Modu & Arka Plan Kaydı",
-            Category: "Windows Oyun Katmanı",
-            ShortSummary: "Windows Oyun Modunu korur, gizli ekran kaydını kapatır.",
+            Category: "Sistem",
+            ShortSummary: "Windows Oyun Modunu korur, arka planda gizli kaydı kapatır.",
             EngineeringNote: "Yalnızca HKCU kullanıcı anahtarlarını düzenler (Policies\\AllowGameDVR yazmaz; Xbox Game Bar parti/ses veya X3D çekirdek parkı yapısını kırmaz).",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? "Optimal" : "İyileştirilebilir",

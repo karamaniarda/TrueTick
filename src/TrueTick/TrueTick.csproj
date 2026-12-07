@@ -9,11 +9,12 @@
     <AssemblyName>TrueTick</AssemblyName>
     <RootNamespace>TrueTick</RootNamespace>
     <Product>TrueTick</Product>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <ApplicationIcon>Assets\truetick.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\truetick.ico" />
+    <Resource Include="Assets\truetick-logo.png" />
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
       <_Parameter1>TrueTick.Tests</_Parameter1>
     </AssemblyAttribute>

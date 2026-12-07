@@ -3,6 +3,30 @@
 Bu projedeki tüm önemli değişiklikler bu dosyada belgelenir.
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) standardını ve [Anlamsal Sürümleme (SemVer)](https://semver.org/) ilkelerini izler.
 
+## [1.1.1] - 2026-12-07
+
+### Eklenenler
+* **Tek Örnek Kilidi (`Mutex`):** Uygulamanın ikinci kez açılması engellendi.
+* **Servis Gevşetme Koruması:** `ServiceNative.EvaluateStartTypeTarget` ile `Devre Dışı (4)` olan servis `Elle (3)` hedefine çekilmez; `Devre Dışı (4) (Korunur)` olarak gösterilir (`WSAIFabricSvc`, `WerSvc`, `InventorySvc`).
+* **Donanım Desteği:** Intel NIC EEE anahtarları (`EEELinkAdvertisement`, `ULPMode`, `ReduceSpeedOnPowerDown`), BitLocker durum kodları 5–8 Türkçe eşlemesi, Logitech G HUB (`lghub_agent`) algılama.
+* **Arayüz:** `Pakette` / `Manuel` şerit ayrımı, "Güvenli Temel: X / Y Hazır" çubuğu, tıklanabilir darboğaz kartları, 3 bölümlü `ⓘ` detayı, akıllı kart sıralaması, işlem sonrası özet / yeniden başlatma şeridi.
+* **Testler:** `17` → `29` deterministik test (`29/29 PASS`).
+
+### Değişenler
+* **Keskin Logo:** `truetick-logo.png` (`256×256`, gömülü `Resource`) ve çok katmanlı `truetick.ico`; 4 kol %25 inceltildi.
+* **Kart Şeridi:** Sol vurgu şeridi `3 px` → `2 px`.
+* **Sade Dil:** 20 modülün kart özetleri sade Türkçeye çevrildi; kart yüzeyinde uygulama adı yok, 7 tekil kategori.
+* Düğmelerde üzerine gelme vurgusu ve basma (`0.97`) geri bildirimi.
+
+### Düzeltilenler
+* **NVIDIA Instant Replay:** `DwmDvrEnabledV1` değerine dokunulmaz (anında kapanma sorunu giderildi).
+* **Masaüstü AMD iGPU:** `EnableUlps` koruması.
+* **Masaüstü GPU Yönlendirme:** `IsLaptop == false` iken otomatik öneri kapatıldı, çakışma uyarısı eklendi.
+* **Telemetri:** `AllowTelemetry = 0` değeri `1`'e yükseltilmez.
+* **Çekirdek Park Etme:** Homojen CPU'larda `CPMINCORES1` atlanır.
+* **Geçici Dosya Temizliği:** `\.net\` klasörü ve çalışan uygulama dizini hariç tutulur.
+* **NVIDIA `FvSvc`:** Durum etiketleri netleştirildi (`Varsayılan` / `Frenli`).
+
 ## [1.1.0] - 2026-12-05
 
 ### Eklenenler
