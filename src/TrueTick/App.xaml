@@ -1,59 +1,61 @@
 <Application x:Class="TrueTick.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             StartupUri="MainWindow.xaml">
+             ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <!-- Varsayılan: Yerel Windows 11 Açık Tema (Fluent) -->
-        <SolidColorBrush x:Key="BgBase" Color="#F3F3F3"/>
-        <SolidColorBrush x:Key="BgSidebar" Color="#F3F3F3"/>
-        <SolidColorBrush x:Key="BgSurface" Color="#FBFBFB"/>
-        <SolidColorBrush x:Key="BgSurfaceSubtle" Color="#F5F5F5"/>
-        <SolidColorBrush x:Key="BgHover" Color="#EAEAEA"/>
-        <SolidColorBrush x:Key="BgPressed" Color="#E0E0E0"/>
-        <SolidColorBrush x:Key="BorderSubtle" Color="#E5E5E5"/>
-        <SolidColorBrush x:Key="BorderStrong" Color="#D1D1D1"/>
+        <!-- Tek Yüksek Kontrastlı Koyu Obsidyen + Nanomint Tema -->
+        <SolidColorBrush x:Key="BgBase" Color="#0D1014"/>
+        <SolidColorBrush x:Key="BgBar" Color="#11151B"/>
+        <SolidColorBrush x:Key="BgSurface" Color="#151A22"/>
+        <SolidColorBrush x:Key="BgSurfaceSubtle" Color="#12171E"/>
+        <SolidColorBrush x:Key="BgHover" Color="#1C232E"/>
+        <SolidColorBrush x:Key="BgPressed" Color="#242D3B"/>
+        <SolidColorBrush x:Key="BorderSubtle" Color="#222B36"/>
+        <SolidColorBrush x:Key="BorderStrong" Color="#2E3A4A"/>
 
-        <SolidColorBrush x:Key="AccentBrush" Color="#088756"/>
-        <SolidColorBrush x:Key="AccentHoverBrush" Color="#066E46"/>
-        <SolidColorBrush x:Key="AccentPressedBrush" Color="#055838"/>
-        <SolidColorBrush x:Key="AccentFgBrush" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="AccentSubtleBg" Color="#E3F7EE"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#10E593"/>
+        <SolidColorBrush x:Key="AccentHoverBrush" Color="#2BF0A4"/>
+        <SolidColorBrush x:Key="AccentPressedBrush" Color="#0CC980"/>
+        <SolidColorBrush x:Key="AccentFgBrush" Color="#09110E"/>
+        <SolidColorBrush x:Key="AccentSubtleBg" Color="#112920"/>
+        <SolidColorBrush x:Key="AccentSubtleBorder" Color="#1E4D3B"/>
 
-        <SolidColorBrush x:Key="TextPrimary" Color="#1A1A1A"/>
-        <SolidColorBrush x:Key="TextSecondary" Color="#5D5D5D"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#767676"/>
+        <SolidColorBrush x:Key="TextPrimary" Color="#F2F6FA"/>
+        <SolidColorBrush x:Key="TextSecondary" Color="#9AA6B8"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#6F7D90"/>
 
-        <SolidColorBrush x:Key="StatusOkFg" Color="#0F7B0F"/>
-        <SolidColorBrush x:Key="StatusOkBg" Color="#DFF6DD"/>
-        <SolidColorBrush x:Key="StatusWarnFg" Color="#9D5D00"/>
-        <SolidColorBrush x:Key="StatusWarnBg" Color="#FFF4CE"/>
-        <SolidColorBrush x:Key="StatusErrFg" Color="#C42B1C"/>
-        <SolidColorBrush x:Key="StatusErrBg" Color="#FDE7E9"/>
-        <SolidColorBrush x:Key="StatusNeutralFg" Color="#666666"/>
-        <SolidColorBrush x:Key="StatusNeutralBg" Color="#ECECEC"/>
+        <SolidColorBrush x:Key="StatusOkFg" Color="#10E593"/>
+        <SolidColorBrush x:Key="StatusOkBg" Color="#112920"/>
+        <SolidColorBrush x:Key="StatusWarnFg" Color="#F5B942"/>
+        <SolidColorBrush x:Key="StatusWarnBg" Color="#292112"/>
+        <SolidColorBrush x:Key="StatusErrFg" Color="#F87171"/>
+        <SolidColorBrush x:Key="StatusErrBg" Color="#2B1519"/>
+        <SolidColorBrush x:Key="StatusNeutralFg" Color="#7D8B9E"/>
+        <SolidColorBrush x:Key="StatusNeutralBg" Color="#1A2029"/>
 
-        <SolidColorBrush x:Key="ToastBg" Color="#242424"/>
-        <SolidColorBrush x:Key="ToastFg" Color="#F5F5F5"/>
-        <SolidColorBrush x:Key="ToastBorder" Color="#3D3D3D"/>
+        <SolidColorBrush x:Key="OverlayBackdrop" Color="#B807090C"/>
+        <SolidColorBrush x:Key="ToastBg" Color="#1A222D"/>
+        <SolidColorBrush x:Key="ToastFg" Color="#F2F6FA"/>
+        <SolidColorBrush x:Key="ToastBorder" Color="#2E3A4A"/>
 
         <FontFamily x:Key="AppFont">Segoe UI Variable Text, Segoe UI</FontFamily>
         <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
-        <!-- Yüzey Satırı (Windows 11 Settings Row) -->
-        <Style x:Key="SettingsRowStyle" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+        <!-- Kart Yüzeyi -->
+        <Style x:Key="CardBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BgSurface}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
-            <Setter Property="Padding" Value="16,13"/>
+            <Setter Property="CornerRadius" Value="7"/>
+            <Setter Property="Padding" Value="12,10"/>
         </Style>
 
-        <!-- İnce Windows 11 Fluent İlerleme Çubuğu -->
+        <!-- İnce İlerleme Çubuğu -->
         <Style x:Key="FluentProgressBarStyle" TargetType="ProgressBar">
-            <Setter Property="Height" Value="5"/>
-            <Setter Property="Background" Value="{DynamicResource BorderSubtle}"/>
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Height" Value="4"/>
+            <Setter Property="Background" Value="{StaticResource BorderSubtle}"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -61,57 +63,45 @@
                         <Grid>
                             <Border x:Name="PART_Track"
                                     Background="{TemplateBinding Background}"
-                                    CornerRadius="2.5"/>
+                                    CornerRadius="2"/>
                             <Border x:Name="PART_Indicator"
                                     HorizontalAlignment="Left"
                                     Background="{TemplateBinding Foreground}"
-                                    CornerRadius="2.5"/>
+                                    CornerRadius="2"/>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <!-- Sol Menü Sekme Butonu (Dokunsal ScaleTransform) -->
-        <Style x:Key="NavButtonStyle" TargetType="Button">
+        <!-- Üst Çubuk Sekme Düğmesi -->
+        <Style x:Key="TopTabButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="Padding" Value="12,9"/>
-            <Setter Property="Margin" Value="0,0,0,3"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Height" Value="52"/>
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
-            <Setter Property="RenderTransform">
-                <Setter.Value>
-                    <ScaleTransform ScaleX="1" ScaleY="1"/>
-                </Setter.Value>
-            </Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="5"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="Center"/>
-                        </Border>
+                        <Grid Background="Transparent">
+                            <Border x:Name="HoverBg" Background="Transparent" Margin="2,8" CornerRadius="5"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                            <Border x:Name="ActiveLine"
+                                    Height="2"
+                                    VerticalAlignment="Bottom"
+                                    Margin="10,0"
+                                    CornerRadius="1"
+                                    Background="{TemplateBinding BorderBrush}"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgPressed}"/>
-                                <Setter Property="RenderTransform">
-                                    <Setter.Value>
-                                        <ScaleTransform ScaleX="0.97" ScaleY="0.97"/>
-                                    </Setter.Value>
-                                </Setter>
+                                <Setter TargetName="HoverBg" Property="Background" Value="{StaticResource BgHover}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -119,22 +109,68 @@
             </Setter>
         </Style>
 
-        <!-- Vurgu Butonu (Fluent Accent Button) -->
-        <Style x:Key="AccentButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource AccentFgBrush}"/>
+        <!-- Pencere Kontrol Düğmesi (− / ×) -->
+        <Style x:Key="ChromeButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="14,7"/>
-            <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Width" Value="36"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}"/>
+            <Setter Property="FontSize" Value="10"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
-            <Setter Property="RenderTransform">
+            <Setter Property="Template">
                 <Setter.Value>
-                    <ScaleTransform ScaleX="1" ScaleY="1"/>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgPressed}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <Style x:Key="ChromeCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource ChromeButtonStyle}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#C42B1C"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#A32317"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Vurgu Düğmesi (Nanomint) -->
+        <Style x:Key="AccentButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentFgBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,5.5"/>
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -146,18 +182,13 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentPressedBrush}"/>
-                                <Setter Property="RenderTransform">
-                                    <Setter.Value>
-                                        <ScaleTransform ScaleX="0.97" ScaleY="0.97"/>
-                                    </Setter.Value>
-                                </Setter>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentPressedBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.42"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.38"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -165,23 +196,17 @@
             </Setter>
         </Style>
 
-        <!-- İkincil Buton (Fluent Standard Button) -->
+        <!-- İkincil Düğme -->
         <Style x:Key="StandardButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+            <Setter Property="Background" Value="{StaticResource BgSurface}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderStrong}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,6.5"/>
+            <Setter Property="Padding" Value="10,5"/>
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
-            <Setter Property="RenderTransform">
-                <Setter.Value>
-                    <ScaleTransform ScaleX="1" ScaleY="1"/>
-                </Setter.Value>
-            </Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -195,18 +220,13 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgPressed}"/>
-                                <Setter Property="RenderTransform">
-                                    <Setter.Value>
-                                        <ScaleTransform ScaleX="0.97" ScaleY="0.97"/>
-                                    </Setter.Value>
-                                </Setter>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgPressed}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.42"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.38"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -214,80 +234,138 @@
             </Setter>
         </Style>
 
-        <!-- Windows 11 PowerToys Tarzı Expander Şablonu -->
-        <Style x:Key="FluentExpanderStyle" TargetType="Expander">
-            <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+        <!-- Katman Hap Düğmesi (Önerilen / İsteğe Bağlı / Bakım) -->
+        <Style x:Key="TierPillButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource BgSurface}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Expander">
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="14"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ⓘ Detay İkon Düğmesi -->
+        <Style x:Key="InfoIconButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="13">
+                            <TextBlock Text="&#xE946;"
+                                       FontFamily="{StaticResource IconFont}"
+                                       FontSize="12"
+                                       Foreground="{TemplateBinding Foreground}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Alt Durum Çubuğu Link Düğmesi -->
+        <Style x:Key="StatusLinkButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Koyu Bağlam Menüsü (Profil ▾) -->
+        <Style TargetType="ContextMenu">
+            <Setter Property="Background" Value="{StaticResource BgSurface}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderStrong}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6">
-                            <StackPanel>
-                                <ToggleButton x:Name="HeaderToggle"
-                                              IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                              Background="Transparent"
-                                              BorderThickness="0"
-                                              HorizontalContentAlignment="Stretch"
-                                              Cursor="Hand">
-                                    <ToggleButton.Template>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border x:Name="HeaderBd"
-                                                    Background="Transparent"
-                                                    CornerRadius="6"
-                                                    Padding="15,12">
-                                                <DockPanel>
-                                                    <TextBlock x:Name="Chevron"
-                                                               DockPanel.Dock="Right"
-                                                               Text="&#xE70D;"
-                                                               FontFamily="{StaticResource IconFont}"
-                                                               FontSize="11"
-                                                               Foreground="{DynamicResource TextSecondary}"
-                                                               VerticalAlignment="Center"
-                                                               Margin="12,0,2,0"
-                                                               RenderTransformOrigin="0.5,0.5">
-                                                        <TextBlock.RenderTransform>
-                                                            <RotateTransform Angle="0"/>
-                                                        </TextBlock.RenderTransform>
-                                                    </TextBlock>
-                                                    <ContentPresenter VerticalAlignment="Center"/>
-                                                </DockPanel>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="HeaderBd" Property="Background" Value="{DynamicResource BgHover}"/>
-                                                </Trigger>
-                                                <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Chevron" Property="RenderTransform">
-                                                        <Setter.Value>
-                                                            <RotateTransform Angle="180"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </ToggleButton.Template>
-                                    <ContentPresenter ContentSource="Header"/>
-                                </ToggleButton>
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <StackPanel IsItemsHost="True"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
-                                <Border x:Name="ExpandSite"
-                                        Visibility="Collapsed"
-                                        Background="{DynamicResource BgSurfaceSubtle}"
-                                        BorderBrush="{DynamicResource BorderSubtle}"
-                                        BorderThickness="0,1,0,0"
-                                        CornerRadius="0,0,6,6"
-                                        Padding="16,13">
-                                    <ContentPresenter ContentSource="Content"/>
-                                </Border>
-                            </StackPanel>
+        <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsExpanded" Value="True">
-                                <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

@@ -15,7 +15,10 @@ public sealed class RegistryBackupEntry
     public bool Existed { get; set; }
     public string Kind { get; set; } = "DWord";
     public int? DWordValue { get; set; }
+    public long? QWordValue { get; set; }
     public string? StringValue { get; set; }
+    public string[]? MultiStringValue { get; set; }
+    public string? BinaryBase64 { get; set; }
     public bool UseBackupRestorePrivilege { get; set; }
     public string? SourceModuleId { get; set; }
 }
@@ -30,6 +33,30 @@ public sealed class PowerCfgBackupEntry
     public string? SourceModuleId { get; set; }
 }
 
+public sealed class ServiceStartTypeBackupEntry
+{
+    public string ServiceName { get; set; } = string.Empty;
+    public bool Existed { get; set; }
+    public int? OriginalStartType { get; set; }
+    public string? SourceModuleId { get; set; }
+}
+
+public sealed class ScheduledTaskBackupEntry
+{
+    public string TaskPath { get; set; } = string.Empty;
+    public bool Existed { get; set; }
+    public bool WasEnabled { get; set; }
+    public string? SourceModuleId { get; set; }
+}
+
+public sealed class JsonFileBackupEntry
+{
+    public string FilePath { get; set; } = string.Empty;
+    public bool Existed { get; set; }
+    public string? OriginalContent { get; set; }
+    public string? SourceModuleId { get; set; }
+}
+
 public sealed class OptimizationBackup
 {
     public string Id { get; set; } = string.Empty;
@@ -39,6 +66,16 @@ public sealed class OptimizationBackup
     public bool RequiresAdmin { get; set; }
     public List<RegistryBackupEntry> RegistryEntries { get; set; } = new();
     public List<PowerCfgBackupEntry> PowerCfgEntries { get; set; } = new();
+    public List<ServiceStartTypeBackupEntry> ServiceEntries { get; set; } = new();
+    public List<ScheduledTaskBackupEntry> ScheduledTaskEntries { get; set; } = new();
+    public List<JsonFileBackupEntry> JsonFileEntries { get; set; } = new();
+
+    public int TotalEntryCount =>
+        (RegistryEntries?.Count ?? 0)
+        + (PowerCfgEntries?.Count ?? 0)
+        + (ServiceEntries?.Count ?? 0)
+        + (ScheduledTaskEntries?.Count ?? 0)
+        + (JsonFileEntries?.Count ?? 0);
 }
 
 public sealed record BackupSummary(
@@ -48,7 +85,8 @@ public sealed record BackupSummary(
     string ModuleTitle,
     DateTime CreatedAt,
     bool RequiresAdmin,
-    int ItemCount
+    int ItemCount,
+    string ModulesSummary = ""
 );
 
 public sealed record BackupDiffRow(
@@ -63,7 +101,8 @@ public sealed record OperationResult(
     string Message,
     bool RequiresElevation = false,
     string? BackupFilePath = null,
-    string? RestorePointNote = null
+    string? RestorePointNote = null,
+    IReadOnlyList<string>? ProofSummaryLines = null
 );
 
 public sealed class BackupManager
@@ -101,7 +140,7 @@ public sealed class BackupManager
 
     private static int _autoMigrated;
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true
@@ -157,9 +196,7 @@ public sealed class BackupManager
                             copied++;
                         }
                     }
-                    catch
-                    {
-                    }
+                    catch { }
                 }
             }
 
@@ -176,18 +213,14 @@ public sealed class BackupManager
                         copied++;
                     }
                 }
-                catch
-                {
-                }
+                catch { }
             }
         }
-        catch
-        {
-        }
+        catch { }
         return copied;
     }
 
-    public string TryCreateDailyRestorePoint(bool isAdmin, string description = "TrueTick v1.0.0-beta")
+    public string TryCreateDailyRestorePoint(bool isAdmin, string description = "TrueTick v1.1.0")
     {
         if (!isAdmin)
             return "Geri yükleme noktası atlandı (Yönetici yetkisi gerekli).";
@@ -202,9 +235,7 @@ public sealed class BackupManager
                     return "Geri yükleme noktası atlandı (son 24 saat içinde zaten oluşturuldu).";
             }
         }
-        catch
-        {
-        }
+        catch { }
 
         try
         {
@@ -224,11 +255,9 @@ public sealed class BackupManager
                     string? dir = Path.GetDirectoryName(_restoreStatePath);
                     if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
                     string json = JsonSerializer.Serialize(new RestorePointState { LastSuccessUtc = DateTime.UtcNow }, JsonOptions);
-                    File.WriteAllText(_restoreStatePath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                    WriteFileAtomic(_restoreStatePath, json);
                 }
-                catch
-                {
-                }
+                catch { }
                 return "Windows Sistem Geri Yükleme Noktası oluşturuldu.";
             }
 
@@ -247,7 +276,8 @@ public sealed class BackupManager
         string hive,
         string subKey,
         string valueName,
-        bool useBackupRestorePrivilege = false)
+        bool useBackupRestorePrivilege = false,
+        string? sourceModuleId = null)
     {
         var entry = new RegistryBackupEntry
         {
@@ -255,7 +285,8 @@ public sealed class BackupManager
             SubKey = subKey,
             ValueName = valueName,
             Existed = false,
-            UseBackupRestorePrivilege = useBackupRestorePrivilege
+            UseBackupRestorePrivilege = useBackupRestorePrivilege,
+            SourceModuleId = sourceModuleId
         };
 
         try
@@ -269,24 +300,95 @@ public sealed class BackupManager
 
             entry.Existed = true;
             var kind = key.GetValueKind(valueName);
-            if (kind == RegistryValueKind.DWord)
+            switch (kind)
             {
-                entry.Kind = "DWord";
-                entry.DWordValue = Convert.ToInt32(val);
-            }
-            else
-            {
-                entry.Kind = "String";
-                entry.StringValue = val.ToString() ?? string.Empty;
+                case RegistryValueKind.DWord:
+                    entry.Kind = "DWord";
+                    entry.DWordValue = Convert.ToInt32(val);
+                    break;
+                case RegistryValueKind.QWord:
+                    entry.Kind = "QWord";
+                    entry.QWordValue = Convert.ToInt64(val);
+                    break;
+                case RegistryValueKind.ExpandString:
+                    entry.Kind = "ExpandString";
+                    entry.StringValue = val.ToString() ?? string.Empty;
+                    break;
+                case RegistryValueKind.MultiString:
+                    entry.Kind = "MultiString";
+                    entry.MultiStringValue = val as string[] ?? Array.Empty<string>();
+                    break;
+                case RegistryValueKind.Binary:
+                    entry.Kind = "Binary";
+                    entry.BinaryBase64 = val is byte[] bytes ? Convert.ToBase64String(bytes) : string.Empty;
+                    break;
+                default:
+                    entry.Kind = "String";
+                    entry.StringValue = val.ToString() ?? string.Empty;
+                    break;
             }
         }
-        catch
-        {
-        }
+        catch { }
 
         return entry;
     }
 
+    public static ServiceStartTypeBackupEntry CaptureServiceStartType(string serviceName, string? sourceModuleId = null)
+    {
+        bool existed = ServiceNative.ServiceExists(serviceName);
+        int? startType = existed ? ServiceNative.GetServiceStartType(serviceName) : null;
+        return new ServiceStartTypeBackupEntry
+        {
+            ServiceName = serviceName,
+            Existed = existed,
+            OriginalStartType = startType,
+            SourceModuleId = sourceModuleId
+        };
+    }
+
+    public static JsonFileBackupEntry CaptureJsonFile(string filePath, string? sourceModuleId = null)
+    {
+        bool existed = File.Exists(filePath);
+        string? content = null;
+        if (existed)
+        {
+            try { content = File.ReadAllText(filePath, Encoding.UTF8); }
+            catch { }
+        }
+        return new JsonFileBackupEntry
+        {
+            FilePath = filePath,
+            Existed = existed,
+            OriginalContent = content,
+            SourceModuleId = sourceModuleId
+        };
+    }
+
+    internal static void WriteFileAtomic(string targetPath, string content)
+    {
+        string? dir = Path.GetDirectoryName(targetPath);
+        if (!string.IsNullOrWhiteSpace(dir))
+            Directory.CreateDirectory(dir);
+
+        string tmpPath = $"{targetPath}.tmp.{Guid.NewGuid():N}";
+        try
+        {
+            File.WriteAllText(tmpPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tmpPath, targetPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tmpPath))
+            {
+                try { File.Delete(tmpPath); } catch { }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Atomically persists a backup document via temp-file + atomic move.
+    /// Callers MUST invoke this only AFTER at least one system mutation has been verified.
+    /// </summary>
     public string SaveBackup(OptimizationBackup backup)
     {
         Directory.CreateDirectory(BackupsDirectory);
@@ -304,8 +406,65 @@ public sealed class BackupManager
         }
 
         string json = JsonSerializer.Serialize(backup, JsonOptions);
-        File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        WriteFileAtomic(path, json);
         return path;
+    }
+
+    private static readonly Dictionary<string, string> FriendlyModuleNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["win_game_prio_net"] = "Oyun Zamanlayıcı Önceliği",
+        ["mouse_raw_precision"] = "Doğrudan Fare Hassasiyeti",
+        ["nvme_apst_latency"] = "NVMe Disk Gecikme Koruması",
+        ["usb_power_guard"] = "USB Çevre Birimi Güç Koruması",
+        ["usb_selective_suspend"] = "USB Çevre Birimi Güç Koruması",
+        ["hybrid_cpu_epp"] = "Hibrit İşlemci Dengesi",
+        ["gpu_presentation_hygiene"] = "Grafik Sunum & Sürücü Hijyeni",
+        ["game_mode_dvr"] = "Oyun Modu & Arka Plan Kaydı",
+        ["hybrid_gpu_routing"] = "Arka Plan Uygulama GPU Ayrımı",
+        ["ethernet_eee_guard"] = "Ethernet Enerji Tasarrufu Freni",
+        ["win_telemetry_edge_guard"] = "Telemetri, P2P & Edge Freni",
+        ["audio_pure_stereo"] = "Saf Stereo Ses Çıkışı",
+        ["global_timer_res"] = "Genel Zamanlayıcı Hassasiyeti",
+        ["nvidia_fvsvc_dgpu_sleep"] = "NVIDIA Boşta GPU Uyandırma Freni",
+        ["net_rsc_flowcontrol"] = "Ağ Paket Birleştirme (RSC) Kapalı",
+        ["win11_ai_widgets_brake"] = "Windows 11 AI & Widgets Freni",
+        ["dwm_mpo_toggle"] = "Çoklu Ekran Akıcılık (MPO)",
+        ["desktop_core_parking_off"] = "Çekirdek Park Etme Kapalı",
+        ["os_services_faststartup"] = "Hızlı Başlatma & Sistem Servisleri",
+        ["broken_tweak_repair"] = "Bozuk Eski Ayar Onarıcı",
+        ["safe_temp_cleanup"] = "Güvenli Geçici Dosya Temizliği"
+    };
+
+    internal static string BuildReadableModulesSummary(OptimizationBackup data)
+    {
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAdd(string? modId)
+        {
+            if (string.IsNullOrWhiteSpace(modId)) return;
+            if (FriendlyModuleNames.TryGetValue(modId.Trim(), out string? friendly))
+            {
+                if (seen.Add(friendly)) names.Add(friendly);
+            }
+        }
+
+        foreach (var r in data.RegistryEntries ?? Enumerable.Empty<RegistryBackupEntry>()) TryAdd(r.SourceModuleId);
+        foreach (var p in data.PowerCfgEntries ?? Enumerable.Empty<PowerCfgBackupEntry>()) TryAdd(p.SourceModuleId);
+        foreach (var s in data.ServiceEntries ?? Enumerable.Empty<ServiceStartTypeBackupEntry>()) TryAdd(s.SourceModuleId);
+        foreach (var t in data.ScheduledTaskEntries ?? Enumerable.Empty<ScheduledTaskBackupEntry>()) TryAdd(t.SourceModuleId);
+        foreach (var f in data.JsonFileEntries ?? Enumerable.Empty<JsonFileBackupEntry>()) TryAdd(f.SourceModuleId);
+
+        if (names.Count == 0)
+            TryAdd(data.ModuleId);
+
+        if (names.Count == 0)
+            return string.IsNullOrWhiteSpace(data.ModuleTitle) ? data.ModuleId : data.ModuleTitle;
+
+        if (names.Count <= 3)
+            return string.Join(", ", names);
+
+        return $"{string.Join(", ", names.Take(3))} (+{names.Count - 3} modül)";
     }
 
     public IReadOnlyList<BackupSummary> ListBackups()
@@ -321,23 +480,89 @@ public sealed class BackupManager
                 var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
                 if (data is null) continue;
 
-                int count = (data.RegistryEntries?.Count ?? 0) + (data.PowerCfgEntries?.Count ?? 0);
+                string readableTitle = FriendlyModuleNames.TryGetValue(data.ModuleId ?? "", out string? mapped)
+                    ? mapped
+                    : (string.IsNullOrWhiteSpace(data.ModuleTitle) ? data.ModuleId ?? Path.GetFileNameWithoutExtension(file) : data.ModuleTitle);
+                string modulesSummary = BuildReadableModulesSummary(data);
+
                 list.Add(new BackupSummary(
                     FilePath: file,
                     FileName: Path.GetFileName(file),
-                    ModuleId: data.ModuleId,
-                    ModuleTitle: string.IsNullOrWhiteSpace(data.ModuleTitle) ? data.ModuleId : data.ModuleTitle,
+                    ModuleId: data.ModuleId ?? string.Empty,
+                    ModuleTitle: readableTitle,
                     CreatedAt: data.CreatedAt,
                     RequiresAdmin: data.RequiresAdmin,
-                    ItemCount: count));
+                    ItemCount: data.TotalEntryCount,
+                    ModulesSummary: modulesSummary));
             }
-            catch
-            {
-            }
+            catch { }
         }
 
         list.Sort((a, b) => b.CreatedAt.CompareTo(a.CreatedAt));
         return list;
+    }
+
+    public HashSet<string> GetBackedUpModuleIds()
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var summary in ListBackups())
+        {
+            if (!string.IsNullOrWhiteSpace(summary.ModuleId)
+                && !string.Equals(summary.ModuleId, "recommended_bundle", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(summary.ModuleId, "profile_bundle", StringComparison.OrdinalIgnoreCase))
+            {
+                ids.Add(summary.ModuleId);
+            }
+
+            try
+            {
+                string raw = File.ReadAllText(summary.FilePath);
+                var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
+                if (data is null) continue;
+
+                foreach (var r in data.RegistryEntries ?? Enumerable.Empty<RegistryBackupEntry>())
+                    if (!string.IsNullOrWhiteSpace(r.SourceModuleId)) ids.Add(r.SourceModuleId);
+                foreach (var p in data.PowerCfgEntries ?? Enumerable.Empty<PowerCfgBackupEntry>())
+                    if (!string.IsNullOrWhiteSpace(p.SourceModuleId)) ids.Add(p.SourceModuleId);
+                foreach (var s in data.ServiceEntries ?? Enumerable.Empty<ServiceStartTypeBackupEntry>())
+                    if (!string.IsNullOrWhiteSpace(s.SourceModuleId)) ids.Add(s.SourceModuleId);
+                foreach (var t in data.ScheduledTaskEntries ?? Enumerable.Empty<ScheduledTaskBackupEntry>())
+                    if (!string.IsNullOrWhiteSpace(t.SourceModuleId)) ids.Add(t.SourceModuleId);
+                foreach (var f in data.JsonFileEntries ?? Enumerable.Empty<JsonFileBackupEntry>())
+                    if (!string.IsNullOrWhiteSpace(f.SourceModuleId)) ids.Add(f.SourceModuleId);
+            }
+            catch { }
+        }
+        return ids;
+    }
+
+    public bool HasBackupForModule(string moduleId)
+    {
+        if (string.IsNullOrWhiteSpace(moduleId)) return false;
+        var ids = GetBackedUpModuleIds();
+        if (ids.Contains(moduleId)) return true;
+        // Compatibility alias between v1.0.0-beta usb_selective_suspend and v1.1.0 usb_power_guard
+        if (string.Equals(moduleId, "usb_power_guard", StringComparison.OrdinalIgnoreCase))
+            return ids.Contains("usb_selective_suspend");
+        if (string.Equals(moduleId, "usb_selective_suspend", StringComparison.OrdinalIgnoreCase))
+            return ids.Contains("usb_power_guard");
+        return false;
+    }
+
+    internal static string FormatRegistryEntryValue(RegistryBackupEntry r, bool forBackupDisplay)
+    {
+        if (!r.Existed)
+            return forBackupDisplay ? "(Yok — silinecek)" : "(Yok)";
+
+        if (string.Equals(r.Kind, "DWord", StringComparison.OrdinalIgnoreCase))
+            return r.DWordValue?.ToString() ?? "—";
+        if (string.Equals(r.Kind, "QWord", StringComparison.OrdinalIgnoreCase))
+            return r.QWordValue?.ToString() ?? "—";
+        if (string.Equals(r.Kind, "MultiString", StringComparison.OrdinalIgnoreCase))
+            return r.MultiStringValue is not null ? string.Join(" | ", r.MultiStringValue) : "";
+        if (string.Equals(r.Kind, "Binary", StringComparison.OrdinalIgnoreCase))
+            return string.IsNullOrEmpty(r.BinaryBase64) ? "(boş binary)" : $"Binary({r.BinaryBase64.Length} b64)";
+        return r.StringValue ?? "";
     }
 
     public IReadOnlyList<BackupDiffRow> InspectBackupDiff(string filePath)
@@ -353,8 +578,10 @@ public sealed class BackupManager
 
             var regEntries = data.RegistryEntries ?? new List<RegistryBackupEntry>();
             var pwrEntries = data.PowerCfgEntries ?? new List<PowerCfgBackupEntry>();
+            var svcEntries = data.ServiceEntries ?? new List<ServiceStartTypeBackupEntry>();
+            var taskEntries = data.ScheduledTaskEntries ?? new List<ScheduledTaskBackupEntry>();
+            var fileEntries = data.JsonFileEntries ?? new List<JsonFileBackupEntry>();
 
-            // Dosya adı çakışmalarını önceden tespit et (ör. app-1.0.9271\Discord.exe vs Discord\Discord.exe)
             var fileNameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var r in regEntries)
             {
@@ -369,47 +596,79 @@ public sealed class BackupManager
             {
                 if (string.IsNullOrWhiteSpace(r.SubKey) || r.ValueName is null) continue;
                 var live = CaptureRegistryValue(r.Hive, r.SubKey, r.ValueName, r.UseBackupRestorePrivilege);
-                string origStr = !r.Existed
-                    ? "(Yok — silinecek)"
-                    : (r.Kind == "DWord" ? (r.DWordValue?.ToString() ?? "—") : (r.StringValue ?? ""));
-                string liveStr = !live.Existed
-                    ? "(Yok)"
-                    : (live.Kind == "DWord" ? (live.DWordValue?.ToString() ?? "—") : (live.StringValue ?? ""));
+                string origStr = FormatRegistryEntryValue(r, forBackupDisplay: true);
+                string liveStr = FormatRegistryEntryValue(live, forBackupDisplay: false);
 
                 string displayLabel = FormatReadableEntryLabel(r.ValueName, fileNameCounts);
                 string techPath = r.ValueName.StartsWith("{", StringComparison.Ordinal)
                     ? $@"{r.Hive}\{r.SubKey}\{r.ValueName}"
                     : (r.ValueName.Contains('\\') ? SanitizeProfilePath(r.ValueName) : $@"{r.Hive}\{r.SubKey}");
 
-                rows.Add(new BackupDiffRow(
-                    ItemName: displayLabel,
-                    BackupOriginalValue: origStr,
-                    CurrentLiveValue: liveStr,
-                    TargetPath: techPath));
+                rows.Add(new BackupDiffRow(displayLabel, origStr, liveStr, techPath));
             }
 
             foreach (var p in pwrEntries)
             {
                 if (!IsValidGuid(p.SchemeGuid) || !IsValidGuid(p.SubGroupGuid) || !IsValidGuid(p.SettingGuid))
                     continue;
-                int? liveVal = OptimizationEngine.ReadPowerCfgAcIndex(p.SchemeGuid, p.SubGroupGuid, p.SettingGuid);
+                int? liveVal = PowerNative.ReadAcValueIndex(p.SchemeGuid, p.SubGroupGuid, p.SettingGuid);
                 rows.Add(new BackupDiffRow(
                     ItemName: string.IsNullOrWhiteSpace(p.Label) ? p.SettingGuid : p.Label,
                     BackupOriginalValue: $"AC={p.AcValueIndex}",
                     CurrentLiveValue: liveVal.HasValue ? $"AC={liveVal.Value}" : "—",
                     TargetPath: $"powercfg {p.SubGroupGuid}\\{p.SettingGuid}"));
             }
+
+            foreach (var s in svcEntries)
+            {
+                if (string.IsNullOrWhiteSpace(s.ServiceName)) continue;
+                int? liveStart = ServiceNative.GetServiceStartType(s.ServiceName);
+                rows.Add(new BackupDiffRow(
+                    ItemName: $"Servis: {s.ServiceName}",
+                    BackupOriginalValue: ServiceNative.FormatStartType(s.OriginalStartType),
+                    CurrentLiveValue: ServiceNative.FormatStartType(liveStart),
+                    TargetPath: $@"SCM\{s.ServiceName}"));
+            }
+
+            foreach (var t in taskEntries)
+            {
+                if (string.IsNullOrWhiteSpace(t.TaskPath)) continue;
+                rows.Add(new BackupDiffRow(
+                    ItemName: $"Görev: {t.TaskPath}",
+                    BackupOriginalValue: t.WasEnabled ? "Etkin" : "Devre Dışı",
+                    CurrentLiveValue: "Zamanlanmış Görev",
+                    TargetPath: $"TaskScheduler\\{t.TaskPath}"));
+            }
+
+            foreach (var f in fileEntries)
+            {
+                if (string.IsNullOrWhiteSpace(f.FilePath)) continue;
+                rows.Add(new BackupDiffRow(
+                    ItemName: Path.GetFileName(f.FilePath),
+                    BackupOriginalValue: f.Existed ? $"{f.OriginalContent?.Length ?? 0} karakter" : "(Yok — silinecek)",
+                    CurrentLiveValue: File.Exists(f.FilePath) ? "Mevcut" : "(Yok)",
+                    TargetPath: SanitizeProfilePath(f.FilePath)));
+            }
         }
-        catch
-        {
-        }
+        catch { }
 
         return rows;
     }
 
     public OptimizationBackup? FindLatestForModule(string moduleId, out string? filePath)
+        => FindLatestEntriesForModule(moduleId, out filePath);
+
+    private static bool MatchesModuleId(string? candidate, string target)
     {
-        return FindLatestEntriesForModule(moduleId, out filePath);
+        if (string.IsNullOrWhiteSpace(candidate)) return false;
+        if (string.Equals(candidate, target, StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(target, "usb_power_guard", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(candidate, "usb_selective_suspend", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.Equals(target, "usb_selective_suspend", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(candidate, "usb_power_guard", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return false;
     }
 
     public OptimizationBackup? FindLatestEntriesForModule(string moduleId, out string? filePath)
@@ -423,20 +682,24 @@ public sealed class BackupManager
                 var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
                 if (data is null) continue;
 
-                if (string.Equals(data.ModuleId, moduleId, StringComparison.OrdinalIgnoreCase))
+                if (MatchesModuleId(data.ModuleId, moduleId))
                 {
                     filePath = summary.FilePath;
                     return data;
                 }
 
                 var regHits = (data.RegistryEntries ?? new List<RegistryBackupEntry>())
-                    .Where(r => string.Equals(r.SourceModuleId, moduleId, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                    .Where(r => MatchesModuleId(r.SourceModuleId, moduleId)).ToList();
                 var pwrHits = (data.PowerCfgEntries ?? new List<PowerCfgBackupEntry>())
-                    .Where(p => string.Equals(p.SourceModuleId, moduleId, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                    .Where(p => MatchesModuleId(p.SourceModuleId, moduleId)).ToList();
+                var svcHits = (data.ServiceEntries ?? new List<ServiceStartTypeBackupEntry>())
+                    .Where(s => MatchesModuleId(s.SourceModuleId, moduleId)).ToList();
+                var taskHits = (data.ScheduledTaskEntries ?? new List<ScheduledTaskBackupEntry>())
+                    .Where(t => MatchesModuleId(t.SourceModuleId, moduleId)).ToList();
+                var fileHits = (data.JsonFileEntries ?? new List<JsonFileBackupEntry>())
+                    .Where(f => MatchesModuleId(f.SourceModuleId, moduleId)).ToList();
 
-                if (regHits.Count > 0 || pwrHits.Count > 0)
+                if (regHits.Count > 0 || pwrHits.Count > 0 || svcHits.Count > 0 || taskHits.Count > 0 || fileHits.Count > 0)
                 {
                     filePath = summary.FilePath;
                     return new OptimizationBackup
@@ -445,17 +708,49 @@ public sealed class BackupManager
                         ModuleId = moduleId,
                         ModuleTitle = $"{moduleId} (paket yedeğinden)",
                         CreatedAt = data.CreatedAt,
-                        RequiresAdmin = regHits.Any(r => string.Equals(r.Hive, "HKLM", StringComparison.OrdinalIgnoreCase)) || pwrHits.Count > 0,
+                        RequiresAdmin = regHits.Any(r => string.Equals(r.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
+                            || pwrHits.Count > 0 || svcHits.Count > 0 || taskHits.Count > 0,
                         RegistryEntries = regHits,
-                        PowerCfgEntries = pwrHits
+                        PowerCfgEntries = pwrHits,
+                        ServiceEntries = svcHits,
+                        ScheduledTaskEntries = taskHits,
+                        JsonFileEntries = fileHits
                     };
                 }
             }
-            catch
-            {
-            }
+            catch { }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Pure planner for powercfg restore: skips deleted power schemes and NEVER switches the user's active scheme.
+    /// Only requests reactivation if at least one restored setting belongs to the currently active scheme.
+    /// </summary>
+    internal static (List<PowerCfgBackupEntry> ApplicableEntries, string? SchemeToReactivate) PlanPowerRestore(
+        IReadOnlyList<PowerCfgBackupEntry> entries,
+        string? currentActiveSchemeGuid,
+        Func<string, bool> schemeExists)
+    {
+        var applicable = new List<PowerCfgBackupEntry>();
+        bool touchedCurrentActive = false;
+
+        foreach (var p in entries)
+        {
+            if (!IsValidGuid(p.SchemeGuid) || !IsValidGuid(p.SubGroupGuid) || !IsValidGuid(p.SettingGuid) || p.AcValueIndex < 0)
+                continue;
+            if (!schemeExists(p.SchemeGuid))
+                continue;
+
+            applicable.Add(p);
+            if (!string.IsNullOrWhiteSpace(currentActiveSchemeGuid)
+                && string.Equals(p.SchemeGuid.Trim(), currentActiveSchemeGuid.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                touchedCurrentActive = true;
+            }
+        }
+
+        return (applicable, touchedCurrentActive ? currentActiveSchemeGuid : null);
     }
 
     public OperationResult RestoreBackupFile(string filePath, bool isAdmin)
@@ -482,15 +777,20 @@ public sealed class BackupManager
 
     public OperationResult RestoreBackup(OptimizationBackup backup, bool isAdmin)
     {
-
         var regEntries = backup.RegistryEntries ?? new List<RegistryBackupEntry>();
         var pwrEntries = backup.PowerCfgEntries ?? new List<PowerCfgBackupEntry>();
-        if (regEntries.Count == 0 && pwrEntries.Count == 0)
+        var svcEntries = backup.ServiceEntries ?? new List<ServiceStartTypeBackupEntry>();
+        var taskEntries = backup.ScheduledTaskEntries ?? new List<ScheduledTaskBackupEntry>();
+        var fileEntries = backup.JsonFileEntries ?? new List<JsonFileBackupEntry>();
+
+        if (regEntries.Count == 0 && pwrEntries.Count == 0 && svcEntries.Count == 0 && taskEntries.Count == 0 && fileEntries.Count == 0)
             return new OperationResult(false, "Yedek dosyasında geri yüklenecek geçerli kayıt bulunamadı.");
 
         bool needsAdmin = backup.RequiresAdmin
             || regEntries.Any(r => string.Equals(r.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
-            || pwrEntries.Count > 0;
+            || pwrEntries.Count > 0
+            || svcEntries.Count > 0
+            || taskEntries.Count > 0;
 
         if (needsAdmin && !isAdmin)
         {
@@ -529,28 +829,60 @@ public sealed class BackupManager
                 {
                     using var key = root.CreateSubKey(entry.SubKey, writable: true);
                     if (key is null) continue;
-                    if (string.Equals(entry.Kind, "DWord", StringComparison.OrdinalIgnoreCase) && entry.DWordValue.HasValue)
-                    {
-                        key.SetValue(entry.ValueName, entry.DWordValue.Value, RegistryValueKind.DWord);
-                    }
-                    else
-                    {
-                        key.SetValue(entry.ValueName, entry.StringValue ?? string.Empty, RegistryValueKind.String);
-                    }
+                    WriteTypedRegistryValue(key, entry);
                 }
             }
 
-            var touchedSchemes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var p in pwrEntries)
+            // PowerCfg restore: preserve user's active power scheme, skip deleted schemes
+            string? currentActive = PowerNative.GetActiveSchemeGuidString();
+            var (applicablePwr, schemeToReactivate) = PlanPowerRestore(pwrEntries, currentActive, PowerNative.SchemeExists);
+            foreach (var p in applicablePwr)
             {
-                if (!IsValidGuid(p.SchemeGuid) || !IsValidGuid(p.SubGroupGuid) || !IsValidGuid(p.SettingGuid) || p.AcValueIndex < 0)
-                    continue;
-                RunPowerCfg($"/setacvalueindex {p.SchemeGuid} {p.SubGroupGuid} {p.SettingGuid} {p.AcValueIndex}");
-                touchedSchemes.Add(p.SchemeGuid);
+                if (!PowerNative.TryWriteAndActivateAcValue(
+                        p.SchemeGuid, p.SubGroupGuid, p.SettingGuid, p.AcValueIndex,
+                        reactivateIfActive: false, out _))
+                {
+                    RunPowerCfg($"/setacvalueindex {p.SchemeGuid} {p.SubGroupGuid} {p.SettingGuid} {p.AcValueIndex}");
+                }
             }
-            foreach (var sch in touchedSchemes)
+            if (!string.IsNullOrWhiteSpace(schemeToReactivate) && Guid.TryParse(schemeToReactivate, out var activeGuid))
             {
-                RunPowerCfg($"/setactive {sch}");
+                if (!PowerNative.TryApplyScheme(activeGuid, out _))
+                    RunPowerCfg($"/setactive {schemeToReactivate}");
+            }
+
+            // Services restore
+            foreach (var s in svcEntries)
+            {
+                if (string.IsNullOrWhiteSpace(s.ServiceName) || !s.Existed || !s.OriginalStartType.HasValue)
+                    continue;
+                if (ServiceNative.ServiceExists(s.ServiceName))
+                    ServiceNative.TrySetStartType(s.ServiceName, s.OriginalStartType.Value, stopIfRunning: false, out _);
+            }
+
+            // Scheduled Tasks restore
+            foreach (var t in taskEntries)
+            {
+                if (string.IsNullOrWhiteSpace(t.TaskPath) || !t.Existed)
+                    continue;
+                ServiceNative.TrySetScheduledTaskEnabled(t.TaskPath, t.WasEnabled, out _);
+            }
+
+            // JSON / config files restore
+            foreach (var f in fileEntries)
+            {
+                if (string.IsNullOrWhiteSpace(f.FilePath)) continue;
+                if (!f.Existed)
+                {
+                    if (File.Exists(f.FilePath))
+                    {
+                        try { File.Delete(f.FilePath); } catch { }
+                    }
+                }
+                else if (f.OriginalContent is not null)
+                {
+                    WriteFileAtomic(f.FilePath, f.OriginalContent);
+                }
             }
 
             return new OperationResult(true, $"'{backup.ModuleTitle}' yedeği geri yüklendi.");
@@ -565,6 +897,38 @@ public sealed class BackupManager
         }
     }
 
+    internal static void WriteTypedRegistryValue(RegistryKey key, RegistryBackupEntry entry)
+    {
+        string kind = entry.Kind ?? "String";
+        if (string.Equals(kind, "DWord", StringComparison.OrdinalIgnoreCase) && entry.DWordValue.HasValue)
+        {
+            key.SetValue(entry.ValueName, entry.DWordValue.Value, RegistryValueKind.DWord);
+        }
+        else if (string.Equals(kind, "QWord", StringComparison.OrdinalIgnoreCase) && entry.QWordValue.HasValue)
+        {
+            key.SetValue(entry.ValueName, entry.QWordValue.Value, RegistryValueKind.QWord);
+        }
+        else if (string.Equals(kind, "ExpandString", StringComparison.OrdinalIgnoreCase))
+        {
+            key.SetValue(entry.ValueName, entry.StringValue ?? string.Empty, RegistryValueKind.ExpandString);
+        }
+        else if (string.Equals(kind, "MultiString", StringComparison.OrdinalIgnoreCase))
+        {
+            key.SetValue(entry.ValueName, entry.MultiStringValue ?? Array.Empty<string>(), RegistryValueKind.MultiString);
+        }
+        else if (string.Equals(kind, "Binary", StringComparison.OrdinalIgnoreCase))
+        {
+            byte[] bytes = string.IsNullOrEmpty(entry.BinaryBase64)
+                ? Array.Empty<byte>()
+                : Convert.FromBase64String(entry.BinaryBase64);
+            key.SetValue(entry.ValueName, bytes, RegistryValueKind.Binary);
+        }
+        else
+        {
+            key.SetValue(entry.ValueName, entry.StringValue ?? string.Empty, RegistryValueKind.String);
+        }
+    }
+
     internal OptimizationBackup? BuildConsolidatedOldestBackup()
     {
         var backups = ListBackups()
@@ -575,8 +939,15 @@ public sealed class BackupManager
 
         var seenReg = new HashSet<(string Hive, string SubKey, string ValueName)>(new RegTupleComparer());
         var seenPwr = new HashSet<(string Scheme, string SubGroup, string Setting)>(new PwrTupleComparer());
+        var seenSvc = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenTask = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenFile = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         var regList = new List<RegistryBackupEntry>();
         var pwrList = new List<PowerCfgBackupEntry>();
+        var svcList = new List<ServiceStartTypeBackupEntry>();
+        var taskList = new List<ScheduledTaskBackupEntry>();
+        var fileList = new List<JsonFileBackupEntry>();
 
         foreach (var summary in backups)
         {
@@ -607,27 +978,50 @@ public sealed class BackupManager
                     if (seenPwr.Add(key))
                         pwrList.Add(p);
                 }
+
+                foreach (var s in data.ServiceEntries ?? Enumerable.Empty<ServiceStartTypeBackupEntry>())
+                {
+                    if (string.IsNullOrWhiteSpace(s.ServiceName)) continue;
+                    if (seenSvc.Add(s.ServiceName.Trim()))
+                        svcList.Add(s);
+                }
+
+                foreach (var t in data.ScheduledTaskEntries ?? Enumerable.Empty<ScheduledTaskBackupEntry>())
+                {
+                    if (string.IsNullOrWhiteSpace(t.TaskPath)) continue;
+                    if (seenTask.Add(t.TaskPath.Trim()))
+                        taskList.Add(t);
+                }
+
+                foreach (var f in data.JsonFileEntries ?? Enumerable.Empty<JsonFileBackupEntry>())
+                {
+                    if (string.IsNullOrWhiteSpace(f.FilePath)) continue;
+                    if (seenFile.Add(f.FilePath.Trim()))
+                        fileList.Add(f);
+                }
             }
-            catch
-            {
-            }
+            catch { }
         }
 
-        if (regList.Count == 0 && pwrList.Count == 0)
+        int total = regList.Count + pwrList.Count + svcList.Count + taskList.Count + fileList.Count;
+        if (total == 0)
             return null;
 
         bool requiresAdmin = regList.Any(r => string.Equals(r.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
-            || pwrList.Count > 0;
+            || pwrList.Count > 0 || svcList.Count > 0 || taskList.Count > 0;
 
         return new OptimizationBackup
         {
             Id = "consolidated_oldest",
             ModuleId = "consolidated_oldest",
-            ModuleTitle = $"Tüm Sistem ({regList.Count + pwrList.Count} en eski kayıt)",
+            ModuleTitle = $"Tüm Sistem ({total} en eski kayıt)",
             CreatedAt = backups[0].CreatedAt,
             RequiresAdmin = requiresAdmin,
             RegistryEntries = regList,
-            PowerCfgEntries = pwrList
+            PowerCfgEntries = pwrList,
+            ServiceEntries = svcList,
+            ScheduledTaskEntries = taskList,
+            JsonFileEntries = fileList
         };
     }
 

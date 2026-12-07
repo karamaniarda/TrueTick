@@ -1,0 +1,120 @@
+using System.Runtime.InteropServices;
+
+namespace TrueTick.Services.Modules;
+
+public sealed class MouseRawPrecisionModule : IOptimizationModule
+{
+    public const string ModuleId = "mouse_raw_precision";
+    private const string MouseKey = @"Control Panel\Mouse";
+
+    private const uint SPI_SETMOUSE = 0x0004;
+    private const uint SPIF_UPDATEINIFILE = 0x01;
+    private const uint SPIF_SENDCHANGE = 0x02;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, int[] pvParam, uint fWinIni);
+
+    public string Id => ModuleId;
+    public string Title => "Doğrudan Fare Hassasiyeti";
+    public string Category => "Giriş & Tepki";
+    public ModuleTier Tier => ModuleTier.Recommended;
+    public bool RequiresAdmin => false;
+    public string IconGlyph => "\uE962";
+
+    public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
+    {
+        string? speed = ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseSpeed");
+        string? t1 = ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseThreshold1");
+        string? t2 = ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseThreshold2");
+
+        bool optimal = speed == "0" && t1 == "0" && t2 == "0";
+
+        var rows = new List<SettingDiffRow>
+        {
+            new("MouseSpeed (EPP)", speed ?? "1", "0 (Kapalı)", $@"HKCU\{MouseKey}"),
+            new("MouseThreshold1", t1 ?? "6", "0", $@"HKCU\{MouseKey}"),
+            new("MouseThreshold2", t2 ?? "10", "0", $@"HKCU\{MouseKey}")
+        };
+
+        return new OptimizationModuleStatus(
+            Id: Id,
+            Title: Title,
+            Category: Category,
+            ShortSummary: "Windows fare ivmesini kapatarak birebir hedef hareketi sağlar.",
+            EngineeringNote: "HKCU\\Control Panel\\Mouse altında MouseSpeed/Threshold1/Threshold2=0 yazar ve SystemParametersInfoW(SPI_SETMOUSE) ile oturumu kapatmadan anında uygular.",
+            State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
+            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
+            RequiresAdmin: RequiresAdmin,
+            DiffRows: rows,
+            AffectedItems: Array.Empty<string>(),
+            AutoRecommended: true,
+            Tier: Tier,
+            IconGlyph: IconGlyph);
+    }
+
+    public OperationResult Apply(
+        HardwareSnapshot hw,
+        BackupManager backupManager,
+        bool isAdmin,
+        OptimizationBackup? bundleBackup = null,
+        List<string>? proofLines = null)
+    {
+        string before = ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseSpeed") ?? "1";
+        var staged = new OptimizationBackup
+        {
+            ModuleId = Id,
+            ModuleTitle = Title,
+            RequiresAdmin = false,
+            RegistryEntries = new List<RegistryBackupEntry>
+            {
+                BackupManager.CaptureRegistryValue("HKCU", MouseKey, "MouseSpeed", false, Id),
+                BackupManager.CaptureRegistryValue("HKCU", MouseKey, "MouseThreshold1", false, Id),
+                BackupManager.CaptureRegistryValue("HKCU", MouseKey, "MouseThreshold2", false, Id)
+            }
+        };
+
+        try
+        {
+            ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseSpeed", "0");
+            ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseThreshold1", "0");
+            ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseThreshold2", "0");
+            _ = SystemParametersInfoW(SPI_SETMOUSE, 0, new[] { 0, 0, 0 }, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
+            proofLines?.Add($"Fare İvmesi (MouseSpeed): {before} -> 0 (SPI_SETMOUSE canlı uygulandı)");
+            return new OperationResult(true, "Windows fare ivmesi (EPP) canlı olarak kapatıldı.", BackupFilePath: savedPath);
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, $"Fare ayarı uygulanamadı: {ex.Message}");
+        }
+    }
+
+    public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
+    {
+        if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res)
+        {
+            if (res.Success)
+            {
+                int sp = int.TryParse(ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseSpeed"), out int s) ? s : 1;
+                int th1 = int.TryParse(ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseThreshold1"), out int a) ? a : 6;
+                int th2 = int.TryParse(ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseThreshold2"), out int b) ? b : 10;
+                _ = SystemParametersInfoW(SPI_SETMOUSE, 0, new[] { th1, th2, sp }, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+            }
+            return res;
+        }
+
+        try
+        {
+            ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseSpeed", "1");
+            ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseThreshold1", "6");
+            ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseThreshold2", "10");
+            _ = SystemParametersInfoW(SPI_SETMOUSE, 0, new[] { 6, 10, 1 }, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+            return new OperationResult(true, "Fare işaretçi hassasiyeti Windows 11 varsayılanına döndürüldü.");
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, $"Geri alma hatası: {ex.Message}");
+        }
+    }
+}

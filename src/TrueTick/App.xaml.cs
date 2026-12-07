@@ -1,15 +1,19 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Media;
 using System.Windows.Threading;
+using TrueTick.Services;
 
 namespace TrueTick;
 
 public partial class App : Application
 {
-    public bool IsDarkTheme { get; private set; }
+    private const int ATTACH_PARENT_PROCESS = -1;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AttachConsole(int dwProcessId);
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -17,6 +21,114 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         base.OnStartup(e);
+
+        if (e.Args is not null && e.Args.Length > 0 && TryHandleCli(e.Args, out int exitCode))
+        {
+            Shutdown(exitCode);
+            return;
+        }
+
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        var win = new MainWindow();
+        MainWindow = win;
+        win.Show();
+    }
+
+    private static bool TryHandleCli(string[] args, out int exitCode)
+    {
+        exitCode = 0;
+
+        string? exportReportPath = null;
+        string? applyProfilePath = null;
+        bool isCli = false;
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            string arg = args[i];
+            if (string.Equals(arg, "--export-report", StringComparison.OrdinalIgnoreCase))
+            {
+                isCli = true;
+                if (i + 1 < args.Length) exportReportPath = args[++i];
+            }
+            else if (string.Equals(arg, "--apply-profile", StringComparison.OrdinalIgnoreCase))
+            {
+                isCli = true;
+                if (i + 1 < args.Length) applyProfilePath = args[++i];
+            }
+        }
+
+        if (!isCli) return false;
+
+        try { _ = AttachConsole(ATTACH_PARENT_PROCESS); } catch { }
+
+        try
+        {
+            var backupManager = new BackupManager();
+            var engine = new OptimizationEngine(backupManager);
+
+            if (exportReportPath is not null)
+            {
+                if (string.IsNullOrWhiteSpace(exportReportPath))
+                {
+                    Console.Error.WriteLine("[TrueTick] Hata: --export-report için çıktı dosya yolu belirtilmedi.");
+                    exitCode = 2;
+                    return true;
+                }
+
+                var hw = HardwareProbe.Probe();
+                var modules = engine.InspectAll(hw);
+                string md = engine.BuildDiagnosticMarkdownReport(hw, modules);
+
+                string fullPath = Path.GetFullPath(exportReportPath);
+                string? dir = Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(fullPath, md, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                Console.WriteLine($"[TrueTick] Teşhis raporu dışa aktarıldı: {fullPath}");
+                exitCode = 0;
+                return true;
+            }
+
+            if (applyProfilePath is not null)
+            {
+                if (string.IsNullOrWhiteSpace(applyProfilePath))
+                {
+                    Console.Error.WriteLine("[TrueTick] Hata: --apply-profile için profil dosya yolu belirtilmedi.");
+                    exitCode = 2;
+                    return true;
+                }
+
+                if (!ProfileManager.TryImportFromFile(applyProfilePath, engine.RegisteredModuleIds, out var profile, out string err) || profile is null)
+                {
+                    Console.Error.WriteLine($"[TrueTick] Profil geçersiz: {err}");
+                    exitCode = 3;
+                    return true;
+                }
+
+                var hw = HardwareProbe.Probe();
+                var res = engine.ApplyProfile(profile, hw);
+                Console.WriteLine($"[TrueTick] {(res.Success ? "BAŞARILI" : "HATA")}: {res.Message}");
+                if (res.ProofSummaryLines is not null)
+                {
+                    foreach (string line in res.ProofSummaryLines)
+                        Console.WriteLine($"  - {line}");
+                }
+
+                exitCode = res.Success ? 0 : (res.RequiresElevation ? 5 : 1);
+                return true;
+            }
+
+            Console.Error.WriteLine("[TrueTick] Geçersiz CLI argümanı. Kullanım: --export-report <dosya.md> | --apply-profile <profil.truetick.json>");
+            exitCode = 2;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            WriteCrashLog("CLI", ex);
+            Console.Error.WriteLine($"[TrueTick] Beklenmeyen CLI hatası: {ex.Message}");
+            exitCode = 1;
+            return true;
+        }
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -31,9 +143,7 @@ public partial class App : Application
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
-        catch
-        {
-        }
+        catch { }
     }
 
     private static void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
@@ -48,9 +158,7 @@ public partial class App : Application
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
-        catch
-        {
-        }
+        catch { }
     }
 
     private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
@@ -69,7 +177,7 @@ public partial class App : Application
         {
             Directory.CreateDirectory(dir);
             var sb = new StringBuilder();
-            sb.AppendLine($"=== [{DateTime.Now:yyyy-MM-dd HH:mm:ss}] TrueTick v1.0.0-beta ({source}) ===");
+            sb.AppendLine($"=== [{DateTime.Now:yyyy-MM-dd HH:mm:ss}] TrueTick v1.1.0 ({source}) ===");
             sb.AppendLine($"{ex.GetType().FullName}: {ex.Message}");
             sb.AppendLine(ex.StackTrace ?? "(Yığın izi yok)");
             if (ex.InnerException is not null)
@@ -80,93 +188,8 @@ public partial class App : Application
             sb.AppendLine();
             File.AppendAllText(logPath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         }
-        catch
-        {
-        }
+        catch { }
 
         return logPath;
-    }
-
-    public void ApplyTheme(bool dark)
-    {
-        IsDarkTheme = dark;
-        var res = Resources;
-
-        if (!dark)
-        {
-            SetBrush(res, "BgBase", "#F3F3F3");
-            SetBrush(res, "BgSidebar", "#F3F3F3");
-            SetBrush(res, "BgSurface", "#FBFBFB");
-            SetBrush(res, "BgSurfaceSubtle", "#F5F5F5");
-            SetBrush(res, "BgHover", "#EAEAEA");
-            SetBrush(res, "BgPressed", "#E0E0E0");
-            SetBrush(res, "BorderSubtle", "#E5E5E5");
-            SetBrush(res, "BorderStrong", "#D1D1D1");
-
-            SetBrush(res, "AccentBrush", "#088756");
-            SetBrush(res, "AccentHoverBrush", "#066E46");
-            SetBrush(res, "AccentPressedBrush", "#055838");
-            SetBrush(res, "AccentFgBrush", "#FFFFFF");
-            SetBrush(res, "AccentSubtleBg", "#E3F7EE");
-
-            SetBrush(res, "TextPrimary", "#1A1A1A");
-            SetBrush(res, "TextSecondary", "#5D5D5D");
-            SetBrush(res, "TextMuted", "#767676");
-
-            SetBrush(res, "StatusOkFg", "#0F7B0F");
-            SetBrush(res, "StatusOkBg", "#DFF6DD");
-            SetBrush(res, "StatusWarnFg", "#9D5D00");
-            SetBrush(res, "StatusWarnBg", "#FFF4CE");
-            SetBrush(res, "StatusErrFg", "#C42B1C");
-            SetBrush(res, "StatusErrBg", "#FDE7E9");
-            SetBrush(res, "StatusNeutralFg", "#666666");
-            SetBrush(res, "StatusNeutralBg", "#ECECEC");
-
-            SetBrush(res, "ToastBg", "#242424");
-            SetBrush(res, "ToastFg", "#F5F5F5");
-            SetBrush(res, "ToastBorder", "#3D3D3D");
-        }
-        else
-        {
-            SetBrush(res, "BgBase", "#202020");
-            SetBrush(res, "BgSidebar", "#202020");
-            SetBrush(res, "BgSurface", "#2B2B2B");
-            SetBrush(res, "BgSurfaceSubtle", "#252525");
-            SetBrush(res, "BgHover", "#353535");
-            SetBrush(res, "BgPressed", "#3E3E3E");
-            SetBrush(res, "BorderSubtle", "#3A3A3A");
-            SetBrush(res, "BorderStrong", "#4A4A4A");
-
-            SetBrush(res, "AccentBrush", "#10E593");
-            SetBrush(res, "AccentHoverBrush", "#0DC980");
-            SetBrush(res, "AccentPressedBrush", "#0AB06F");
-            SetBrush(res, "AccentFgBrush", "#0D1014");
-            SetBrush(res, "AccentSubtleBg", "#132B22");
-
-            SetBrush(res, "TextPrimary", "#FFFFFF");
-            SetBrush(res, "TextSecondary", "#C5C5C5");
-            SetBrush(res, "TextMuted", "#9A9A9A");
-
-            SetBrush(res, "StatusOkFg", "#6CCB5F");
-            SetBrush(res, "StatusOkBg", "#1B331B");
-            SetBrush(res, "StatusWarnFg", "#FCE100");
-            SetBrush(res, "StatusWarnBg", "#3A3214");
-            SetBrush(res, "StatusErrFg", "#FF99A4");
-            SetBrush(res, "StatusErrBg", "#3E1E22");
-            SetBrush(res, "StatusNeutralFg", "#A6A6A6");
-            SetBrush(res, "StatusNeutralBg", "#333333");
-
-            SetBrush(res, "ToastBg", "#333333");
-            SetBrush(res, "ToastFg", "#FFFFFF");
-            SetBrush(res, "ToastBorder", "#4D4D4D");
-        }
-    }
-
-    private static void SetBrush(ResourceDictionary res, string key, string hex)
-    {
-        var color = (Color)ColorConverter.ConvertFromString(hex);
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        res[key] = brush;
     }
 }

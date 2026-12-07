@@ -1,0 +1,163 @@
+namespace TrueTick.Services.Modules;
+
+public sealed class EthernetEeeGuardModule : IOptimizationModule
+{
+    public const string ModuleId = "ethernet_eee_guard";
+    private const string NetClassBaseKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
+
+    // Strictly power-saving parameters ONLY — NEVER *FlowControl or *InterruptModeration here!
+    private static readonly string[] EeeParams =
+    {
+        "*EEE",
+        "AdvancedEEE",
+        "PowerSavingMode",
+        "EnableGreenEthernet",
+        "GigaLite"
+    };
+
+    public string Id => ModuleId;
+    public string Title => "Ethernet Enerji Tasarrufu Freni";
+    public string Category => "Ağ & Gecikme";
+    public ModuleTier Tier => ModuleTier.Recommended;
+    public bool RequiresAdmin => true;
+    public string IconGlyph => "\uE839";
+
+    private static List<string> FindPresentEeeParams(string subKey)
+    {
+        var found = new List<string>();
+        foreach (string p in EeeParams)
+        {
+            if (ModuleHelpers.ValueExists("HKLM", subKey, p))
+                found.Add(p);
+        }
+        return found;
+    }
+
+    public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
+    {
+        if (!hw.Network.IsConnected
+            || !string.Equals(hw.Network.ConnectionType, "Ethernet", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(hw.Network.ClassSubKey))
+        {
+            return new OptimizationModuleStatus(
+                Id: Id,
+                Title: Title,
+                Category: Category,
+                ShortSummary: "Yalnızca aktif kablolu Ethernet bağlantısında uygulanır.",
+                EngineeringNote: "Yalnızca aktif fiziksel Ethernet bağdaştırıcısında *EEE, AdvancedEEE, PowerSavingMode, EnableGreenEthernet ve GigaLite parametrelerini kapatır (*FlowControl ve *InterruptModeration değiştirilmez).",
+                State: ModuleState.NotApplicable,
+                StateLabel: "Uygulanamaz",
+                RequiresAdmin: true,
+                DiffRows: Array.Empty<SettingDiffRow>(),
+                AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false,
+                Tier: Tier,
+                IconGlyph: IconGlyph);
+        }
+
+        string subKey = $@"{NetClassBaseKey}\{hw.Network.ClassSubKey}";
+        var present = FindPresentEeeParams(subKey);
+        if (present.Count == 0)
+        {
+            return new OptimizationModuleStatus(
+                Id: Id,
+                Title: Title,
+                Category: Category,
+                ShortSummary: "Ethernet sürücüsü EEE güç tasarrufu anahtarlarını açıkta sunmuyor.",
+                EngineeringNote: "Sürücü üzerinde uyumlu EEE parametresi tespit edilmedi.",
+                State: ModuleState.NotApplicable,
+                StateLabel: "Uygulanamaz",
+                RequiresAdmin: true,
+                DiffRows: Array.Empty<SettingDiffRow>(),
+                AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false,
+                Tier: Tier,
+                IconGlyph: IconGlyph);
+        }
+
+        bool optimal = true;
+        var rows = new List<SettingDiffRow>();
+        foreach (string p in present)
+        {
+            string cur = ModuleHelpers.ReadRegString("HKLM", subKey, p) ?? "1";
+            if (cur != "0") optimal = false;
+            rows.Add(new SettingDiffRow(p, cur == "0" ? "Kapalı (0)" : $"Açık ({cur})", "Kapalı (0)", $@"HKLM\{subKey}"));
+        }
+
+        return new OptimizationModuleStatus(
+            Id: Id,
+            Title: Title,
+            Category: Category,
+            ShortSummary: "Kablolu ağda güç tasarrufu kaynaklı ping dalgalanmasını keser.",
+            EngineeringNote: "Yalnızca mevcut sürücüdeki EEE / Green Ethernet / GigaLite değerlerini 0 yapar; *FlowControl ve *InterruptModeration ayarlarına dokunmaz. Değişiklik bağdaştırıcı veya sistem yeniden başlatıldığında tam etkinleşir.",
+            State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
+            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
+            RequiresAdmin: true,
+            DiffRows: rows,
+            AffectedItems: new[] { $"{hw.Network.AdapterName} ({hw.Network.LinkSpeedLabel})" },
+            AutoRecommended: true,
+            Tier: Tier,
+            IconGlyph: IconGlyph);
+    }
+
+    public OperationResult Apply(
+        HardwareSnapshot hw,
+        BackupManager backupManager,
+        bool isAdmin,
+        OptimizationBackup? bundleBackup = null,
+        List<string>? proofLines = null)
+    {
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (!hw.Network.IsConnected || !string.Equals(hw.Network.ConnectionType, "Ethernet", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(hw.Network.ClassSubKey))
+            return new OperationResult(false, "Aktif fiziksel Ethernet bağdaştırıcısı bulunamadı.");
+
+        string subKey = $@"{NetClassBaseKey}\{hw.Network.ClassSubKey}";
+        var present = FindPresentEeeParams(subKey);
+        if (present.Count == 0)
+            return new OperationResult(false, "Ethernet bağdaştırıcısında ayarlanabilir EEE parametresi yok.");
+
+        var staged = new OptimizationBackup
+        {
+            ModuleId = Id,
+            ModuleTitle = Title,
+            RequiresAdmin = true
+        };
+
+        try
+        {
+            foreach (string p in present)
+            {
+                staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", subKey, p, false, Id));
+                ModuleHelpers.WriteRegString("HKLM", subKey, p, "0");
+            }
+
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
+            proofLines?.Add($"Ethernet EEE ({hw.Network.ClassSubKey}): {string.Join(", ", present)} -> 0");
+            return new OperationResult(true, $"Ethernet EEE güç tasarrufu kapatıldı ({present.Count} parametre).", BackupFilePath: savedPath);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return new OperationResult(false, "Erişim engellendi. Yönetici olarak yeniden başlatın.", RequiresElevation: true);
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, $"Ethernet ayarı uygulanamadı: {ex.Message}");
+        }
+    }
+
+    public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
+    {
+        if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+
+        if (string.IsNullOrWhiteSpace(hw.Network.ClassSubKey))
+            return new OperationResult(false, "Aktif Ethernet bağdaştırıcısı bulunamadı.");
+
+        string subKey = $@"{NetClassBaseKey}\{hw.Network.ClassSubKey}";
+        foreach (string p in FindPresentEeeParams(subKey))
+            ModuleHelpers.WriteRegString("HKLM", subKey, p, "1");
+
+        return new OperationResult(true, "Ethernet EEE parametreleri varsayılan (1) değerine döndürüldü.");
+    }
+}

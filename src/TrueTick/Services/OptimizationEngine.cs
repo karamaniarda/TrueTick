@@ -3,73 +3,90 @@ using System.IO;
 using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.Win32;
+using TrueTick.Services.Modules;
 
 namespace TrueTick.Services;
 
-public enum ModuleState
-{
-    Optimal,
-    Improvable,
-    NotApplicable
-}
-
-public sealed record SettingDiffRow(
-    string Label,
-    string CurrentValue,
-    string TargetValue,
-    string SourcePath
-);
-
-public sealed record OptimizationModuleStatus(
-    string Id,
-    string Title,
-    string ShortSummary,
-    string EngineeringNote,
-    bool RequiresAdmin,
-    ModuleState State,
-    string StateLabel,
-    IReadOnlyList<SettingDiffRow> DiffRows,
-    IReadOnlyList<string> AffectedItems,
-    bool AutoRecommended = true,
-    string? ConflictWarning = null
-);
-
 public sealed class OptimizationEngine
 {
-    public const string ModWinGamePrioNet = "win_game_prio_net";
-    public const string ModNvmeApst = "nvme_apst_latency";
-    public const string ModUsbSelectiveSuspend = "usb_selective_suspend";
-    public const string ModHybridCpuEpp = "hybrid_cpu_epp";
-    public const string ModHybridGpuRouting = "hybrid_gpu_routing";
-    public const string ModGameModeDvr = "game_mode_dvr";
-    public const string ModAudioPureStereo = "audio_pure_stereo";
+    // Recommended module IDs (11)
+    public const string ModWinGamePrioNet = WinGamePrioNetModule.ModuleId;
+    public const string ModMouseRawPrecision = MouseRawPrecisionModule.ModuleId;
+    public const string ModNvmeApst = NvmeApstModule.ModuleId;
+    public const string ModUsbPowerGuard = UsbPowerGuardModule.ModuleId;
+    public const string ModUsbSelectiveSuspend = ModUsbPowerGuard; // Backwards-compatible alias for v1.0 tests
+    public const string ModHybridCpuEpp = HybridCpuEppModule.ModuleId;
+    public const string ModGpuPresentationHygiene = GpuPresentationHygieneModule.ModuleId;
+    public const string ModGameModeDvr = GameModeDvrModule.ModuleId;
+    public const string ModHybridGpuRouting = HybridGpuRoutingModule.ModuleId;
+    public const string ModEthernetEeeGuard = EthernetEeeGuardModule.ModuleId;
+    public const string ModWinTelemetryEdgeGuard = WinTelemetryEdgeGuardModule.ModuleId;
+    public const string ModAudioPureStereo = AudioPureStereoModule.ModuleId;
 
-    private const string SubGroupDisk = "0012ee47-9041-4b5d-9b77-535fba8b1442";
-    private const string SettingNvmeIdleTimeout = "d639518a-e56d-4345-8af2-b9f32fb26109";
-    private const string SettingNvmePriLat = "fc95af4d-40e7-4b6d-835a-56d131dbc80e";
-    private const string SettingNvmeSecLat = "dbc9e238-6de9-49e3-92cd-8c2b4946b472";
+    // Optional module IDs (7)
+    public const string ModGlobalTimerRes = GlobalTimerResModule.ModuleId;
+    public const string ModNvidiaFvSvc = NvidiaFvSvcModule.ModuleId;
+    public const string ModNetRscFlowControl = NetRscFlowControlModule.ModuleId;
+    public const string ModWin11AiWidgetsBrake = Win11AiWidgetsBrakeModule.ModuleId;
+    public const string ModDwmMpoToggle = DwmMpoToggleModule.ModuleId;
+    public const string ModDesktopCoreParkingOff = DesktopCoreParkingOffModule.ModuleId;
+    public const string ModOsServicesFastStartup = OsServicesFastStartupModule.ModuleId;
 
-    private const string SubGroupUsb = "2a737441-1930-4402-8d77-b2bebba308a3";
-    private const string SettingUsbSuspend = "48e6b7a6-50f5-4782-a5d4-53bb8f07e226";
+    // Maintenance module IDs (2)
+    public const string ModBrokenTweakRepair = BrokenTweakRepairModule.ModuleId;
+    public const string ModSafeTempCleanup = SafeTempCleanupModule.ModuleId;
 
-    private const string SubGroupProc = "54533251-82be-4824-96c1-47b60b740d00";
-    private const string SettingPerfEpp0 = "36687f9e-e3a5-4dbf-b1dc-15eb381c6863";
-    private const string SettingPerfEpp1 = "36687f9e-e3a5-4dbf-b1dc-15eb381c6864";
+    private readonly BackupManager _backupManager;
+    private readonly IReadOnlyList<IOptimizationModule> _modules;
+    private readonly Dictionary<string, IOptimizationModule> _moduleMap;
 
-    private readonly BackupManager _backups;
-
-    public OptimizationEngine(BackupManager backups)
+    public OptimizationEngine(BackupManager backupManager)
     {
-        _backups = backups;
+        _backupManager = backupManager;
+        _modules = new IOptimizationModule[]
+        {
+            // Recommended (10)
+            new WinGamePrioNetModule(),
+            new MouseRawPrecisionModule(),
+            new NvmeApstModule(),
+            new UsbPowerGuardModule(),
+            new HybridCpuEppModule(),
+            new GpuPresentationHygieneModule(),
+            new GameModeDvrModule(),
+            new HybridGpuRoutingModule(),
+            new EthernetEeeGuardModule(),
+            new AudioPureStereoModule(),
+
+            // Optional (8)
+            new WinTelemetryEdgeGuardModule(),
+            new GlobalTimerResModule(),
+            new NvidiaFvSvcModule(),
+            new NetRscFlowControlModule(),
+            new Win11AiWidgetsBrakeModule(),
+            new DwmMpoToggleModule(),
+            new DesktopCoreParkingOffModule(),
+            new OsServicesFastStartupModule(),
+
+            // Maintenance (2)
+            new BrokenTweakRepairModule(),
+            new SafeTempCleanupModule()
+        };
+
+        _moduleMap = new Dictionary<string, IOptimizationModule>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in _modules)
+            _moduleMap[m.Id] = m;
+        // Legacy v1.0 alias
+        _moduleMap["usb_selective_suspend"] = _moduleMap[ModUsbPowerGuard];
     }
+
+    public IReadOnlyCollection<string> RegisteredModuleIds => _modules.Select(m => m.Id).ToList();
 
     public static bool IsAdministrator()
     {
         try
         {
-            using var identity = WindowsIdentity.GetCurrent();
-            var principal = new WindowsPrincipal(identity);
+            using var id = WindowsIdentity.GetCurrent();
+            var principal = new WindowsPrincipal(id);
             return principal.IsInRole(WindowsBuiltInRole.Administrator);
         }
         catch
@@ -83,8 +100,7 @@ public sealed class OptimizationEngine
         try
         {
             string? exe = Environment.ProcessPath;
-            if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return false;
-
+            if (string.IsNullOrWhiteSpace(exe)) return false;
             var psi = new ProcessStartInfo
             {
                 FileName = exe,
@@ -102,193 +118,292 @@ public sealed class OptimizationEngine
 
     public IReadOnlyList<OptimizationModuleStatus> InspectAll(HardwareSnapshot hw)
     {
-        return new List<OptimizationModuleStatus>
+        var backedUpIds = _backupManager.GetBackedUpModuleIds();
+        var results = new List<OptimizationModuleStatus>(_modules.Count);
+
+        foreach (var mod in _modules)
         {
-            InspectWinGamePrioNet(),
-            InspectNvmeApst(hw),
-            InspectUsbSelectiveSuspend(hw),
-            InspectHybridCpuEpp(hw),
-            InspectHybridGpuRouting(hw),
-            InspectGameModeDvr(),
-            InspectAudioPureStereo(hw)
-        };
+            var st = mod.Inspect(hw);
+            bool hasBackup = backedUpIds.Contains(st.Id)
+                || (string.Equals(st.Id, ModUsbPowerGuard, StringComparison.OrdinalIgnoreCase)
+                    && backedUpIds.Contains("usb_selective_suspend"));
+            bool isDrifted = hasBackup && st.State == ModuleState.Improvable && st.Tier != ModuleTier.Maintenance;
+
+            results.Add(st with { HasBackup = hasBackup, IsDrifted = isDrifted });
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Pure zero-daemon drift detector: identifies previously backed-up non-maintenance modules
+    /// whose live OS state has drifted back to Improvable (e.g., after Windows/driver update).
+    /// </summary>
+    public static IReadOnlyList<OptimizationModuleStatus> DetectDriftedModules(
+        IReadOnlyList<OptimizationModuleStatus> statuses,
+        IReadOnlySet<string> backedUpModuleIds)
+    {
+        var drifted = new List<OptimizationModuleStatus>();
+        foreach (var st in statuses)
+        {
+            if (st.Tier == ModuleTier.Maintenance || st.State != ModuleState.Improvable)
+                continue;
+            bool hasBackup = backedUpModuleIds.Contains(st.Id)
+                || (string.Equals(st.Id, ModUsbPowerGuard, StringComparison.OrdinalIgnoreCase)
+                    && backedUpModuleIds.Contains("usb_selective_suspend"));
+            if (hasBackup)
+                drifted.Add(st with { HasBackup = true, IsDrifted = true });
+        }
+        return drifted;
     }
 
     public OperationResult Apply(string moduleId, HardwareSnapshot hw)
     {
-        bool isAdmin = IsAdministrator();
-        bool needsAdmin = moduleId is ModWinGamePrioNet or ModNvmeApst or ModUsbSelectiveSuspend or ModHybridCpuEpp or ModAudioPureStereo;
-        if (needsAdmin && !isAdmin)
-        {
-            string label = moduleId switch
-            {
-                ModWinGamePrioNet => "Oyun Tepkisi & Ağ Zamanlayıcısı",
-                ModNvmeApst => "NVMe SSD Gecikme Koruması",
-                ModUsbSelectiveSuspend => "USB Çevre Birimi Güç Koruması",
-                ModHybridCpuEpp => "Hibrit İşlemci Dengesi",
-                ModAudioPureStereo => "Ses Hattı & Saf Stereo",
-                _ => "Optimizasyon"
-            };
-            return NeedAdminResult(label);
-        }
-
-        string? rpNote = needsAdmin
-            ? _backups.TryCreateDailyRestorePoint(isAdmin, $"TrueTick — {moduleId}")
-            : null;
-
-        OperationResult res = moduleId switch
-        {
-            ModWinGamePrioNet => ApplyWinGamePrioNet(saveBackup: true, out _),
-            ModNvmeApst => ApplyNvmeApst(hw, saveBackup: true, out _),
-            ModUsbSelectiveSuspend => ApplyUsbSelectiveSuspend(hw, saveBackup: true, out _),
-            ModHybridCpuEpp => ApplyHybridCpuEpp(hw, saveBackup: true, out _),
-            ModHybridGpuRouting => ApplyHybridGpuRouting(hw, saveBackup: true, out _),
-            ModGameModeDvr => ApplyGameModeDvr(saveBackup: true, out _),
-            ModAudioPureStereo => ApplyAudioPureStereo(saveBackup: true, out _),
-            _ => new OperationResult(false, "Bilinmeyen optimizasyon modülü.")
-        };
-
-        return rpNote is not null ? res with { RestorePointNote = rpNote } : res;
-    }
-
-    public OperationResult ApplyRecommended(HardwareSnapshot hw)
-    {
-        var all = InspectAll(hw);
-        var todo = all.Where(m => m.State == ModuleState.Improvable && m.AutoRecommended).ToList();
-        if (todo.Count == 0)
-            return new OperationResult(true, "Otomatik önerilen tüm uyumlu modüller zaten optimal.");
+        if (!_moduleMap.TryGetValue(moduleId, out var mod))
+            return new OperationResult(false, $"Bilinmeyen modül: {moduleId}");
 
         bool isAdmin = IsAdministrator();
-        int adminNeeded = todo.Count(m => m.RequiresAdmin);
-        if (adminNeeded > 0 && !isAdmin)
+        if (mod.RequiresAdmin && !isAdmin)
+            return new OperationResult(false, $"'{mod.Title}' için Yönetici yetkisi gerekir.", RequiresElevation: true);
+
+        string? rpNote = mod.RequiresAdmin ? _backupManager.TryCreateDailyRestorePoint(isAdmin) : null;
+        var proof = new List<string>();
+        var res = mod.Apply(hw, _backupManager, isAdmin, bundleBackup: null, proofLines: proof);
+        return res with
         {
-            return new OperationResult(
-                false,
-                $"Önerilen {todo.Count} modülden {adminNeeded} tanesi Yönetici yetkisi gerektiriyor.",
-                RequiresElevation: true);
-        }
-
-        string? rpNote = adminNeeded > 0
-            ? _backups.TryCreateDailyRestorePoint(isAdmin, "TrueTick — Önerilenler Paketi")
-            : null;
-
-        var bundleBackup = new OptimizationBackup
-        {
-            ModuleId = "recommended_bundle",
-            ModuleTitle = $"Önerilenler Paketi ({todo.Count} modül)",
-            RequiresAdmin = adminNeeded > 0
-        };
-
-        // Önce her modülün mevcut durumunu SourceModuleId ile etiketleyip tek atomik yedekte topla
-        var preSnapshots = new List<OptimizationBackup>();
-        int applied = 0;
-        var errors = new List<string>();
-
-        foreach (var mod in todo)
-        {
-            var res = ApplyInternalWithCapture(mod.Id, hw, out var captured);
-            if (captured is not null)
-            {
-                TagSourceModule(captured, mod.Id);
-                preSnapshots.Add(captured);
-            }
-            if (res.Success) applied++;
-            else errors.Add($"{mod.Title}: {res.Message}");
-        }
-
-        foreach (var cap in preSnapshots)
-        {
-            bundleBackup.RegistryEntries.AddRange(cap.RegistryEntries);
-            bundleBackup.PowerCfgEntries.AddRange(cap.PowerCfgEntries);
-        }
-
-        string? bkPath = null;
-        if (bundleBackup.RegistryEntries.Count > 0 || bundleBackup.PowerCfgEntries.Count > 0)
-            bkPath = _backups.SaveBackup(bundleBackup);
-
-        if (errors.Count == 0)
-            return new OperationResult(true, $"{applied} önerilen optimizasyon uygulandı • Tek yedek kaydedildi.", BackupFilePath: bkPath, RestorePointNote: rpNote);
-
-        return new OperationResult(false, $"{applied}/{todo.Count} modül uygulandı; hata: {errors[0]}", BackupFilePath: bkPath, RestorePointNote: rpNote);
-    }
-
-    internal static void TagSourceModule(OptimizationBackup backup, string moduleId)
-    {
-        foreach (var r in backup.RegistryEntries)
-            r.SourceModuleId ??= moduleId;
-        foreach (var p in backup.PowerCfgEntries)
-            p.SourceModuleId ??= moduleId;
-    }
-
-    private OperationResult ApplyInternalWithCapture(string moduleId, HardwareSnapshot hw, out OptimizationBackup? captured)
-    {
-        captured = null;
-        return moduleId switch
-        {
-            ModWinGamePrioNet => ApplyWinGamePrioNet(saveBackup: false, out captured),
-            ModNvmeApst => ApplyNvmeApst(hw, saveBackup: false, out captured),
-            ModUsbSelectiveSuspend => ApplyUsbSelectiveSuspend(hw, saveBackup: false, out captured),
-            ModHybridCpuEpp => ApplyHybridCpuEpp(hw, saveBackup: false, out captured),
-            ModHybridGpuRouting => ApplyHybridGpuRouting(hw, saveBackup: false, out captured),
-            ModGameModeDvr => ApplyGameModeDvr(saveBackup: false, out captured),
-            ModAudioPureStereo => ApplyAudioPureStereo(saveBackup: false, out captured),
-            _ => new OperationResult(false, "Bilinmeyen modül.")
+            RestorePointNote = rpNote,
+            ProofSummaryLines = proof.Count > 0 ? proof : res.ProofSummaryLines
         };
     }
 
     public OperationResult Revert(string moduleId, HardwareSnapshot hw)
     {
-        bool isAdmin = IsAdministrator();
-        bool needsAdmin = moduleId is ModWinGamePrioNet or ModNvmeApst or ModUsbSelectiveSuspend or ModHybridCpuEpp or ModAudioPureStereo;
-        if (needsAdmin && !isAdmin)
-            return NeedAdminResult("Seçili modülü geri alma");
+        if (!_moduleMap.TryGetValue(moduleId, out var mod))
+            return new OperationResult(false, $"Bilinmeyen modül: {moduleId}");
 
-        var existingBackup = _backups.FindLatestEntriesForModule(moduleId, out _);
-        if (existingBackup is not null)
-            return _backups.RestoreBackup(existingBackup, isAdmin);
-
-        return moduleId switch
-        {
-            ModWinGamePrioNet => RevertWinGamePrioNetDefault(),
-            ModNvmeApst => RevertNvmeApstDefault(hw),
-            ModUsbSelectiveSuspend => RevertUsbSelectiveSuspendDefault(hw),
-            ModHybridCpuEpp => RevertHybridCpuEppDefault(hw),
-            ModHybridGpuRouting => RevertHybridGpuRoutingDefault(hw),
-            ModGameModeDvr => RevertGameModeDvrDefault(),
-            ModAudioPureStereo => RevertAudioPureStereoDefault(),
-            _ => new OperationResult(false, "Bilinmeyen optimizasyon modülü.")
-        };
+        return mod.Revert(hw, _backupManager, IsAdministrator());
     }
 
-    public string BuildDiagnosticMarkdownReport(HardwareSnapshot hw, IReadOnlyList<OptimizationModuleStatus> modules)
+    /// <summary>
+    /// Applies ONLY modules where Tier == Recommended && AutoRecommended == true && State == Improvable.
+    /// Optional and Maintenance modules NEVER enter this bundle.
+    /// </summary>
+    public OperationResult ApplyRecommended(HardwareSnapshot hw)
     {
-        var sb = new StringBuilder();
-        sb.AppendLine("# TrueTick Sistem Teşhis Raporu (v1.0.0-beta)");
-        sb.AppendLine($"- **Tarama Zamanı:** {hw.ScannedAt:dd.MM.yyyy HH:mm:ss} ({hw.ScanElapsedMs} ms)");
-        sb.AppendLine($"- **İşletim Sistemi:** {hw.OsInfo.WindowsVersionLabel} | Çalışma Süresi: `{hw.OsInfo.UptimeFormatted}`");
-        sb.AppendLine($"- **Cihaz Tipi:** {hw.DeviceTypeLabel}");
-        sb.AppendLine($"- **İşlemci:** {hw.CpuName} (`{hw.TopologyLabel}`, {hw.PhysicalCores}C/{hw.LogicalProcessors}T)");
-        sb.AppendLine($"- **Bellek (RAM):** {hw.Memory.CapacityDisplay} (Kullanılan: {hw.Memory.UsedGb:0.#} GB / %{hw.Memory.UsedPercent}) — {hw.Memory.SpeedAndSlotSummary}");
-        sb.AppendLine($"- **Ekran Kartı:** {hw.GpuTopologyBadge} — {string.Join(" + ", hw.GpuDevices.Select(g => g.Summary))}");
-        sb.AppendLine($"- **Depolama (C:):** {hw.StorageC.ModelName} (`{hw.StorageC.InterfaceType}`) — {hw.StorageC.FreeGb:0.#} / {hw.StorageC.TotalGb:0.#} GB boş (%{hw.StorageC.UsedPercent} dolu)");
-        sb.AppendLine($"- **Ağ & Başlangıç:** {hw.Network.ConnectionType} (`{hw.Network.LinkSpeedLabel}`) | Etkin Başlangıç Uygulaması: `{hw.StartupAppCount}`");
-        sb.AppendLine($"- **Aktif Güç Planı:** {hw.ActivePowerSchemeName} (`{hw.ActivePowerSchemeGuid}`)");
-        sb.AppendLine($"- **Güvenlik (Tanı):** BitLocker `C:` = `{hw.BitLockerStatus}` | Bellek Bütünlüğü (`HVCI`) = `{hw.HvciStatus}`");
-        sb.AppendLine();
-        sb.AppendLine("## Ekranlar");
-        foreach (var d in hw.Displays)
-            sb.AppendLine($"- `{d.FriendlyName}`: `{d.ModeSummary}` — {d.MaxNote}");
+        var statuses = InspectAll(hw);
+        var targets = statuses
+            .Where(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && m.State == ModuleState.Improvable)
+            .ToList();
 
-        sb.AppendLine();
-        sb.AppendLine("## Optimizasyon Durumu");
-        foreach (var m in modules)
+        if (targets.Count == 0)
+            return new OperationResult(true, "Tüm donanıma uygun önerilen modüller zaten optimal durumda.");
+
+        bool isAdmin = IsAdministrator();
+        bool anyRequiresAdmin = targets.Any(t => t.RequiresAdmin);
+        if (anyRequiresAdmin && !isAdmin)
         {
-            sb.AppendLine($"- **{m.Title}** — `{m.StateLabel}`");
-            foreach (var row in m.DiffRows)
-                sb.AppendLine($"  - `{row.Label}`: `{row.CurrentValue}` -> `{row.TargetValue}` (`{row.SourcePath}`)");
+            return new OperationResult(
+                false,
+                "Önerilen optimizasyon paketini uygulamak için Yönetici yetkisi gerekir.",
+                RequiresElevation: true);
         }
-        return SanitizeReportPrivacy(sb.ToString());
+
+        string? rpNote = anyRequiresAdmin ? _backupManager.TryCreateDailyRestorePoint(isAdmin) : null;
+        var bundleBackup = new OptimizationBackup
+        {
+            ModuleId = "recommended_bundle",
+            ModuleTitle = $"Önerilenler Paketi ({targets.Count} modül)",
+            CreatedAt = DateTime.Now,
+            RequiresAdmin = anyRequiresAdmin
+        };
+
+        var proof = new List<string>();
+        int okCount = 0;
+        var errors = new List<string>();
+
+        foreach (var target in targets)
+        {
+            if (!_moduleMap.TryGetValue(target.Id, out var mod)) continue;
+            var res = mod.Apply(hw, _backupManager, isAdmin, bundleBackup, proof);
+            if (res.Success) okCount++;
+            else errors.Add($"{target.Title}: {res.Message}");
+        }
+
+        string? savedPath = bundleBackup.TotalEntryCount > 0
+            ? _backupManager.SaveBackup(bundleBackup)
+            : null;
+
+        string msg = errors.Count == 0
+            ? $"{okCount} önerilen modül başarıyla uygulandı."
+            : $"{okCount}/{targets.Count} modül uygulandı; bazı uyarılar: {string.Join(" | ", errors)}";
+
+        return new OperationResult(
+            Success: okCount > 0 && errors.Count == 0,
+            Message: msg,
+            BackupFilePath: savedPath,
+            RestorePointNote: rpNote,
+            ProofSummaryLines: proof);
     }
+
+    public OperationResult RepairDriftedModules(HardwareSnapshot hw, IReadOnlyList<OptimizationModuleStatus> statuses)
+    {
+        var drifted = statuses.Where(m => m.IsDrifted && m.Tier != ModuleTier.Maintenance).ToList();
+        if (drifted.Count == 0)
+            return new OperationResult(true, "Sürüklenen ayar bulunmadı.");
+
+        bool isAdmin = IsAdministrator();
+        if (drifted.Any(d => d.RequiresAdmin) && !isAdmin)
+        {
+            return new OperationResult(
+                false,
+                "Sürüklenen ayarları onarmak için Yönetici yetkisi gerekir.",
+                RequiresElevation: true);
+        }
+
+        var bundle = new OptimizationBackup
+        {
+            ModuleId = "drift_repair_bundle",
+            ModuleTitle = $"Drift Onarımı ({drifted.Count} modül)",
+            CreatedAt = DateTime.Now,
+            RequiresAdmin = drifted.Any(d => d.RequiresAdmin)
+        };
+
+        var proof = new List<string>();
+        int okCount = 0;
+        foreach (var d in drifted)
+        {
+            if (!_moduleMap.TryGetValue(d.Id, out var mod)) continue;
+            var res = mod.Apply(hw, _backupManager, isAdmin, bundle, proof);
+            if (res.Success) okCount++;
+        }
+
+        string? savedPath = bundle.TotalEntryCount > 0 ? _backupManager.SaveBackup(bundle) : null;
+        return new OperationResult(
+            Success: okCount > 0,
+            Message: $"{okCount}/{drifted.Count} sürüklenen modül tek tıkla yeniden hizalandı.",
+            BackupFilePath: savedPath,
+            ProofSummaryLines: proof);
+    }
+
+    public OperationResult ApplyProfile(TrueTickProfile profile, HardwareSnapshot hw)
+    {
+        if (!ProfileManager.TryValidate(profile, RegisteredModuleIds, out string err))
+            return new OperationResult(false, $"Geçersiz profil: {err}");
+
+        var inspected = InspectAll(hw).ToDictionary(m => m.Id, StringComparer.OrdinalIgnoreCase);
+        var toApply = new List<IOptimizationModule>();
+        foreach (string id in profile.ModuleIds)
+        {
+            if (!_moduleMap.TryGetValue(id, out var mod)) continue;
+            if (inspected.TryGetValue(mod.Id, out var st) && st.State == ModuleState.NotApplicable)
+                continue;
+            toApply.Add(mod);
+        }
+
+        if (toApply.Count == 0)
+            return new OperationResult(true, "Profildeki hiçbir modül bu donanım için uygulanabilir değil.");
+
+        bool isAdmin = IsAdministrator();
+        bool anyAdmin = toApply.Any(m => m.RequiresAdmin);
+        if (anyAdmin && !isAdmin)
+        {
+            return new OperationResult(
+                false,
+                "Bu profili uygulamak için Yönetici yetkisi gerekir.",
+                RequiresElevation: true);
+        }
+
+        string? rpNote = anyAdmin ? _backupManager.TryCreateDailyRestorePoint(isAdmin) : null;
+        var bundle = new OptimizationBackup
+        {
+            ModuleId = "profile_bundle",
+            ModuleTitle = $"Profil: {profile.ProfileName} ({toApply.Count} modül)",
+            CreatedAt = DateTime.Now,
+            RequiresAdmin = anyAdmin
+        };
+
+        var proof = new List<string>();
+        int okCount = 0;
+        var errors = new List<string>();
+
+        foreach (var mod in toApply)
+        {
+            var res = mod.Apply(hw, _backupManager, isAdmin, bundle, proof);
+            if (res.Success) okCount++;
+            else errors.Add($"{mod.Title}: {res.Message}");
+        }
+
+        string? savedPath = bundle.TotalEntryCount > 0 ? _backupManager.SaveBackup(bundle) : null;
+        string msg = errors.Count == 0
+            ? $"'{profile.ProfileName}' profili uygulandı ({okCount} modül)."
+            : $"{okCount}/{toApply.Count} modül uygulandı; hatalar: {string.Join(" | ", errors)}";
+
+        return new OperationResult(
+            Success: okCount > 0 && errors.Count == 0,
+            Message: msg,
+            BackupFilePath: savedPath,
+            RestorePointNote: rpNote,
+            ProofSummaryLines: proof);
+    }
+
+    // ---- Existing v1.0.0-beta test & compatibility static APIs ----
+
+    internal static bool IsNvmeApstOptimal(int? idle, int? pri, int? sec)
+    {
+        bool anyPresent = idle.HasValue || pri.HasValue || sec.HasValue;
+        return anyPresent
+            && (!idle.HasValue || idle.Value == 0)
+            && (!pri.HasValue || pri.Value == 0)
+            && (!sec.HasValue || sec.Value == 0);
+    }
+
+    internal static OptimizationModuleStatus EvaluateHybridCpuStatus(HardwareSnapshot hw, int? epp0, int? epp1)
+        => HybridCpuEppModule.EvaluateStatus(hw, epp0, epp1);
+
+    internal static OptimizationModuleStatus EvaluateAudioPureStereoStatus(
+        DefaultAudioEndpointInfo? ep,
+        IReadOnlyList<string> detectedAudioSuites)
+        => AudioPureStereoModule.EvaluateStatus(ep, detectedAudioSuites);
+
+    internal static int? ReadPowerCfgAcIndex(string schemeGuid, string subGroupGuid, string settingGuid)
+    {
+        int? native = PowerNative.ReadAcValueIndex(schemeGuid, subGroupGuid, settingGuid);
+        if (native.HasValue) return native;
+
+        var (rc, output) = BackupManager.RunPowerCfg($"/qh {schemeGuid} {subGroupGuid}");
+        if (rc != 0 || string.IsNullOrWhiteSpace(output)) return null;
+        return ParsePowerCfgAcIndexFromOutput(output, settingGuid);
+    }
+
+    internal static int? ParsePowerCfgAcIndexFromOutput(string output, string settingGuid)
+    {
+        if (string.IsNullOrWhiteSpace(output) || string.IsNullOrWhiteSpace(settingGuid))
+            return null;
+
+        int idx = output.IndexOf(settingGuid, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return null;
+
+        string tail = output[idx..];
+        int nextSetting = tail.IndexOf("GUID", 45, StringComparison.OrdinalIgnoreCase);
+        if (nextSetting > 0)
+            tail = tail[..nextSetting];
+
+        // Match AC index line in both Turkish ("Geçerli AC Güç Ayarı Dizini: 0x...") and English ("Current AC Power Setting Index: 0x...")
+        var acMatch = Regex.Match(tail, @"AC[^\r\n:]*:\s*0x([0-9a-fA-F]+)", RegexOptions.IgnoreCase);
+        if (acMatch.Success && int.TryParse(acMatch.Groups[1].Value, System.Globalization.NumberStyles.HexNumber, null, out int parsed))
+            return parsed;
+
+        return null;
+    }
+
+    // ---- Privacy-Safe Markdown Report & File Naming ----
+
+    private static readonly HashSet<string> CommonTechnicalUserWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "pro", "can", "amd", "user", "home", "core", "win", "gpu", "cpu", "ram", "ssd", "hdd",
+        "admin", "administrator", "default", "public", "guest", "system", "local", "temp",
+        "intel", "nvidia", "radeon", "windows", "desktop", "laptop", "gaming", "power", "basic"
+    };
 
     internal static string SanitizeReportPrivacy(
         string text,
@@ -299,964 +414,153 @@ public sealed class OptimizationEngine
         if (string.IsNullOrEmpty(text)) return text;
 
         string userProfile = userProfileOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (!string.IsNullOrWhiteSpace(userProfile))
-            text = text.Replace(userProfile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
-
-        text = Regex.Replace(text, @"[A-Za-z]:\\Users\\[^\\\r\n`""]+", "%USERPROFILE%", RegexOptions.IgnoreCase);
-
         string userName = userNameOverride ?? Environment.UserName;
-        if (!string.IsNullOrWhiteSpace(userName) && userName.Length >= 3)
-            text = Regex.Replace(text, $@"\b{Regex.Escape(userName)}\b", "<USER>", RegexOptions.IgnoreCase);
+        string machineName = machineNameOverride ?? Environment.MachineName;
 
-        string machine = machineNameOverride ?? Environment.MachineName;
-        if (!string.IsNullOrWhiteSpace(machine) && machine.Length >= 3)
-            text = Regex.Replace(text, $@"\b{Regex.Escape(machine)}\b", "<HOST>", RegexOptions.IgnoreCase);
+        // 1. Always mask full %USERPROFILE% path first (highest priority, never corrupts words)
+        if (!string.IsNullOrWhiteSpace(userProfile))
+        {
+            text = Regex.Replace(text, Regex.Escape(userProfile), "%USERPROFILE%", RegexOptions.IgnoreCase);
+            string fwdProfile = userProfile.Replace('\\', '/');
+            if (!string.Equals(fwdProfile, userProfile, StringComparison.Ordinal))
+                text = Regex.Replace(text, Regex.Escape(fwdProfile), "%USERPROFILE%", RegexOptions.IgnoreCase);
+        }
+
+        // 2. Mask userName inside path boundaries (\Users\<name>, \<name>\) or explicit user labels ("Kullanıcı: <name>")
+        if (!string.IsNullOrWhiteSpace(userName))
+        {
+            string escUser = Regex.Escape(userName);
+
+            text = Regex.Replace(
+                text,
+                $@"(?<=\\Users\\){escUser}(?=\\|$|\s|""|'|`)",
+                "<USER>",
+                RegexOptions.IgnoreCase);
+
+            text = Regex.Replace(
+                text,
+                $@"(?<=/Users/){escUser}(?=/|$|\s|""|'|`)",
+                "<USER>",
+                RegexOptions.IgnoreCase);
+
+            text = Regex.Replace(
+                text,
+                $@"(?<=\\){escUser}(?=\\)",
+                "<USER>",
+                RegexOptions.IgnoreCase);
+
+            text = Regex.Replace(
+                text,
+                $@"(?<=(?:Kullanıcı|User)\s*:\s*){escUser}\b",
+                "<USER>",
+                RegexOptions.IgnoreCase);
+
+            // Standalone word masking ONLY for non-short, non-common usernames (>= 5 chars)
+            if (userName.Length >= 5 && !CommonTechnicalUserWords.Contains(userName))
+            {
+                text = Regex.Replace(text, $@"\b{escUser}\b", "<USER>", RegexOptions.IgnoreCase);
+            }
+        }
+
+        // 3. Mask machineName when distinct and non-common
+        if (!string.IsNullOrWhiteSpace(machineName)
+            && machineName.Length >= 4
+            && !CommonTechnicalUserWords.Contains(machineName))
+        {
+            text = Regex.Replace(text, $@"\b{Regex.Escape(machineName)}\b", "<PC>", RegexOptions.IgnoreCase);
+        }
 
         return text;
     }
 
-    // =========================================================================
-    // 1. Oyun Tepkisi & Ağ Zamanlayıcısı (Admin)
-    // =========================================================================
-    private OptimizationModuleStatus InspectWinGamePrioNet()
+    public static string BuildDefaultReportFileName(HardwareSnapshot hw)
     {
-        const string prioKey = @"SYSTEM\CurrentControlSet\Control\PriorityControl";
-        const string mmcssKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
-        const string gamesKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games";
-
-        int? w32 = ReadDword(RegistryHive.LocalMachine, prioKey, "Win32PrioritySeparation");
-        int? resp = ReadDword(RegistryHive.LocalMachine, mmcssKey, "SystemResponsiveness");
-        int? net = ReadDword(RegistryHive.LocalMachine, mmcssKey, "NetworkThrottlingIndex");
-        string? lat = ReadString(RegistryHive.LocalMachine, gamesKey, "Latency Sensitive");
-
-        bool optimal = (w32 == 38) && (resp == 10) && (net == 10)
-            && string.Equals(lat, "True", StringComparison.OrdinalIgnoreCase);
-
-        var rows = new List<SettingDiffRow>
+        string rawTag = hw.IsLaptop ? "Laptop" : "Desktop";
+        if (!string.IsNullOrWhiteSpace(hw.CpuName))
         {
-            new("Win32PrioritySeparation", FormatOpt(w32), "38 (0x26)", $@"HKLM\{prioKey}"),
-            new("SystemResponsiveness", FormatOpt(resp), "10", $@"HKLM\{mmcssKey}"),
-            new("NetworkThrottlingIndex", FormatOpt(net), "10", $@"HKLM\{mmcssKey}"),
-            new("Latency Sensitive", lat ?? "(Yok)", "True", $@"HKLM\{gamesKey}")
-        };
-
-        return new OptimizationModuleStatus(
-            Id: ModWinGamePrioNet,
-            Title: "Oyun Tepkisi & Ağ Zamanlayıcısı",
-            ShortSummary: "Ön plan kuantumu (0x26) ve MMCSS oyun/ağ gecikme önceliği.",
-            EngineeringNote: "Kısa değişken kuantum ve MMCSS düşük gecikme profili, oyun iş parçacıklarının arka plan görevleri tarafından ertelenmesini azaltır.",
-            RequiresAdmin: true,
-            State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
-            DiffRows: rows,
-            AffectedItems: Array.Empty<string>());
-    }
-
-    private OperationResult ApplyWinGamePrioNet(bool saveBackup, out OptimizationBackup? captured)
-    {
-        const string prioKey = @"SYSTEM\CurrentControlSet\Control\PriorityControl";
-        const string mmcssKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
-        const string gamesKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games";
-
-        var entries = new List<RegistryBackupEntry>();
-        bool chW32 = ReadDword(RegistryHive.LocalMachine, prioKey, "Win32PrioritySeparation") != 38;
-        bool chResp = ReadDword(RegistryHive.LocalMachine, mmcssKey, "SystemResponsiveness") != 10;
-        bool chNet = ReadDword(RegistryHive.LocalMachine, mmcssKey, "NetworkThrottlingIndex") != 10;
-        bool chLat = !string.Equals(ReadString(RegistryHive.LocalMachine, gamesKey, "Latency Sensitive"), "True", StringComparison.OrdinalIgnoreCase);
-
-        if (chW32) entries.Add(BackupManager.CaptureRegistryValue("HKLM", prioKey, "Win32PrioritySeparation"));
-        if (chResp) entries.Add(BackupManager.CaptureRegistryValue("HKLM", mmcssKey, "SystemResponsiveness"));
-        if (chNet) entries.Add(BackupManager.CaptureRegistryValue("HKLM", mmcssKey, "NetworkThrottlingIndex"));
-        if (chLat) entries.Add(BackupManager.CaptureRegistryValue("HKLM", gamesKey, "Latency Sensitive"));
-
-        if (entries.Count == 0)
-        {
-            captured = null;
-            return new OperationResult(true, "Oyun Tepkisi & Ağ Zamanlayıcısı zaten optimal.");
-        }
-
-        captured = new OptimizationBackup
-        {
-            ModuleId = ModWinGamePrioNet,
-            ModuleTitle = "Oyun Tepkisi & Ağ Zamanlayıcısı",
-            RequiresAdmin = true,
-            RegistryEntries = entries
-        };
-        TagSourceModule(captured, ModWinGamePrioNet);
-
-        try
-        {
-            string? bk = saveBackup ? _backups.SaveBackup(captured) : null;
-            if (chW32) WriteDword(RegistryHive.LocalMachine, prioKey, "Win32PrioritySeparation", 38);
-            if (chResp) WriteDword(RegistryHive.LocalMachine, mmcssKey, "SystemResponsiveness", 10);
-            if (chNet) WriteDword(RegistryHive.LocalMachine, mmcssKey, "NetworkThrottlingIndex", 10);
-            if (chLat) WriteString(RegistryHive.LocalMachine, gamesKey, "Latency Sensitive", "True");
-            return new OperationResult(true, $"Oyun Tepkisi & Ağ Zamanlayıcısı uygulandı ({entries.Count} kayıt) • Yedek kaydedildi.", BackupFilePath: bk);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return NeedAdminResult("Oyun Tepkisi & Ağ Zamanlayıcısı");
-        }
-        catch (Exception ex)
-        {
-            return new OperationResult(false, $"Hata: {ex.Message}");
-        }
-    }
-
-    private static OperationResult RevertWinGamePrioNetDefault()
-    {
-        try
-        {
-            WriteDword(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 2);
-            WriteDword(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemResponsiveness", 20);
-            WriteDword(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "NetworkThrottlingIndex", 10);
-            WriteString(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "Latency Sensitive", "False");
-            return new OperationResult(true, "Oyun Tepkisi & Ağ Zamanlayıcısı varsayılana döndürüldü.");
-        }
-        catch (Exception ex)
-        {
-            return new OperationResult(false, $"Geri alma hatası: {ex.Message}");
-        }
-    }
-
-    // =========================================================================
-    // 2. NVMe SSD Gecikme Koruması (Admin — powercfg AC)
-    // =========================================================================
-    private OptimizationModuleStatus InspectNvmeApst(HardwareSnapshot hw)
-    {
-        string sch = hw.ActivePowerSchemeGuid;
-        if (!BackupManager.IsValidGuid(sch))
-        {
-            return new OptimizationModuleStatus(
-                ModNvmeApst, "NVMe SSD Gecikme Koruması",
-                "Aktif güç planı tespit edilemedi.",
-                "Prizde NVMe APST uyku eşiklerini 0 ms yapmak oyun içi doku ve harita yükleme takılmalarını önler.",
-                true, ModuleState.NotApplicable, "Uygulanamaz",
-                Array.Empty<SettingDiffRow>(), Array.Empty<string>());
-        }
-
-        int? idle = ReadPowerCfgAcIndex(sch, SubGroupDisk, SettingNvmeIdleTimeout);
-        int? pri = ReadPowerCfgAcIndex(sch, SubGroupDisk, SettingNvmePriLat);
-        int? sec = ReadPowerCfgAcIndex(sch, SubGroupDisk, SettingNvmeSecLat);
-
-        if (idle is null && pri is null && sec is null)
-        {
-            return new OptimizationModuleStatus(
-                ModNvmeApst, "NVMe SSD Gecikme Koruması",
-                "Bu güç planında NVMe APST parametreleri okunamadı.",
-                "Prizde NVMe APST uyku eşiklerini 0 ms yapmak oyun içi doku ve harita yükleme takılmalarını önler.",
-                true, ModuleState.NotApplicable, "Uygulanamaz",
-                Array.Empty<SettingDiffRow>(), Array.Empty<string>());
-        }
-
-        bool optimal = IsNvmeApstOptimal(idle, pri, sec);
-        var rows = new List<SettingDiffRow>
-        {
-            new("Primary NVMe Idle Timeout (AC)", FormatMs(idle), "0 ms", $"powercfg {SubGroupDisk}\\{SettingNvmeIdleTimeout}"),
-            new("Primary Latency Tolerance (AC)", FormatMs(pri), "0 ms", $"powercfg {SubGroupDisk}\\{SettingNvmePriLat}"),
-            new("Secondary Latency Tolerance (AC)", FormatMs(sec), "0 ms", $"powercfg {SubGroupDisk}\\{SettingNvmeSecLat}")
-        };
-
-        return new OptimizationModuleStatus(
-            Id: ModNvmeApst,
-            Title: "NVMe SSD Gecikme Koruması",
-            ShortSummary: "Prizde (AC) NVMe APST uyku gecikmesini 0 ms'ye sabitler.",
-            EngineeringNote: "Oyun içi harita ve shader akışında NVMe denetleyicisinin düşük güç durumundan (APST) uyanma gecikmesini ortadan kaldırır.",
-            RequiresAdmin: true,
-            State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
-            DiffRows: rows,
-            AffectedItems: new[] { $"Aktif güç planı: {hw.ActivePowerSchemeName} ({sch})" });
-    }
-
-    internal static bool IsNvmeApstOptimal(int? idle, int? pri, int? sec) =>
-        (!idle.HasValue || idle.Value == 0)
-        && (!pri.HasValue || pri.Value == 0)
-        && (!sec.HasValue || sec.Value == 0);
-
-    private OperationResult ApplyNvmeApst(HardwareSnapshot hw, bool saveBackup, out OptimizationBackup? captured)
-    {
-        captured = null;
-        string sch = hw.ActivePowerSchemeGuid;
-        if (!BackupManager.IsValidGuid(sch))
-            return new OperationResult(false, "Aktif güç planı okunamadı.");
-
-        int? pIdle = ReadPowerCfgAcIndex(sch, SubGroupDisk, SettingNvmeIdleTimeout);
-        int? pPri = ReadPowerCfgAcIndex(sch, SubGroupDisk, SettingNvmePriLat);
-        int? pSec = ReadPowerCfgAcIndex(sch, SubGroupDisk, SettingNvmeSecLat);
-
-        var pEntries = new List<PowerCfgBackupEntry>();
-        if (pIdle.HasValue && pIdle.Value != 0) pEntries.Add(new() { SchemeGuid = sch, SubGroupGuid = SubGroupDisk, SettingGuid = SettingNvmeIdleTimeout, Label = "NVMe Idle Timeout (AC)", AcValueIndex = pIdle.Value });
-        if (pPri.HasValue && pPri.Value != 0) pEntries.Add(new() { SchemeGuid = sch, SubGroupGuid = SubGroupDisk, SettingGuid = SettingNvmePriLat, Label = "NVMe Primary Latency (AC)", AcValueIndex = pPri.Value });
-        if (pSec.HasValue && pSec.Value != 0) pEntries.Add(new() { SchemeGuid = sch, SubGroupGuid = SubGroupDisk, SettingGuid = SettingNvmeSecLat, Label = "NVMe Secondary Latency (AC)", AcValueIndex = pSec.Value });
-
-        if (pEntries.Count == 0)
-            return new OperationResult(true, "NVMe APST ayarları zaten 0 ms.");
-
-        captured = new OptimizationBackup
-        {
-            ModuleId = ModNvmeApst,
-            ModuleTitle = "NVMe SSD Gecikme Koruması",
-            RequiresAdmin = true,
-            PowerCfgEntries = pEntries
-        };
-        TagSourceModule(captured, ModNvmeApst);
-
-        string? bk = saveBackup ? _backups.SaveBackup(captured) : null;
-        int rcSum = 0;
-        foreach (var pe in pEntries)
-            rcSum |= BackupManager.RunPowerCfg($"/setacvalueindex {sch} {pe.SubGroupGuid} {pe.SettingGuid} 0").ExitCode;
-        rcSum |= BackupManager.RunPowerCfg($"/setactive {sch}").ExitCode;
-
-        if (rcSum != 0)
-            return NeedAdminResult("NVMe SSD Gecikme Koruması");
-
-        return new OperationResult(true, "NVMe Güç Koruması uygulandı • Yedek kaydedildi.", BackupFilePath: bk);
-    }
-
-    private static OperationResult RevertNvmeApstDefault(HardwareSnapshot hw)
-    {
-        string sch = hw.ActivePowerSchemeGuid;
-        if (!BackupManager.IsValidGuid(sch))
-            return new OperationResult(false, "Aktif güç planı okunamadı.");
-
-        BackupManager.RunPowerCfg($"/setacvalueindex {sch} {SubGroupDisk} {SettingNvmeIdleTimeout} 100");
-        BackupManager.RunPowerCfg($"/setacvalueindex {sch} {SubGroupDisk} {SettingNvmePriLat} 50");
-        BackupManager.RunPowerCfg($"/setacvalueindex {sch} {SubGroupDisk} {SettingNvmeSecLat} 100");
-        BackupManager.RunPowerCfg($"/setactive {sch}");
-        return new OperationResult(true, "NVMe APST (AC) varsayılan gecikme değerlerine döndürüldü.");
-    }
-
-    // =========================================================================
-    // 3. USB Çevre Birimi Güç Koruması (Admin — powercfg AC)
-    // =========================================================================
-    private OptimizationModuleStatus InspectUsbSelectiveSuspend(HardwareSnapshot hw)
-    {
-        string sch = hw.ActivePowerSchemeGuid;
-        if (!BackupManager.IsValidGuid(sch))
-        {
-            return new OptimizationModuleStatus(
-                ModUsbSelectiveSuspend, "USB Çevre Birimi Güç Koruması",
-                "Aktif güç planı okunamadı.",
-                "USB seçici askıya almayı prizde kapatmak yüksek Hz fare, klavye ve alıcıların mikro uykuya geçmesini engeller.",
-                true, ModuleState.NotApplicable, "Uygulanamaz",
-                Array.Empty<SettingDiffRow>(), Array.Empty<string>());
-        }
-
-        int? acVal = ReadPowerCfgAcIndex(sch, SubGroupUsb, SettingUsbSuspend);
-        if (acVal is null)
-        {
-            return new OptimizationModuleStatus(
-                ModUsbSelectiveSuspend, "USB Çevre Birimi Güç Koruması",
-                "Bu güç planında USB Seçici Askıya Alma ayarı okunamadı.",
-                "USB seçici askıya almayı prizde kapatmak yüksek Hz fare, klavye ve alıcıların mikro uykuya geçmesini engeller.",
-                true, ModuleState.NotApplicable, "Uygulanamaz",
-                Array.Empty<SettingDiffRow>(), Array.Empty<string>());
-        }
-        bool optimal = acVal == 0;
-
-        var rows = new List<SettingDiffRow>
-        {
-            new("USB Selective Suspend (AC)", acVal == 0 ? "0 (Kapalı)" : acVal == 1 ? "1 (Etkin)" : "—", "0 (Kapalı)", $"powercfg {SubGroupUsb}\\{SettingUsbSuspend}")
-        };
-
-        return new OptimizationModuleStatus(
-            Id: ModUsbSelectiveSuspend,
-            Title: "USB Çevre Birimi Güç Koruması",
-            ShortSummary: "Prizde (AC) USB Seçici Askıya Alma özelliğini kapatır.",
-            EngineeringNote: "1000+ Hz kablosuz fare alıcıları, mekanik klavyeler ve ses kartlarında USB portunun güç tasarrufu kaynaklı mikro gecikmesini engeller.",
-            RequiresAdmin: true,
-            State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
-            DiffRows: rows,
-            AffectedItems: new[] { $"Aktif güç planı: {hw.ActivePowerSchemeName} ({sch})" });
-    }
-
-    private OperationResult ApplyUsbSelectiveSuspend(HardwareSnapshot hw, bool saveBackup, out OptimizationBackup? captured)
-    {
-        captured = null;
-        string sch = hw.ActivePowerSchemeGuid;
-        if (!BackupManager.IsValidGuid(sch))
-            return new OperationResult(false, "Aktif güç planı okunamadı.");
-
-        int? prevOpt = ReadPowerCfgAcIndex(sch, SubGroupUsb, SettingUsbSuspend);
-        if (prevOpt == 0)
-            return new OperationResult(true, "USB Seçici Askıya Alma (AC) zaten kapalı.");
-
-        int prev = prevOpt ?? 1;
-        captured = new OptimizationBackup
-        {
-            ModuleId = ModUsbSelectiveSuspend,
-            ModuleTitle = "USB Çevre Birimi Güç Koruması",
-            RequiresAdmin = true,
-            PowerCfgEntries = new List<PowerCfgBackupEntry>
+            var m = Regex.Match(hw.CpuName, @"(Ryzen(?:\s+AI)?\s+\d+|Core(?:\s+Ultra)?\s+i?\d+)", RegexOptions.IgnoreCase);
+            if (m.Success)
             {
-                new() { SchemeGuid = sch, SubGroupGuid = SubGroupUsb, SettingGuid = SettingUsbSuspend, Label = "USB Selective Suspend (AC)", AcValueIndex = prev, SourceModuleId = ModUsbSelectiveSuspend }
-            }
-        };
-
-        string? bk = saveBackup ? _backups.SaveBackup(captured) : null;
-        var (r1, _) = BackupManager.RunPowerCfg($"/setacvalueindex {sch} {SubGroupUsb} {SettingUsbSuspend} 0");
-        var (r2, _) = BackupManager.RunPowerCfg($"/setactive {sch}");
-        if (r1 != 0 || r2 != 0)
-            return NeedAdminResult("USB Çevre Birimi Güç Koruması");
-
-        return new OperationResult(true, "USB Güç Koruması uygulandı • Yedek kaydedildi.", BackupFilePath: bk);
-    }
-
-    private static OperationResult RevertUsbSelectiveSuspendDefault(HardwareSnapshot hw)
-    {
-        string sch = hw.ActivePowerSchemeGuid;
-        if (!BackupManager.IsValidGuid(sch))
-            return new OperationResult(false, "Aktif güç planı okunamadı.");
-
-        BackupManager.RunPowerCfg($"/setacvalueindex {sch} {SubGroupUsb} {SettingUsbSuspend} 1");
-        BackupManager.RunPowerCfg($"/setactive {sch}");
-        return new OperationResult(true, "USB Seçici Askıya Alma (AC) varsayılana (Etkin) döndürüldü.");
-    }
-
-    // =========================================================================
-    // 4. Hibrit İşlemci (P-Core / E-Core) Dengesi (Admin — Yalnızca Hibrit CPU)
-    // =========================================================================
-    private OptimizationModuleStatus InspectHybridCpuEpp(HardwareSnapshot hw)
-    {
-        if (!hw.IsHetero)
-            return EvaluateHybridCpuStatus(hw, null, null);
-
-        string sch = hw.ActivePowerSchemeGuid;
-        int? epp0 = BackupManager.IsValidGuid(sch) ? ReadPowerCfgAcIndex(sch, SubGroupProc, SettingPerfEpp0) : null;
-        int? epp1 = BackupManager.IsValidGuid(sch) ? ReadPowerCfgAcIndex(sch, SubGroupProc, SettingPerfEpp1) : null;
-        return EvaluateHybridCpuStatus(hw, epp0, epp1);
-    }
-
-    internal static OptimizationModuleStatus EvaluateHybridCpuStatus(HardwareSnapshot hw, int? epp0, int? epp1)
-    {
-        if (!hw.IsHetero)
-        {
-            return new OptimizationModuleStatus(
-                Id: ModHybridCpuEpp,
-                Title: "Hibrit İşlemci (P-Core / E-Core) Dengesi",
-                ShortSummary: "Homojen işlemcide çekirdek sınıfı ayrımı uygulanmaz.",
-                EngineeringNote: "Tüm çekirdekleri aynı sınıfta olan (homojen) işlemcilerde heterojen EPP ayrımı tanımlı değildir.",
-                RequiresAdmin: true,
-                State: ModuleState.NotApplicable,
-                StateLabel: "Uygulanamaz",
-                DiffRows: Array.Empty<SettingDiffRow>(),
-                AffectedItems: new[] { $"Tespit edilen CPU: {hw.CpuName} (Homojen)" },
-                AutoRecommended: false);
-        }
-
-        // Güvenlik kuralı: Aktif güç planında hem PERFEPP hem PERFEPP1 birlikte okunabilmeli
-        if (epp0 is null || epp1 is null)
-        {
-            return new OptimizationModuleStatus(
-                Id: ModHybridCpuEpp,
-                Title: "Hibrit İşlemci (P-Core / E-Core) Dengesi",
-                ShortSummary: "Aktif güç planında PERFEPP ve PERFEPP1 birlikte desteklenmiyor.",
-                EngineeringNote: "Çekirdek sınıfı ayrımının güvenli çalışması için hem PERFEPP hem PERFEPP1 okunabilir olmalıdır; aksi durumda tüm çekirdekleri kısma riskine karşı modül devre dışı bırakılır.",
-                RequiresAdmin: true,
-                State: ModuleState.NotApplicable,
-                StateLabel: "Uygulanamaz",
-                DiffRows: Array.Empty<SettingDiffRow>(),
-                AffectedItems: new[] { $"PERFEPP={FormatPct(epp0)}, PERFEPP1={FormatPct(epp1)}" },
-                AutoRecommended: false);
-        }
-
-        bool optimal = epp0 == 60 && epp1 == 20;
-        bool isThreePlusTier = hw.EfficiencyClassCount >= 3;
-        string? conflictWarning = isThreePlusTier
-            ? $"{hw.EfficiencyClassCount} katmanlı hibrit mimari tespit edildi (ör. P/E/LP-E): OEM sınıf eşlemesi farklılık gösterebileceği için Önerilenler paketinden hariç tutuldu."
-            : null;
-
-        var rows = new List<SettingDiffRow>
-        {
-            new("PERFEPP1 (P-Core / Sınıf 1 AC)", FormatPct(epp1), "20%", $"powercfg {SubGroupProc}\\{SettingPerfEpp1}"),
-            new("PERFEPP (E-Core / Sınıf 0 AC)", FormatPct(epp0), "60%", $"powercfg {SubGroupProc}\\{SettingPerfEpp0}")
-        };
-
-        return new OptimizationModuleStatus(
-            Id: ModHybridCpuEpp,
-            Title: "Hibrit İşlemci (P-Core / E-Core) Dengesi",
-            ShortSummary: "P-Core yüksek tepki (%20 EPP), E-Core serin verimlilik (%60 EPP).",
-            EngineeringNote: "P-çekirdeklerini düşük EPP (%20) ile oyun yükünde hazır tutarken, E-çekirdeklerini (%60) arka plan işlerinde serin ve sessiz çalıştırır.",
-            RequiresAdmin: true,
-            State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
-            DiffRows: rows,
-            AffectedItems: new[] { $"P-Core: {hw.PerformanceLogicalCount} izlek ({hw.PerformanceMaskHex}) • E/Diğer: {hw.EfficiencyLogicalCount} izlek ({hw.EfficiencyMaskHex}) • Sınıf: {hw.EfficiencyClassCount}" },
-            AutoRecommended: !isThreePlusTier,
-            ConflictWarning: conflictWarning);
-    }
-
-    private OperationResult ApplyHybridCpuEpp(HardwareSnapshot hw, bool saveBackup, out OptimizationBackup? captured)
-    {
-        captured = null;
-        if (!hw.IsHetero)
-            return new OperationResult(false, "Homojen işlemcide bu modül uygulanmaz.");
-
-        string sch = hw.ActivePowerSchemeGuid;
-        if (!BackupManager.IsValidGuid(sch))
-            return new OperationResult(false, "Aktif güç planı okunamadı.");
-
-        int? prev0Opt = ReadPowerCfgAcIndex(sch, SubGroupProc, SettingPerfEpp0);
-        int? prev1Opt = ReadPowerCfgAcIndex(sch, SubGroupProc, SettingPerfEpp1);
-        if (prev0Opt is null || prev1Opt is null)
-            return new OperationResult(false, "Aktif güç planında PERFEPP ve PERFEPP1 birlikte okunamadı; işlem güvenlik amacıyla iptal edildi.");
-
-        var pEntries = new List<PowerCfgBackupEntry>();
-        if (prev0Opt != 60) pEntries.Add(new() { SchemeGuid = sch, SubGroupGuid = SubGroupProc, SettingGuid = SettingPerfEpp0, Label = "PERFEPP (E-Core AC)", AcValueIndex = prev0Opt.Value, SourceModuleId = ModHybridCpuEpp });
-        if (prev1Opt != 20) pEntries.Add(new() { SchemeGuid = sch, SubGroupGuid = SubGroupProc, SettingGuid = SettingPerfEpp1, Label = "PERFEPP1 (P-Core AC)", AcValueIndex = prev1Opt.Value, SourceModuleId = ModHybridCpuEpp });
-
-        if (pEntries.Count == 0)
-            return new OperationResult(true, "Hibrit işlemci EPP dengesi zaten optimal.");
-
-        captured = new OptimizationBackup
-        {
-            ModuleId = ModHybridCpuEpp,
-            ModuleTitle = "Hibrit İşlemci (P-Core / E-Core) Dengesi",
-            RequiresAdmin = true,
-            PowerCfgEntries = pEntries
-        };
-
-        string? bk = saveBackup ? _backups.SaveBackup(captured) : null;
-        int rcSum = 0;
-        if (prev0Opt != 60) rcSum |= BackupManager.RunPowerCfg($"/setacvalueindex {sch} {SubGroupProc} {SettingPerfEpp0} 60").ExitCode;
-        if (prev1Opt != 20) rcSum |= BackupManager.RunPowerCfg($"/setacvalueindex {sch} {SubGroupProc} {SettingPerfEpp1} 20").ExitCode;
-        rcSum |= BackupManager.RunPowerCfg($"/setactive {sch}").ExitCode;
-        if (rcSum != 0)
-            return NeedAdminResult("Hibrit İşlemci Dengesi");
-
-        return new OperationResult(true, "Hibrit İşlemci EPP Dengesi uygulandı • Yedek kaydedildi.", BackupFilePath: bk);
-    }
-
-    private static OperationResult RevertHybridCpuEppDefault(HardwareSnapshot hw)
-    {
-        string sch = hw.ActivePowerSchemeGuid;
-        if (!BackupManager.IsValidGuid(sch))
-            return new OperationResult(false, "Aktif güç planı okunamadı.");
-
-        BackupManager.RunPowerCfg($"/setacvalueindex {sch} {SubGroupProc} {SettingPerfEpp0} 50");
-        BackupManager.RunPowerCfg($"/setacvalueindex {sch} {SubGroupProc} {SettingPerfEpp1} 50");
-        BackupManager.RunPowerCfg($"/setactive {sch}");
-        return new OperationResult(true, "Hibrit işlemci EPP değerleri varsayılana (%50 / %50) döndürüldü.");
-    }
-
-    // =========================================================================
-    // 5. Çift GPU Uygulama Yönlendirmesi (Standart — Yalnızca Çift GPU)
-    // =========================================================================
-    private OptimizationModuleStatus InspectHybridGpuRouting(HardwareSnapshot hw)
-    {
-        if (!hw.IsHybridGpu)
-        {
-            return new OptimizationModuleStatus(
-                Id: ModHybridGpuRouting,
-                Title: "Çift GPU Uygulama Yönlendirmesi",
-                ShortSummary: "Tek ekran kartlı sistemde gerekmez.",
-                EngineeringNote: "Yalnızca dahili + harici ekran kartı bulunan hibrit sistemlerde arka plan tarayıcı/sohbet uygulamalarının dGPU uyandırmasını önler.",
-                RequiresAdmin: false,
-                State: ModuleState.NotApplicable,
-                StateLabel: "Uygulanamaz",
-                DiffRows: Array.Empty<SettingDiffRow>(),
-                AffectedItems: hw.Gpus);
-        }
-
-        var targets = DiscoverBackgroundGpuTargets();
-        if (targets.Count == 0)
-        {
-            return new OptimizationModuleStatus(
-                ModHybridGpuRouting, "Çift GPU Uygulama Yönlendirmesi",
-                "Hedeflenen arka plan uygulamalarından kurulu olan bulunamadı.",
-                "Kurulu arka plan uygulamalarını dahili GPU'ya (GpuPreference=1) yönlendirir.",
-                false, ModuleState.NotApplicable, "Uygulanamaz",
-                Array.Empty<SettingDiffRow>(), Array.Empty<string>());
-        }
-
-        var fileNameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var t in targets)
-        {
-            if (t.Contains('\\'))
-            {
-                string fn = Path.GetFileName(t);
-                fileNameCounts[fn] = fileNameCounts.TryGetValue(fn, out int c) ? c + 1 : 1;
+                string cpuTag = Regex.Replace(m.Value, @"[^a-zA-Z0-9]+", "");
+                if (!string.IsNullOrWhiteSpace(cpuTag))
+                    rawTag = $"{rawTag}_{cpuTag}";
             }
         }
 
-        int matched = 0;
-        var rows = new List<SettingDiffRow>();
-        var displayAffected = new List<string>(targets.Count);
-        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences", writable: false);
-        foreach (var t in targets)
-        {
-            string? val = key?.GetValue(t)?.ToString();
-            bool ok = string.Equals(val, "GpuPreference=1;", StringComparison.OrdinalIgnoreCase);
-            if (ok) matched++;
-
-            string label = BackupManager.FormatReadableEntryLabel(t, fileNameCounts);
-            rows.Add(new SettingDiffRow(label, string.IsNullOrWhiteSpace(val) ? "(Varsayılan)" : val, "GpuPreference=1;", @"HKCU\Software\Microsoft\DirectX\UserGpuPreferences"));
-            displayAffected.Add(BackupManager.SanitizeProfilePath(t));
-        }
-
-        bool optimal = matched == targets.Count;
-        return new OptimizationModuleStatus(
-            Id: ModHybridGpuRouting,
-            Title: "Çift GPU Uygulama Yönlendirmesi",
-            ShortSummary: $"{matched} / {targets.Count} kurulu arka plan uygulaması dahili GPU'ya sabitli.",
-            EngineeringNote: "Chromium/Electron tabanlı uygulamaların harici ekran kartını (dGPU) uyandırıp VRAM ve güç tüketmesini engeller.",
-            RequiresAdmin: false,
-            State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
-            DiffRows: rows,
-            AffectedItems: displayAffected);
+        string safeTag = Regex.Replace(rawTag, @"[^a-zA-Z0-9_\-]", "");
+        if (string.IsNullOrWhiteSpace(safeTag)) safeTag = "PC";
+        return $"TrueTick_Teshis_{safeTag}_{DateTime.Now:yyyyMMdd_HHmm}.md";
     }
 
-    private OperationResult ApplyHybridGpuRouting(HardwareSnapshot hw, bool saveBackup, out OptimizationBackup? captured)
+    public string BuildDiagnosticMarkdownReport(
+        HardwareSnapshot hw,
+        IReadOnlyList<OptimizationModuleStatus> modules)
     {
-        captured = null;
-        if (!hw.IsHybridGpu)
-            return new OperationResult(false, "Tek ekran kartlı sistemde gerekmez.");
+        var sb = new StringBuilder();
+        sb.AppendLine("# TrueTick v1.1.0 — Sistem Teşhis Raporu");
+        sb.AppendLine($"- **Tarama Zamanı:** {hw.ScannedAt:dd.MM.yyyy HH:mm:ss} ({hw.ScanElapsedMs} ms)");
+        sb.AppendLine($"- **Yetki Seviyesi:** {(IsAdministrator() ? "Yönetici (Admin)" : "Standart Kullanıcı")}");
+        sb.AppendLine($"- **Cihaz & Güç:** {hw.DeviceTypeLabel} • Plan: {hw.ActivePowerSchemeName} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}");
+        sb.AppendLine($"- **İşletim Sistemi:** {hw.OsInfo.WindowsVersionLabel} • Çalışma Süresi: {hw.OsInfo.UptimeFormatted}");
+        sb.AppendLine($"- **Güvenlik & Depolama Bayrakları:** HVCI: {hw.HvciStatus} | BitLocker: {hw.BitLockerStatus} | TRIM: {(hw.IsTrimEnabled ? "Açık" : "Kapalı")} | Zorlanmış HPET: {(hw.IsHpetForced ? "Evet (Uyarı)" : "Hayır")}");
 
-        var targets = DiscoverBackgroundGpuTargets();
-        if (targets.Count == 0)
-            return new OperationResult(false, "Kurulu hedef uygulama bulunamadı.");
+        string oemText = hw.OemSuites.Count > 0 ? string.Join(", ", hw.OemSuites) : "Yok";
+        string audioText = hw.AudioSuites.Count > 0 ? string.Join(", ", hw.AudioSuites) : "Yok";
+        sb.AppendLine($"- **Tespit Edilen OEM / Ses Paketleri:** OEM: {oemText} | Ses: {audioText}");
+        sb.AppendLine();
 
-        const string subKey = @"Software\Microsoft\DirectX\UserGpuPreferences";
-        var toChange = new List<string>();
-        var entries = new List<RegistryBackupEntry>();
-
-        using (var readKey = Registry.CurrentUser.OpenSubKey(subKey, writable: false))
+        sb.AppendLine("## Donanım Kimliği");
+        sb.AppendLine($"- **İşlemci:** {hw.CpuName} ({hw.PhysicalCores}C / {hw.LogicalProcessors}T, {hw.TopologyLabel})");
+        sb.AppendLine($"- **Bellek (RAM):** {hw.Memory.CapacityDisplay} • Kullanım: {hw.Memory.UsedGb:0.#}/{hw.Memory.TotalGb:0.#} GB (%{hw.Memory.UsedPercent}) • {hw.Memory.SpeedAndSlotSummary}");
+        sb.AppendLine($"- **Ekran Kartları ({hw.GpuTopologyBadge}):**");
+        foreach (var g in hw.GpuDevices)
         {
-            foreach (string t in targets)
+            string vram = g.VramGb > 0 ? $" • {g.VramGb:0.#} GB VRAM" : "";
+            string pcie = g.PcieCurrentLinkWidth > 0 && g.PcieMaxLinkWidth > 0
+                ? $" • PCIe x{g.PcieCurrentLinkWidth}/x{g.PcieMaxLinkWidth}" : "";
+            sb.AppendLine($"  - {g.Summary}{vram}{pcie}");
+        }
+        sb.AppendLine($"- **Depolama (C:):** {hw.StorageC.ModelName} ({hw.StorageC.InterfaceType}, SSD Doğrulandı: {(hw.StorageC.IsSsdConfirmed ? "Evet" : "Hayır")}) • {hw.StorageC.FreeGb:0.#}/{hw.StorageC.TotalGb:0.#} GB boş (%{hw.StorageC.UsedPercent} dolu)");
+        sb.AppendLine($"- **Ağ:** {(hw.Network.IsConnected ? $"{hw.Network.ConnectionType} • {hw.Network.AdapterName} ({hw.Network.LinkSpeedLabel})" : "Bağlı değil")}");
+        sb.AppendLine($"- **Ekranlar:** {(hw.Displays.Count > 0 ? string.Join(" | ", hw.Displays.Select(d => $"{d.FriendlyName} {d.ModeSummary} (Max {d.MaxSupportedHz} Hz)")) : "Okunamadı")}");
+        sb.AppendLine($"- **Başlangıç Uygulamaları:** {hw.StartupAppCount} etkin");
+        sb.AppendLine();
+
+        int autoImp = modules.Count(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && m.State == ModuleState.Improvable);
+        var findings = HardwareProbe.BuildSmartFindings(hw, autoImp);
+        sb.AppendLine("## Akıllı Darboğaz Bulguları");
+        if (findings.Count == 0)
+        {
+            sb.AppendLine("- Kritik darboğaz tespit edilmedi.");
+        }
+        else
+        {
+            foreach (var f in findings)
+                sb.AppendLine($"- **[{f.Severity}] {f.Title}:** {f.Detail}");
+        }
+        sb.AppendLine();
+
+        sb.AppendLine("## Optimizasyon Modülleri");
+        foreach (var tier in new[] { ModuleTier.Recommended, ModuleTier.Optional, ModuleTier.Maintenance })
+        {
+            string tierTitle = tier switch
             {
-                string? curVal = readKey?.GetValue(t)?.ToString();
-                if (!string.Equals(curVal, "GpuPreference=1;", StringComparison.OrdinalIgnoreCase))
-                {
-                    toChange.Add(t);
-                    entries.Add(BackupManager.CaptureRegistryValue("HKCU", subKey, t));
-                }
-            }
-        }
-
-        if (toChange.Count == 0)
-            return new OperationResult(true, "Tüm kurulu arka plan uygulamaları zaten dahili GPU'ya yönlendirilmiş.");
-
-        captured = new OptimizationBackup
-        {
-            ModuleId = ModHybridGpuRouting,
-            ModuleTitle = "Çift GPU Uygulama Yönlendirmesi",
-            RequiresAdmin = false,
-            RegistryEntries = entries
-        };
-        TagSourceModule(captured, ModHybridGpuRouting);
-
-        try
-        {
-            string? bk = saveBackup ? _backups.SaveBackup(captured) : null;
-            using var key = Registry.CurrentUser.CreateSubKey(subKey, writable: true);
-            if (key is null) return new OperationResult(false, "UserGpuPreferences anahtarı açılamadı.");
-
-            foreach (string t in toChange)
-                key.SetValue(t, "GpuPreference=1;", RegistryValueKind.String);
-
-            return new OperationResult(true, $"{toChange.Count} uygulama dahili GPU'ya yönlendirildi • Yedek kaydedildi.", BackupFilePath: bk);
-        }
-        catch (Exception ex)
-        {
-            return new OperationResult(false, $"Hata: {ex.Message}");
-        }
-    }
-
-    private static OperationResult RevertHybridGpuRoutingDefault(HardwareSnapshot hw)
-    {
-        if (!hw.IsHybridGpu)
-            return new OperationResult(false, "Tek ekran kartlı sistemde gerekmez.");
-
-        var targets = DiscoverBackgroundGpuTargets();
-        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences", writable: true);
-        if (key is not null)
-        {
-            foreach (string t in targets)
-                key.DeleteValue(t, throwOnMissingValue: false);
-        }
-        return new OperationResult(true, "Arka plan uygulamalarının dahili GPU yönlendirmesi kaldırıldı.");
-    }
-
-    // =========================================================================
-    // 6. Oyun Modu & Arka Plan Kayıt Temizliği (Standart — HKCU)
-    // =========================================================================
-    private OptimizationModuleStatus InspectGameModeDvr()
-    {
-        const string k1 = @"Software\Microsoft\GameBar";
-        const string k2 = @"Software\Microsoft\Windows\CurrentVersion\GameDVR";
-        const string k3 = @"System\GameConfigStore";
-
-        int? gm = ReadDword(RegistryHive.CurrentUser, k1, "AutoGameModeEnabled");
-        int? cap = ReadDword(RegistryHive.CurrentUser, k2, "AppCaptureEnabled");
-        int? dvr = ReadDword(RegistryHive.CurrentUser, k3, "GameDVR_Enabled");
-
-        bool optimal = gm == 1 && cap == 0 && dvr == 0;
-        var rows = new List<SettingDiffRow>
-        {
-            new("AutoGameModeEnabled", FormatOpt(gm), "1", $@"HKCU\{k1}"),
-            new("AppCaptureEnabled", FormatOpt(cap), "0", $@"HKCU\{k2}"),
-            new("GameDVR_Enabled", FormatOpt(dvr), "0", $@"HKCU\{k3}")
-        };
-
-        return new OptimizationModuleStatus(
-            Id: ModGameModeDvr,
-            Title: "Oyun Modu & Arka Plan Kayıt Temizliği",
-            ShortSummary: "Windows Oyun Modu açık, Xbox GameDVR arka plan yakalaması kapalı.",
-            EngineeringNote: "Oyun içi odak önceliğini korurken DWM üzerinde sürekli arka plan video tamponu tutan GameDVR kancasını kapatır.",
-            RequiresAdmin: false,
-            State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
-            DiffRows: rows,
-            AffectedItems: Array.Empty<string>());
-    }
-
-    private OperationResult ApplyGameModeDvr(bool saveBackup, out OptimizationBackup? captured)
-    {
-        const string k1 = @"Software\Microsoft\GameBar";
-        const string k2 = @"Software\Microsoft\Windows\CurrentVersion\GameDVR";
-        const string k3 = @"System\GameConfigStore";
-
-        bool c1 = ReadDword(RegistryHive.CurrentUser, k1, "AutoGameModeEnabled") != 1;
-        bool c2 = ReadDword(RegistryHive.CurrentUser, k2, "AppCaptureEnabled") != 0;
-        bool c3 = ReadDword(RegistryHive.CurrentUser, k3, "GameDVR_Enabled") != 0;
-
-        var entries = new List<RegistryBackupEntry>();
-        if (c1) entries.Add(BackupManager.CaptureRegistryValue("HKCU", k1, "AutoGameModeEnabled"));
-        if (c2) entries.Add(BackupManager.CaptureRegistryValue("HKCU", k2, "AppCaptureEnabled"));
-        if (c3) entries.Add(BackupManager.CaptureRegistryValue("HKCU", k3, "GameDVR_Enabled"));
-
-        if (entries.Count == 0)
-        {
-            captured = null;
-            return new OperationResult(true, "Oyun Modu & GameDVR zaten optimal.");
-        }
-
-        captured = new OptimizationBackup
-        {
-            ModuleId = ModGameModeDvr,
-            ModuleTitle = "Oyun Modu & Arka Plan Kayıt Temizliği",
-            RequiresAdmin = false,
-            RegistryEntries = entries
-        };
-        TagSourceModule(captured, ModGameModeDvr);
-
-        try
-        {
-            string? bk = saveBackup ? _backups.SaveBackup(captured) : null;
-            if (c1) WriteDword(RegistryHive.CurrentUser, k1, "AutoGameModeEnabled", 1);
-            if (c2) WriteDword(RegistryHive.CurrentUser, k2, "AppCaptureEnabled", 0);
-            if (c3) WriteDword(RegistryHive.CurrentUser, k3, "GameDVR_Enabled", 0);
-            return new OperationResult(true, "Oyun Modu & GameDVR ayarı uygulandı • Yedek kaydedildi.", BackupFilePath: bk);
-        }
-        catch (Exception ex)
-        {
-            return new OperationResult(false, $"Hata: {ex.Message}");
-        }
-    }
-
-    private static OperationResult RevertGameModeDvrDefault()
-    {
-        WriteDword(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1);
-        WriteDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 1);
-        WriteDword(RegistryHive.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 1);
-        return new OperationResult(true, "Oyun Modu & GameDVR varsayılan değerlerine döndürüldü.");
-    }
-
-    // =========================================================================
-    // 7. Ses Hattı & Saf Stereo (DisableSysFx) (Admin — ACL Bozmadan)
-    // =========================================================================
-    private OptimizationModuleStatus InspectAudioPureStereo(HardwareSnapshot hw)
-    {
-        var ep = NativeAudioHelper.GetDefaultRenderEndpoint();
-        return EvaluateAudioPureStereoStatus(ep, hw.AudioSuites);
-    }
-
-    internal static OptimizationModuleStatus EvaluateAudioPureStereoStatus(
-        DefaultAudioEndpointInfo? ep,
-        IReadOnlyList<string> detectedAudioSuites)
-    {
-        if (ep is null)
-        {
-            return new OptimizationModuleStatus(
-                ModAudioPureStereo, "Ses Hattı & Saf Stereo (DisableSysFx)",
-                "Aktif varsayılan ses çıkışı okunamadı.",
-                "Windows ses motorundaki (APO/SysFx) ek DSP işleme zincirini kapatarak ses gecikmesini ve CPU ek yükünü azaltır.",
-                true, ModuleState.NotApplicable, "Uygulanamaz",
-                Array.Empty<SettingDiffRow>(), Array.Empty<string>(),
-                AutoRecommended: false);
-        }
-
-        bool optimal = ep.DisableSysFx == 1;
-        bool hasAudioSuite = detectedAudioSuites is { Count: > 0 };
-        string? conflictWarning = hasAudioSuite
-            ? $"Ses yazılımı tespit edildi ({string.Join(", ", detectedAudioSuites)}): DisableSysFx bu yazılımların ekolayzer/surround efektlerini kapatabileceği için Önerilenler paketinden hariç tutuldu; isterseniz tekil olarak uygulayabilirsiniz."
-            : null;
-
-        var rows = new List<SettingDiffRow>
-        {
-            new("Varsayılan Çıkış Formatı", ep.FormatLabel, ep.FormatLabel, ep.FriendlyName),
-            new("DisableSysFx", ep.DisableSysFx == 1 ? "1 (Saf Stereo)" : (ep.DisableSysFx == 0 ? "0 (Efektler Açık)" : "(Varsayılan / 0)"), "1 (Saf Stereo)", $@"HKLM\{ep.FxPropertiesSubKey}")
-        };
-
-        return new OptimizationModuleStatus(
-            Id: ModAudioPureStereo,
-            Title: "Ses Hattı & Saf Stereo (DisableSysFx)",
-            ShortSummary: $"{ep.FriendlyName} • {ep.FormatLabel}",
-            EngineeringNote: "TrustedInstaller ACL izinlerini bozmadan SeRestorePrivilege ile APO/SysFx efekt zincirini devre dışı bırakarak temiz ve düşük gecikmeli ses akışı sağlar.",
-            RequiresAdmin: true,
-            State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
-            DiffRows: rows,
-            AffectedItems: new[] { $"Aygıt: {ep.FriendlyName}", $"GUID: {ep.EndpointGuid}", $"Format: {ep.FormatLabel}" },
-            AutoRecommended: !hasAudioSuite,
-            ConflictWarning: conflictWarning);
-    }
-
-    private OperationResult ApplyAudioPureStereo(bool saveBackup, out OptimizationBackup? captured)
-    {
-        captured = null;
-        var ep = NativeAudioHelper.GetDefaultRenderEndpoint();
-        if (ep is null)
-            return new OperationResult(false, "Varsayılan ses çıkışı tespit edilemedi.");
-
-        if (ep.DisableSysFx == 1)
-            return new OperationResult(true, $"{ep.FriendlyName} için DisableSysFx zaten 1.");
-
-        captured = new OptimizationBackup
-        {
-            ModuleId = ModAudioPureStereo,
-            ModuleTitle = "Ses Hattı & Saf Stereo (DisableSysFx)",
-            RequiresAdmin = true,
-            RegistryEntries = new List<RegistryBackupEntry>
+                ModuleTier.Recommended => "Önerilen (Recommended)",
+                ModuleTier.Optional => "İsteğe Bağlı / Uzman (Optional)",
+                _ => "Bakım (Maintenance)"
+            };
+            sb.AppendLine($"### {tierTitle}");
+            foreach (var m in modules.Where(x => x.Tier == tier))
             {
-                BackupManager.CaptureRegistryValue("HKLM", ep.FxPropertiesSubKey, NativeAudioHelper.DisableSysFxValueName, useBackupRestorePrivilege: true)
+                string driftTag = m.IsDrifted ? " [DRIFT]" : "";
+                string autoTag = tier == ModuleTier.Recommended && !m.AutoRecommended ? " [Manuel]" : "";
+                sb.AppendLine($"- **{m.Title}** (`{m.Id}`): {m.StateLabel}{driftTag}{autoTag}");
+                foreach (var r in m.DiffRows)
+                    sb.AppendLine($"  - `{r.Label}`: `{r.CurrentValue}` -> `{r.TargetValue}`");
             }
-        };
-        TagSourceModule(captured, ModAudioPureStereo);
+            sb.AppendLine();
+        }
 
-        try
-        {
-            string? bk = saveBackup ? _backups.SaveBackup(captured) : null;
-            NativeAudioHelper.SetDwordWithBackupRestore(ep.FxPropertiesSubKey, NativeAudioHelper.DisableSysFxValueName, 1u);
-            return new OperationResult(true, $"{ep.FriendlyName} için DisableSysFx=1 uygulandı • Yedek kaydedildi.", BackupFilePath: bk);
-        }
-        catch (Exception ex)
-        {
-            return new OperationResult(false, $"Ses ayarı hatası: {ex.Message}");
-        }
+        return SanitizeReportPrivacy(sb.ToString());
     }
-
-    private static OperationResult RevertAudioPureStereoDefault()
-    {
-        var ep = NativeAudioHelper.GetDefaultRenderEndpoint();
-        if (ep is null)
-            return new OperationResult(false, "Varsayılan ses çıkışı tespit edilemedi.");
-
-        try
-        {
-            NativeAudioHelper.SetDwordWithBackupRestore(ep.FxPropertiesSubKey, NativeAudioHelper.DisableSysFxValueName, 0u);
-            return new OperationResult(true, $"{ep.FriendlyName} için ses efektleri (DisableSysFx=0) geri açıldı.");
-        }
-        catch (Exception ex)
-        {
-            return new OperationResult(false, $"Ses geri alma hatası: {ex.Message}");
-        }
-    }
-
-    // =========================================================================
-    // Dinamik Uygulama Keşfi & Yardımcılar
-    // =========================================================================
-    private static List<string> DiscoverBackgroundGpuTargets()
-    {
-        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string roamingApp = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        string progFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-
-        // Discord
-        string discDir = Path.Combine(localApp, "Discord");
-        if (Directory.Exists(discDir))
-        {
-            AddIfFileExists(targets, Path.Combine(discDir, "Discord.exe"));
-            try
-            {
-                foreach (var dir in Directory.GetDirectories(discDir, "app-*"))
-                    AddIfFileExists(targets, Path.Combine(dir, "Discord.exe"));
-            }
-            catch { }
-        }
-
-        // Opera GX
-        string operaDir = Path.Combine(localApp, @"Programs\Opera GX");
-        if (Directory.Exists(operaDir))
-        {
-            AddIfFileExists(targets, Path.Combine(operaDir, "opera.exe"));
-            try
-            {
-                foreach (var dir in Directory.GetDirectories(operaDir))
-                {
-                    string name = Path.GetFileName(dir);
-                    if (!string.IsNullOrEmpty(name) && char.IsDigit(name[0]))
-                        AddIfFileExists(targets, Path.Combine(dir, "opera.exe"));
-                }
-            }
-            catch { }
-        }
-
-        // Google Chrome
-        AddIfFileExists(targets, Path.Combine(progFiles, @"Google\Chrome\Application\chrome.exe"));
-        AddIfFileExists(targets, Path.Combine(progFilesX86, @"Google\Chrome\Application\chrome.exe"));
-        AddIfFileExists(targets, Path.Combine(localApp, @"Google\Chrome\Application\chrome.exe"));
-
-        // Microsoft Edge
-        AddIfFileExists(targets, Path.Combine(progFilesX86, @"Microsoft\Edge\Application\msedge.exe"));
-        AddIfFileExists(targets, Path.Combine(progFiles, @"Microsoft\Edge\Application\msedge.exe"));
-        AddIfFileExists(targets, Path.Combine(progFilesX86, @"Microsoft\EdgeWebView\Application\msedgewebview2.exe"));
-
-        // Steam WebHelper
-        string? steamPath = ReadString(RegistryHive.CurrentUser, @"Software\Valve\Steam", "SteamPath");
-        if (string.IsNullOrWhiteSpace(steamPath))
-            steamPath = @"C:\Program Files (x86)\Steam";
-        steamPath = steamPath.Replace('/', '\\');
-        if (Directory.Exists(steamPath))
-        {
-            AddIfFileExists(targets, Path.Combine(steamPath, @"bin\cef\cef.win64\steamwebhelper.exe"));
-            AddIfFileExists(targets, Path.Combine(steamPath, @"bin\cef\cef.win7x64\steamwebhelper.exe"));
-        }
-
-        // Spotify
-        AddIfFileExists(targets, Path.Combine(roamingApp, @"Spotify\Spotify.exe"));
-        if (HasStorePackage("SpotifyAB.SpotifyMusic"))
-            targets.Add("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify");
-
-        // Apple Music
-        if (HasStorePackage("AppleInc.AppleMusicWin"))
-            targets.Add("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App");
-
-        return targets.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
-    }
-
-    private static void AddIfFileExists(HashSet<string> set, string path)
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(path)) return;
-            string full = Path.GetFullPath(path);
-            if (File.Exists(full)) set.Add(full);
-        }
-        catch
-        {
-        }
-    }
-
-    private static bool HasStorePackage(string prefix)
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages");
-            if (key is null) return false;
-            return key.GetSubKeyNames().Any(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    internal static int? ReadPowerCfgAcIndex(string schemeGuid, string subGroupGuid, string settingGuid)
-    {
-        if (!BackupManager.IsValidGuid(schemeGuid)
-            || !BackupManager.IsValidGuid(subGroupGuid)
-            || !BackupManager.IsValidGuid(settingGuid))
-            return null;
-
-        var (rc, output) = BackupManager.RunPowerCfg($"/qh {schemeGuid} {subGroupGuid} {settingGuid}");
-        if (rc != 0 || string.IsNullOrWhiteSpace(output)) return null;
-
-        return ParsePowerCfgAcIndexFromOutput(output, settingGuid);
-    }
-
-    internal static int? ParsePowerCfgAcIndexFromOutput(string output, string settingGuid)
-    {
-        if (string.IsNullOrWhiteSpace(output) || string.IsNullOrWhiteSpace(settingGuid))
-            return null;
-
-        // Dile bağımlı kelime aramadan GUID + satır konumu + hex bazlı ayrıştırma:
-        // powercfg /qh tek ayar bloğunda son iki `:\s*0xHHHHHHHH` satırı her dilde sırasıyla AC ve DC değeridir.
-        int guidPos = output.IndexOf(settingGuid, StringComparison.OrdinalIgnoreCase);
-        if (guidPos < 0) return null;
-
-        string tail = output[(guidPos + settingGuid.Length)..];
-        var hexMatches = Regex.Matches(tail, @":\s*0x([0-9a-fA-F]{1,8})");
-        if (hexMatches.Count >= 2
-            && int.TryParse(hexMatches[^2].Groups[1].Value, System.Globalization.NumberStyles.HexNumber, null, out int acVal))
-        {
-            return acVal;
-        }
-
-        if (hexMatches.Count == 1
-            && int.TryParse(hexMatches[0].Groups[1].Value, System.Globalization.NumberStyles.HexNumber, null, out int singleVal))
-        {
-            return singleVal;
-        }
-
-        return null;
-    }
-
-    private static OperationResult NeedAdminResult(string title) =>
-        new(false, $"'{title}' için Yönetici yetkisi gerekiyor.", RequiresElevation: true);
-
-    private static int? ReadDword(RegistryHive hive, string subKey, string valueName)
-    {
-        try
-        {
-            using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-            using var key = root.OpenSubKey(subKey, writable: false);
-            object? val = key?.GetValue(valueName);
-            return val is null ? null : Convert.ToInt32(val);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static string? ReadString(RegistryHive hive, string subKey, string valueName)
-    {
-        try
-        {
-            using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-            using var key = root.OpenSubKey(subKey, writable: false);
-            return key?.GetValue(valueName)?.ToString();
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static void WriteDword(RegistryHive hive, string subKey, string valueName, int value)
-    {
-        using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-        using var key = root.CreateSubKey(subKey, writable: true)
-            ?? throw new InvalidOperationException($"Kayıt anahtarı açılamadı: {subKey}");
-        key.SetValue(valueName, value, RegistryValueKind.DWord);
-    }
-
-    private static void WriteString(RegistryHive hive, string subKey, string valueName, string value)
-    {
-        using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-        using var key = root.CreateSubKey(subKey, writable: true)
-            ?? throw new InvalidOperationException($"Kayıt anahtarı açılamadı: {subKey}");
-        key.SetValue(valueName, value, RegistryValueKind.String);
-    }
-
-    private static string FormatOpt(int? v) => v.HasValue ? v.Value.ToString() : "—";
-    private static string FormatMs(int? v) => v.HasValue ? $"{v.Value} ms" : "—";
-    private static string FormatPct(int? v) => v.HasValue ? $"{v.Value}%" : "—";
 }

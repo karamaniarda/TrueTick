@@ -1,5 +1,8 @@
 using System.IO;
+using System.Net.NetworkInformation;
+using System.Text.Json;
 using TrueTick.Services;
+using TrueTick.Services.Modules;
 
 namespace TrueTick.Tests;
 
@@ -19,6 +22,14 @@ internal static class Program
         RunTest("7. Markdown teşhis raporu gizlilik maskeleme kontrolü", Test7_MarkdownPrivacySanitization);
         RunTest("8. MigrateLegacyDataIfNeeded eski yedek göçü ve ezmeme koruması", Test8_LegacyBackupMigration);
         RunTest("9. RestoreAll kronolojik en eski orijinal değer birleştirme ve kısmi NVMe koruması", Test9_RestoreAllChronologicalConsolidation);
+        RunTest("10. Jeton-korumalı UserGpuPreferences (mevcut bayrak korunumu + geri alma + eski sürüm tespiti)", Test10_UserGpuPreferencesTokenPreservation);
+        RunTest("11. ActiveOverlayAcPowerScheme verimlilik kilidi tespiti ve hizalama mantığı", Test11_ActiveOverlayPowerSchemeLock);
+        RunTest("12. Dual-CCD Ryzen X3D GameDVR koruması + HAGS VRAM >= 6 GB / <= 4 GB kuralı", Test12_X3DGameDvrAndHagsVramGuard);
+        RunTest("13. Genişletilmiş BackupManager (tüm kayıt türleri + Service/Task/Json + atomik + aktif plan koruması)", Test13_ExtendedBackupManagerAndActivePlanGuard);
+        RunTest("14. Kısa kullanıcı adı (Pro, AMD, Can) ile gizlilik maskeleme testi", Test14_ShortUsernamePrivacyMasking);
+        RunTest("15. .truetick.json profil dışa/içe aktarma ve bozuk şema reddi", Test15_ProfileExportImportAndSchemaRejection);
+        RunTest("16. Drift tespiti + Akıllı Darboğaz kuralları (Tek kanal RAM, Uptime > 5g, Pilde/Prizde 60Hz, VPN filtresi)", Test16_DriftAndSmartBottleneckRules);
+        RunTest("17. Laptop PCIe x8/x4 + Masaüstü x8 kuralı, MPO-farkındalıklı Mixed-Hz ve 10/8/2 katman simetrisi", Test17_LaptopPcieMpoMixedHzAndTierSymmetry);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -431,6 +442,360 @@ internal static class Program
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, recursive: true);
         }
+    }
+
+    private static void Test10_UserGpuPreferencesTokenPreservation()
+    {
+        string existing = "AutoHDREnable=1;SwapEffectUpgradeEnable=0;";
+        string merged = UserGpuPreferencesHelper.SetGpuPreference(existing, 1);
+
+        Assert(merged.Contains("AutoHDREnable=1;", StringComparison.Ordinal), "AutoHDREnable=1 korunmalıydı.");
+        Assert(merged.Contains("SwapEffectUpgradeEnable=0;", StringComparison.Ordinal), "SwapEffectUpgradeEnable=0 korunmalıydı.");
+        Assert(UserGpuPreferencesHelper.GetGpuPreference(merged) == 1, "GpuPreference=1 okunmalıydı.");
+
+        // Update existing GpuPreference=2 -> 1 without dropping siblings
+        string updated = UserGpuPreferencesHelper.SetGpuPreference("AutoHDREnable=1;GpuPreference=2;SwapEffectUpgradeEnable=0;", 1);
+        Assert(UserGpuPreferencesHelper.GetGpuPreference(updated) == 1, "GpuPreference 2 -> 1 güncellenmeliydi.");
+        Assert(updated.Contains("AutoHDREnable=1;", StringComparison.Ordinal) && updated.Contains("SwapEffectUpgradeEnable=0;", StringComparison.Ordinal),
+            "Güncelleme sonrası kardeş bayraklar korunmalıydı.");
+
+        // Revert removes ONLY GpuPreference and preserves siblings
+        string? revertedWithSiblings = UserGpuPreferencesHelper.RemoveGpuPreference(merged);
+        Assert(revertedWithSiblings is not null, "Kardeş bayraklar varken null dönmemeli.");
+        Assert(!revertedWithSiblings!.Contains("GpuPreference=", StringComparison.OrdinalIgnoreCase), "GpuPreference kaldırılmalıydı.");
+        Assert(revertedWithSiblings.Contains("AutoHDREnable=1;", StringComparison.Ordinal)
+            && revertedWithSiblings.Contains("SwapEffectUpgradeEnable=0;", StringComparison.Ordinal),
+            "Geri alma sonrası kardeş bayraklar sağlam kalmalıydı.");
+
+        // Revert when ONLY GpuPreference existed -> null (delete value)
+        string? revertedOnly = UserGpuPreferencesHelper.RemoveGpuPreference("GpuPreference=1;");
+        Assert(revertedOnly is null, "Tek başına GpuPreference silindiğinde null (kayıt silme) dönmeli.");
+
+        // Self-healing stale Discord/Opera GX detection
+        var stale = UserGpuPreferencesHelper.FindStaleVersionedEntries(
+            new[]
+            {
+                @"C:\Users\Demo\AppData\Local\Discord\app-1.0.9001\Discord.exe",
+                @"C:\Users\Demo\AppData\Local\Discord\app-1.0.9271\Discord.exe",
+                @"C:\Users\Demo\AppData\Local\Programs\Opera GX\108.0.0.0\opera.exe",
+                @"C:\Program Files\Google\Chrome\Application\chrome.exe"
+            },
+            fileExists: p => p.Contains("9271", StringComparison.Ordinal) || p.Contains("chrome.exe", StringComparison.OrdinalIgnoreCase));
+
+        Assert(stale.Count == 2, $"2 ölü sürüm kaydı bekleniyordu; gerçek={stale.Count}");
+        Assert(stale.Any(s => s.Contains("9001")) && stale.Any(s => s.Contains("108.0.0.0")), "Eski Discord ve Opera GX tespit edilmeliydi.");
+    }
+
+    private static void Test11_ActiveOverlayPowerSchemeLock()
+    {
+        Assert(PowerNative.IsEfficiencyOverlayLocked(PowerNative.OverlayBestPowerEfficiencyGuid),
+            "961cc777-... verimlilik kilidi olarak algılanmalıydı.");
+        Assert(!PowerNative.IsEfficiencyOverlayLocked(PowerNative.OverlayBalancedGuid),
+            "00000000-... dengeli katman kilitli sayılmamalı.");
+        Assert(PowerNative.GetOverlayAlignmentTarget(PowerNative.OverlayBestPowerEfficiencyGuid) == PowerNative.OverlayBalancedGuid,
+            "Verimlilik kilidi için hedef 00000000-... (Balanced) olmalıydı.");
+        Assert(PowerNative.GetOverlayAlignmentTarget(PowerNative.OverlayBalancedGuid) is null,
+            "Zaten dengeli iken hizalama hedefi null olmalıydı.");
+
+        var hw = CreateMockHardware(isHetero: true, efficiencyClassCount: 2);
+        var lockedStatus = HybridCpuEppModule.EvaluateStatus(hw, epp0: 60, epp1: 20, latEpp1: 0, latPerf1: 100,
+            overlayAc: PowerNative.OverlayBestPowerEfficiencyGuid);
+        Assert(lockedStatus.State == ModuleState.Improvable, "Overlay verimlilik kilidindeyken HybridCpuEpp Improvable olmalıydı.");
+
+        var alignedStatus = HybridCpuEppModule.EvaluateStatus(hw, epp0: 60, epp1: 20, latEpp1: 0, latPerf1: 100,
+            overlayAc: PowerNative.OverlayBalancedGuid);
+        Assert(alignedStatus.State == ModuleState.Optimal, "Overlay dengeli ve EPP/LatencyHint tam iken Optimal olmalıydı.");
+    }
+
+    private static void Test12_X3DGameDvrAndHagsVramGuard()
+    {
+        // Dual-CCD Ryzen X3D protection
+        Assert(GameModeDvrModule.IsDualCcdRyzenX3D("AMD Ryzen 9 7950X3D 16-Core Processor"), "7950X3D algılanmalıydı.");
+        Assert(GameModeDvrModule.IsDualCcdRyzenX3D("AMD Ryzen 9 9950X3D 16-Core Processor"), "9950X3D algılanmalıydı.");
+        Assert(GameModeDvrModule.IsDualCcdRyzenX3D("AMD Ryzen 9 7900X3D 12-Core Processor"), "7900X3D algılanmalıydı.");
+        Assert(GameModeDvrModule.IsDualCcdRyzenX3D("AMD Ryzen 9 9900X3D 12-Core Processor"), "9900X3D algılanmalıydı.");
+        Assert(!GameModeDvrModule.IsDualCcdRyzenX3D("AMD Ryzen 7 9800X3D 8-Core Processor"), "Tek CCD 9800X3D hariç tutulmalıydı.");
+
+        var hwX3d = CreateMockHardware(false, 1) with { CpuName = "AMD Ryzen 9 7950X3D 16-Core Processor" };
+        var dvrX3d = GameModeDvrModule.EvaluateStatus(hwX3d, gameMode: 1, appCapture: 1, dvrEnabled: 1);
+        Assert(!dvrX3d.AutoRecommended, "Dual-CCD X3D işlemcide GameDVR AutoRecommended=false olmalıydı.");
+        Assert(!string.IsNullOrWhiteSpace(dvrX3d.ConflictWarning), "Dual-CCD X3D için bilgilendirme metni olmalıydı.");
+
+        // HAGS VRAM >= 6 GB vs <= 4 GB / single iGPU guard
+        var hw8Gb = CreateMockHardware(false, 1) with
+        {
+            GpuDevices = new[] { new GpuDeviceInfo("NVIDIA GeForce RTX 5070 Laptop GPU", "32.0", "01.01.2026", VramBytes: 8L * 1024 * 1024 * 1024) }
+        };
+        var (ok8, warn8, _) = GpuPresentationHygieneModule.EvaluateHagsEligibility(hw8Gb);
+        Assert(ok8 && warn8 is null, "8 GB dGPU için HAGS AutoRecommended=true olmalıydı.");
+
+        var hw4Gb = CreateMockHardware(false, 1) with
+        {
+            GpuDevices = new[] { new GpuDeviceInfo("NVIDIA GeForce RTX 3050 Laptop GPU", "32.0", "01.01.2026", VramBytes: 4L * 1024 * 1024 * 1024) }
+        };
+        var (ok4, warn4, _) = GpuPresentationHygieneModule.EvaluateHagsEligibility(hw4Gb);
+        Assert(!ok4 && !string.IsNullOrWhiteSpace(warn4), "4 GB dGPU için HAGS AutoRecommended=false ve uyarı olmalıydı.");
+
+        var hwIgpuOnly = CreateMockHardware(false, 1) with
+        {
+            GpuDevices = new[] { new GpuDeviceInfo("AMD Radeon(TM) 660M Graphics", "32.0", "01.01.2026", VramBytes: 512L * 1024 * 1024) }
+        };
+        var (okIgpu, warnIgpu, _) = GpuPresentationHygieneModule.EvaluateHagsEligibility(hwIgpuOnly);
+        Assert(!okIgpu && !string.IsNullOrWhiteSpace(warnIgpu), "Tek iGPU sistemde HAGS AutoRecommended=false olmalıydı.");
+    }
+
+    private static void Test13_ExtendedBackupManagerAndActivePlanGuard()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTickTests_{Guid.NewGuid():N}");
+        string backupDir = Path.Combine(tempRoot, "Backups");
+        try
+        {
+            var bm = new BackupManager(backupDir);
+            var doc = new OptimizationBackup
+            {
+                ModuleId = "extended_test",
+                ModuleTitle = "Genişletilmiş Yedek Testi",
+                RequiresAdmin = true,
+                RegistryEntries = new List<RegistryBackupEntry>
+                {
+                    new() { Hive = "HKCU", SubKey = @"Software\Test", ValueName = "Dw", Existed = true, Kind = "DWord", DWordValue = 42, SourceModuleId = "extended_test" },
+                    new() { Hive = "HKCU", SubKey = @"Software\Test", ValueName = "Qw", Existed = true, Kind = "QWord", QWordValue = 9_000_000_000L, SourceModuleId = "extended_test" },
+                    new() { Hive = "HKCU", SubKey = @"Software\Test", ValueName = "Sz", Existed = true, Kind = "String", StringValue = "hello", SourceModuleId = "extended_test" },
+                    new() { Hive = "HKCU", SubKey = @"Software\Test", ValueName = "Exp", Existed = true, Kind = "ExpandString", StringValue = "%SystemRoot%\\test", SourceModuleId = "extended_test" },
+                    new() { Hive = "HKCU", SubKey = @"Software\Test", ValueName = "Multi", Existed = true, Kind = "MultiString", MultiStringValue = new[] { "A", "B" }, SourceModuleId = "extended_test" },
+                    new() { Hive = "HKCU", SubKey = @"Software\Test", ValueName = "Bin", Existed = true, Kind = "Binary", BinaryBase64 = Convert.ToBase64String(new byte[] { 1, 0, 0, 0 }), SourceModuleId = "extended_test" }
+                },
+                ServiceEntries = new List<ServiceStartTypeBackupEntry>
+                {
+                    new() { ServiceName = "FvSvc", Existed = true, OriginalStartType = ServiceNative.StartTypeAutomatic, SourceModuleId = "extended_test" }
+                },
+                ScheduledTaskEntries = new List<ScheduledTaskBackupEntry>
+                {
+                    new() { TaskPath = @"\Microsoft\Windows\SampleTask", Existed = true, WasEnabled = true, SourceModuleId = "extended_test" }
+                },
+                JsonFileEntries = new List<JsonFileBackupEntry>
+                {
+                    new() { FilePath = Path.Combine(tempRoot, "prefs"), Existed = true, OriginalContent = "ui.hardware_acceleration=false", SourceModuleId = "extended_test" }
+                }
+            };
+
+            string path = bm.SaveBackup(doc);
+            Assert(File.Exists(path), "Atomik yedek dosyası oluşturulmalıydı.");
+            Assert(!Directory.GetFiles(backupDir, "*.tmp.*").Any(), "Geçici .tmp dosyası artığı kalmamalıydı.");
+
+            var roundTripped = JsonSerializer.Deserialize<OptimizationBackup>(File.ReadAllText(path), BackupManager.JsonOptions);
+            Assert(roundTripped is not null, "JSON geri serileştirilemedi.");
+            Assert(roundTripped!.RegistryEntries.Count == 6, "6 kayıt türü serileşmeliydi.");
+            Assert(roundTripped.RegistryEntries.Single(r => r.Kind == "QWord").QWordValue == 9_000_000_000L, "QWord korunmalıydı.");
+            Assert(roundTripped.RegistryEntries.Single(r => r.Kind == "ExpandString").StringValue == "%SystemRoot%\\test", "ExpandString korunmalıydı.");
+            Assert(roundTripped.RegistryEntries.Single(r => r.Kind == "MultiString").MultiStringValue?.Length == 2, "MultiString korunmalıydı.");
+            Assert(roundTripped.RegistryEntries.Single(r => r.Kind == "Binary").BinaryBase64 == Convert.ToBase64String(new byte[] { 1, 0, 0, 0 }), "Binary base64 korunmalıydı.");
+            Assert(roundTripped.ServiceEntries.Count == 1 && roundTripped.ServiceEntries[0].ServiceName == "FvSvc", "ServiceStartTypeBackupEntry korunmalıydı.");
+            Assert(roundTripped.ScheduledTaskEntries.Count == 1, "ScheduledTaskBackupEntry korunmalıydı.");
+            Assert(roundTripped.JsonFileEntries.Count == 1, "JsonFileBackupEntry korunmalıydı.");
+
+            // RestoreAll active scheme preservation + deleted scheme skipping
+            const string currentScheme = "381b4222-f694-41f0-9685-ff5bb260df2e";
+            const string oldExistingScheme = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+            const string deletedScheme = "11111111-2222-3333-4444-555555555555";
+            var pwrEntries = new List<PowerCfgBackupEntry>
+            {
+                new() { SchemeGuid = oldExistingScheme, SubGroupGuid = PowerNative.SubUsb.ToString("D"), SettingGuid = PowerNative.UsbSelectiveSuspend.ToString("D"), AcValueIndex = 1 },
+                new() { SchemeGuid = deletedScheme, SubGroupGuid = PowerNative.SubUsb.ToString("D"), SettingGuid = PowerNative.UsbSelectiveSuspend.ToString("D"), AcValueIndex = 1 }
+            };
+
+            var (applicable, toReactivate) = BackupManager.PlanPowerRestore(
+                pwrEntries,
+                currentActiveSchemeGuid: currentScheme,
+                schemeExists: g => !string.Equals(g, deletedScheme, StringComparison.OrdinalIgnoreCase));
+
+            Assert(applicable.Count == 1 && applicable[0].SchemeGuid == oldExistingScheme, "Silinmiş güç planı atlanmalıydı.");
+            Assert(toReactivate is null, "Kullanıcının aktif güç planı eski yedekteki plana zorla değiştirilmemeliydi.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private static void Test14_ShortUsernamePrivacyMasking()
+    {
+        string rawPro = "Windows 11 Pro 25H2 | Yol: C:\\Users\\Pro\\AppData\\Local\\Discord\\Discord.exe";
+        string maskedPro = OptimizationEngine.SanitizeReportPrivacy(rawPro, @"C:\Users\Pro", "Pro", "DESKTOP-TEST");
+        Assert(maskedPro.Contains("Windows 11 Pro 25H2", StringComparison.Ordinal), "'Pro' kullanıcı adı 'Windows 11 Pro' metnini bozmamalı.");
+        Assert(maskedPro.Contains(@"%USERPROFILE%\AppData\Local\Discord\Discord.exe", StringComparison.Ordinal), "Tam %USERPROFILE% yolu maskelenmeliydi.");
+
+        string rawAmd = "AMD Ryzen 7 8845HS • C:\\Users\\AMD\\Desktop\\test.md";
+        string maskedAmd = OptimizationEngine.SanitizeReportPrivacy(rawAmd, @"C:\Users\AMD", "AMD", "PC-1");
+        Assert(maskedAmd.Contains("AMD Ryzen 7 8845HS", StringComparison.Ordinal), "'AMD' kullanıcı adı 'AMD Ryzen' metnini bozmamalı.");
+        Assert(maskedAmd.Contains(@"%USERPROFILE%\Desktop\test.md", StringComparison.Ordinal), "AMD profil yolu maskelenmeliydi.");
+
+        string rawCan = "Canlı Tarama: \\Users\\Can\\Documents\\log.txt";
+        string maskedCan = OptimizationEngine.SanitizeReportPrivacy(rawCan, @"C:\Users\Can", "Can", "PC-2");
+        Assert(maskedCan.Contains("Canlı Tarama", StringComparison.Ordinal), "'Can' kullanıcı adı 'Canlı' kelimesini bozmamalı.");
+        Assert(maskedCan.Contains(@"\Users\<USER>\Documents\log.txt", StringComparison.Ordinal), "Yol içindeki Can kullanıcı adı maskelenmeliydi.");
+    }
+
+    private static void Test15_ProfileExportImportAndSchemaRejection()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTickTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var engine = new OptimizationEngine(new BackupManager(Path.Combine(tempRoot, "Backups")));
+            var profile = ProfileManager.CreateFromModules(
+                new[] { OptimizationEngine.ModWinGamePrioNet, OptimizationEngine.ModMouseRawPrecision },
+                profileName: "RekabetciProfil",
+                customAppNames: new[] { @"C:\Users\SecretName\Desktop\MyApp.exe", "Discord.exe" });
+
+            // Privacy check: custom app path stripped to filename only!
+            Assert(profile.CustomAppNames.Contains("MyApp.exe") && !profile.CustomAppNames.Any(a => a.Contains("SecretName")),
+                "Profil hiçbir kullanıcı klasör yolu içermemeliydi.");
+
+            string filePath = Path.Combine(tempRoot, "test.truetick.json");
+            ProfileManager.ExportToFile(filePath, profile);
+            string rawJson = File.ReadAllText(filePath);
+            Assert(!rawJson.Contains("SecretName", StringComparison.OrdinalIgnoreCase), "Dışa aktarılan JSON kişisel yol içermemeliydi.");
+
+            Assert(ProfileManager.TryImportFromFile(filePath, engine.RegisteredModuleIds, out var loaded, out string err) && loaded is not null,
+                $"Geçerli profil içe aktarılmalıydı: {err}");
+            Assert(loaded!.ModuleIds.Count == 2, "2 modül kimliği geri yüklenmeliydi.");
+
+            // Corrupted / invalid schema rejections
+            Assert(!ProfileManager.TryParseAndValidate("{ invalid json", engine.RegisteredModuleIds, out _, out _), "Bozuk JSON reddedilmeliydi.");
+            Assert(!ProfileManager.TryParseAndValidate("{\"SchemaVersion\": 99, \"ModuleIds\": [\"win_game_prio_net\"]}", engine.RegisteredModuleIds, out _, out _),
+                "Desteklenmeyen SchemaVersion reddedilmeliydi.");
+            Assert(!ProfileManager.TryParseAndValidate("{\"SchemaVersion\": 1, \"ModuleIds\": [\"unknown_bad_mod\"]}", engine.RegisteredModuleIds, out _, out _),
+                "Bilinmeyen modül kimliği reddedilmeliydi.");
+            Assert(!ProfileManager.TryParseAndValidate("{\"SchemaVersion\": 1, \"ModuleIds\": [\"win_game_prio_net\"], \"CustomAppNames\": [\"C:\\\\Users\\\\foo\\\\a.exe\"]}",
+                engine.RegisteredModuleIds, out _, out _), "Yol içeren CustomAppNames reddedilmeliydi.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private static void Test16_DriftAndSmartBottleneckRules()
+    {
+        // 1. Drift detection: backed-up module reverted to Improvable -> detected; maintenance ignored
+        var mockStatuses = new List<OptimizationModuleStatus>
+        {
+            new(OptimizationEngine.ModWinGamePrioNet, "MMCSS", "Cat", "S", "E", ModuleState.Improvable, "İyileştirilebilir", true,
+                Array.Empty<SettingDiffRow>(), Array.Empty<string>(), true, null, ModuleTier.Recommended),
+            new(OptimizationEngine.ModMouseRawPrecision, "Mouse", "Cat", "S", "E", ModuleState.Optimal, "Optimal", false,
+                Array.Empty<SettingDiffRow>(), Array.Empty<string>(), true, null, ModuleTier.Recommended),
+            new(OptimizationEngine.ModSafeTempCleanup, "Temp", "Cat", "S", "E", ModuleState.Improvable, "Temizle", false,
+                Array.Empty<SettingDiffRow>(), Array.Empty<string>(), false, null, ModuleTier.Maintenance)
+        };
+        var backedUp = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            OptimizationEngine.ModWinGamePrioNet,
+            OptimizationEngine.ModMouseRawPrecision,
+            OptimizationEngine.ModSafeTempCleanup
+        };
+        var drifted = OptimizationEngine.DetectDriftedModules(mockStatuses, backedUp);
+        Assert(drifted.Count == 1 && drifted[0].Id == OptimizationEngine.ModWinGamePrioNet,
+            $"Yalnızca win_game_prio_net drift olarak yakalanmalıydı; gerçek={drifted.Count}");
+
+        // 2. Smart Bottlenecks: Single-Channel RAM + Uptime > 5 days + Battery 60Hz (Info) vs AC 60Hz (Warn)
+        var hwBattery = CreateMockHardware(false, 1) with
+        {
+            IsLaptop = true,
+            IsOnBattery = true,
+            Memory = new MemorySnapshot(15.2, 12.1, 80, PopulatedSlots: 1, TotalSlots: 2, SpeedMTs: 4800, InstalledGb: 16),
+            OsInfo = new OsUptimeSnapshot("Windows 11 Home", TimeSpan.FromDays(6.5), "6 gün 12 sa 0 dk"),
+            Displays = new[] { new DisplayDiagnostic(@"\\.\DISPLAY1", "DISPLAY1 (Dahili Ekran)", 1920, 1080, 60, 144, true, true, true) }
+        };
+        var batteryFindings = HardwareProbe.BuildSmartFindings(hwBattery);
+        Assert(batteryFindings.Any(f => f.Key == "ram_single_channel"), "Tek kanal RAM bulgusu üretilmeliydi.");
+        Assert(batteryFindings.Any(f => f.Key == "uptime_over_5_days"), "Uptime > 5 gün bulgusu üretilmeliydi.");
+        var batDisp = batteryFindings.SingleOrDefault(f => f.Key == "display_battery_60hz");
+        Assert(batDisp is not null && batDisp.Severity == "Info", "Pilde 60 Hz uyarı değil Info olmalıydı.");
+
+        var hwAc = hwBattery with { IsOnBattery = false };
+        var acFindings = HardwareProbe.BuildSmartFindings(hwAc);
+        var acDisp = acFindings.SingleOrDefault(f => f.Key == "display_underclocked");
+        Assert(acDisp is not null && acDisp.Severity == "Warn", "Prizde 60 Hz Warn olarak raporlanmalıydı.");
+
+        // 3. VPN / Virtual Adapter filter & Default Gateway priority
+        var candidates = new[]
+        {
+            new HardwareProbe.NetworkCandidate("1", "WireGuard Tunnel", "WireGuard Tunnel Adapter", NetworkInterfaceType.Ethernet, OperationalStatus.Up, 10_000_000_000, true),
+            new HardwareProbe.NetworkCandidate("2", "Radmin VPN", "Radmin VPN Ethernet", NetworkInterfaceType.Ethernet, OperationalStatus.Up, 1_000_000_000, true),
+            new HardwareProbe.NetworkCandidate("3", "ZeroLink", "Realtek PCIe GbE", NetworkInterfaceType.Ethernet, OperationalStatus.Up, 0, true),
+            new HardwareProbe.NetworkCandidate("4", "Wi-Fi", "Intel Wi-Fi 6E AX211", NetworkInterfaceType.Wireless80211, OperationalStatus.Up, 866_000_000, true),
+            new HardwareProbe.NetworkCandidate("5", "Ethernet 2", "Realtek Gaming 2.5GbE", NetworkInterfaceType.Ethernet, OperationalStatus.Up, 2_500_000_000, false)
+        };
+        var chosen = HardwareProbe.SelectBestNetworkCandidate(candidates);
+        Assert(chosen is not null && chosen.Id == "4",
+            $"VPN/0-speed elenip Default Gateway'li fiziksel Wi-Fi (id=4) seçilmeliydi; gerçek={chosen?.Id}");
+    }
+
+    private static void Test17_LaptopPcieMpoMixedHzAndTierSymmetry()
+    {
+        // 1. 10 Recommended / 8 Optional / 2 Maintenance symmetry check
+        var tempDir = Path.Combine(Path.GetTempPath(), $"TrueTickTests_{Guid.NewGuid():N}");
+        try
+        {
+            var engine = new OptimizationEngine(new BackupManager(Path.Combine(tempDir, "Backups")));
+            var snap = CreateMockHardware(true, 2);
+            var mods = engine.InspectAll(snap);
+            int rec = mods.Count(m => m.Tier == ModuleTier.Recommended);
+            int opt = mods.Count(m => m.Tier == ModuleTier.Optional);
+            int mnt = mods.Count(m => m.Tier == ModuleTier.Maintenance);
+            Assert(rec == 10 && opt == 8 && mnt == 2, $"10/8/2 dağılımı bekleniyordu; gerçek={rec}/{opt}/{mnt}");
+
+            var telem = mods.Single(m => m.Id == OptimizationEngine.ModWinTelemetryEdgeGuard);
+            Assert(telem.Tier == ModuleTier.Optional && !telem.AutoRecommended,
+                "win_telemetry_edge_guard Optional katmanında ve AutoRecommended=false olmalıydı.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+
+        // 2. Laptop PCIe x8 / x16 -> NO false-positive warning
+        var laptopX8 = CreateMockHardware(false, 1) with
+        {
+            IsLaptop = true,
+            GpuDevices = new[] { new GpuDeviceInfo("NVIDIA GeForce RTX 5070 Laptop GPU", "32.0", "01.01.2026", 8L * 1024 * 1024 * 1024, "0001", "PCI\\VEN_10DE", PcieCurrentLinkWidth: 8, PcieMaxLinkWidth: 16) }
+        };
+        var fLaptopX8 = HardwareProbe.BuildSmartFindings(laptopX8);
+        Assert(!fLaptopX8.Any(f => f.Key == "pcie_link_width_drop"), "Laptop x8/x16 için yanlış PCIe uyarısı üretilmemeliydi.");
+
+        // 3. Laptop PCIe x4 / x16 -> Warn expected
+        var laptopX4 = laptopX8 with
+        {
+            GpuDevices = new[] { new GpuDeviceInfo("NVIDIA GeForce RTX 5070 Laptop GPU", "32.0", "01.01.2026", 8L * 1024 * 1024 * 1024, "0001", "PCI\\VEN_10DE", PcieCurrentLinkWidth: 4, PcieMaxLinkWidth: 16) }
+        };
+        var fLaptopX4 = HardwareProbe.BuildSmartFindings(laptopX4);
+        Assert(fLaptopX4.Any(f => f.Key == "pcie_link_width_drop"), "Laptop x4/x16 için PCIe uyarısı üretilmeliydi.");
+
+        // 4. Desktop PCIe x8 / x16 -> Warn expected
+        var desktopX8 = laptopX8 with { IsLaptop = false };
+        var fDesktopX8 = HardwareProbe.BuildSmartFindings(desktopX8);
+        Assert(fDesktopX8.Any(f => f.Key == "pcie_link_width_drop"), "Masaüstü x8/x16 için PCIe uyarısı üretilmeliydi.");
+
+        // 5. MPO-aware Mixed-Hz card
+        var mixedDisplays = new[]
+        {
+            new DisplayDiagnostic(@"\\.\DISPLAY1", "DISPLAY1 (Dahili)", 2560, 1600, 240, 240, true, false, true),
+            new DisplayDiagnostic(@"\\.\DISPLAY2", "DISPLAY2 (Harici)", 1920, 1080, 180, 180, false, false, false)
+        };
+        var hwMpoActive = CreateMockHardware(false, 1) with { Displays = mixedDisplays, IsMpoDisabled = true };
+        var mpoActiveCard = HardwareProbe.BuildSmartFindings(hwMpoActive).SingleOrDefault(f => f.Key == "display_mixed_hz");
+        Assert(mpoActiveCard is not null && mpoActiveCard.Detail.Contains("zaten etkin", StringComparison.OrdinalIgnoreCase),
+            "OverlayTestMode=5 aktifken Mixed-Hz kartı MPO korumasının zaten etkin olduğunu belirtmeliydi.");
+        Assert(!mpoActiveCard!.Detail.Contains("değerlendirilebilir", StringComparison.OrdinalIgnoreCase),
+            "MPO zaten etkinken öneri metni gösterilmemeliydi.");
+
+        var hwMpoDefault = hwMpoActive with { IsMpoDisabled = false };
+        var mpoDefaultCard = HardwareProbe.BuildSmartFindings(hwMpoDefault).SingleOrDefault(f => f.Key == "display_mixed_hz");
+        Assert(mpoDefaultCard is not null && mpoDefaultCard.Detail.Contains("değerlendirilebilir", StringComparison.OrdinalIgnoreCase),
+            "MPO aktif değilken Mixed-Hz kartı MPO ayarını önerebilmeliydi.");
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

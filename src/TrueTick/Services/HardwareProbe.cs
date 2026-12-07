@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -10,9 +12,16 @@ namespace TrueTick.Services;
 public sealed record GpuDeviceInfo(
     string Name,
     string DriverVersion,
-    string DriverDate
+    string DriverDate,
+    long VramBytes = 0,
+    string ClassSubKey = "",
+    string PciInstanceId = "",
+    int PcieCurrentLinkWidth = 0,
+    int PcieMaxLinkWidth = 0
 )
 {
+    public double VramGb => VramBytes > 0 ? Math.Round(VramBytes / (1024.0 * 1024.0 * 1024.0), 1) : 0;
+
     public string Summary => string.IsNullOrWhiteSpace(DriverVersion)
         ? Name.Trim()
         : $"{Name.Trim()}  (v{DriverVersion.Trim()})";
@@ -54,7 +63,9 @@ public sealed record StorageSnapshot(
     string InterfaceType,
     double TotalGb,
     double FreeGb,
-    int UsedPercent
+    int UsedPercent,
+    bool IsSsdConfirmed = false,
+    bool IsNvmeConfirmed = false
 );
 
 public sealed record OsUptimeSnapshot(
@@ -67,7 +78,10 @@ public sealed record NetworkSnapshot(
     bool IsConnected,
     string ConnectionType,
     string AdapterName,
-    string LinkSpeedLabel
+    string LinkSpeedLabel,
+    string AdapterId = "",
+    string ClassSubKey = "",
+    long LinkSpeedBps = 0
 );
 
 public sealed record DisplayDiagnostic(
@@ -78,7 +92,8 @@ public sealed record DisplayDiagnostic(
     int CurrentHz,
     int MaxSupportedHz,
     bool IsPrimary,
-    bool IsUnderclocked
+    bool IsUnderclocked,
+    bool IsInternal = false
 )
 {
     public string ModeSummary => $"{Width}x{Height} @ {CurrentHz} Hz";
@@ -86,6 +101,15 @@ public sealed record DisplayDiagnostic(
         ? $"Maksimum {MaxSupportedHz} Hz destekliyor (şu an {CurrentHz} Hz)"
         : $"Tam yenileme hızında ({MaxSupportedHz} Hz)";
 }
+
+public sealed record SmartFindingRecord(
+    string Key,
+    string Severity, // "Warn" | "Info"
+    string Title,
+    string Detail,
+    string ActionLabel = "",
+    string ActionKey = ""
+);
 
 public sealed record HardwareSnapshot(
     string DeviceTypeLabel,
@@ -119,7 +143,13 @@ public sealed record HardwareSnapshot(
     long ScanElapsedMs,
     int EfficiencyClassCount = 1,
     IReadOnlyList<string>? DetectedOemSuites = null,
-    IReadOnlyList<string>? DetectedAudioSuites = null
+    IReadOnlyList<string>? DetectedAudioSuites = null,
+    bool IsOnBattery = false,
+    bool IsEnergySaverOn = false,
+    string ActiveOverlayAcPowerScheme = "",
+    bool IsTrimEnabled = true,
+    bool IsHpetForced = false,
+    bool IsMpoDisabled = false
 )
 {
     public IReadOnlyList<string> OemSuites => DetectedOemSuites ?? Array.Empty<string>();
@@ -139,7 +169,9 @@ public sealed record CpuRamStepResult(
     string PerformanceMaskHex,
     string EfficiencyMaskHex,
     MemorySnapshot Memory,
-    int EfficiencyClassCount = 1
+    int EfficiencyClassCount = 1,
+    bool IsOnBattery = false,
+    bool IsEnergySaverOn = false
 );
 
 public sealed record GpuStepResult(
@@ -152,7 +184,8 @@ public sealed record GpuStepResult(
 public sealed record StorageStepResult(
     StorageSnapshot StorageC,
     string BitLockerStatus,
-    bool BitLockerActive
+    bool BitLockerActive,
+    bool IsTrimEnabled = true
 );
 
 public sealed record NetDisplayStartupStepResult(
@@ -165,7 +198,10 @@ public sealed record NetDisplayStartupStepResult(
     string HvciStatus,
     bool HvciEnabled,
     IReadOnlyList<string> DetectedOemSuites,
-    IReadOnlyList<string> DetectedAudioSuites
+    IReadOnlyList<string> DetectedAudioSuites,
+    string ActiveOverlayAcPowerScheme = "",
+    bool IsHpetForced = false,
+    bool IsMpoDisabled = false
 );
 
 public static class HardwareProbe
@@ -177,6 +213,34 @@ public static class HardwareProbe
     private const uint QDC_ONLY_ACTIVE_PATHS = 0x00000002;
     private const uint DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME = 1;
     private const uint DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME = 2;
+    private const uint DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS = 6;
+    private const uint DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED = 11;
+    private const uint DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL = 0x80000000;
+
+    private const uint FILE_SHARE_READ = 0x00000001;
+    private const uint FILE_SHARE_WRITE = 0x00000002;
+    private const uint OPEN_EXISTING = 3;
+    private const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
+    private const uint CM_LOCATE_DEVNODE_NORMAL = 0x00000000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct STORAGE_PROPERTY_QUERY
+    {
+        public uint PropertyId;
+        public uint QueryType;
+        public byte AdditionalParameters;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DEVPROPKEY
+    {
+        public Guid fmtid;
+        public uint pid;
+    }
+
+    private static readonly Guid PciDevicePropFmtId = new("3ab22e31-8264-4b4e-9af5-a8d2d8e33e62");
+    private const uint PidPciCurrentLinkWidth = 10;
+    private const uint PidPciMaxLinkWidth = 12;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct LUID
@@ -389,6 +453,42 @@ public static class HardwareProbe
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_TARGET_DEVICE_NAME requestPacket);
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateFileW(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(
+        IntPtr hDevice,
+        uint dwIoControlCode,
+        ref STORAGE_PROPERTY_QUERY lpInBuffer,
+        uint nInBufferSize,
+        byte[] lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint CM_Locate_DevNodeW(out uint pdnDevInst, string pDeviceID, uint ulFlags);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint CM_Get_DevNode_PropertyW(
+        uint dnDevInst,
+        ref DEVPROPKEY propertyKey,
+        out uint propertyType,
+        byte[]? propertyBuffer,
+        ref uint propertyBufferSize,
+        uint ulFlags);
+
     public static HardwareSnapshot Probe()
     {
         var sw = Stopwatch.StartNew();
@@ -402,7 +502,7 @@ public static class HardwareProbe
 
     public static CpuRamStepResult ProbeStep1CpuRam()
     {
-        var (deviceLabel, isLaptop) = DetectDeviceType();
+        var (deviceLabel, isLaptop, isOnBattery, isEnergySaverOn) = DetectDevicePowerState();
         string cpuName = ReadCpuName();
         var topo = DetectCpuTopology();
         var mem = ReadMemory();
@@ -422,7 +522,9 @@ public static class HardwareProbe
             PerformanceMaskHex: $"0x{topo.PerfMask:X4}",
             EfficiencyMaskHex: $"0x{topo.EffMask:X4}",
             Memory: mem,
-            EfficiencyClassCount: topo.EfficiencyClassCount);
+            EfficiencyClassCount: topo.EfficiencyClassCount,
+            IsOnBattery: isOnBattery,
+            IsEnergySaverOn: isEnergySaverOn);
     }
 
     public static GpuStepResult ProbeStep2Gpu()
@@ -493,6 +595,12 @@ public static class HardwareProbe
 
         if (name.Contains("AMD", StringComparison.OrdinalIgnoreCase) || name.Contains("Radeon", StringComparison.OrdinalIgnoreCase))
         {
+            // Strix Halo iGPUs (8050S / 8060S) and AMD R7 APU graphics
+            if (Regex.IsMatch(name, @"\bRadeon(?:\(TM\))?\s+(?:8050S|8060S)\b", RegexOptions.IgnoreCase)
+                || Regex.IsMatch(name, @"\bRadeon(?:\(TM\))?\s+R7\s+(?:Graphics|APU)\b", RegexOptions.IgnoreCase)
+                || Regex.IsMatch(name, @"\bR7\s+Graphics\b", RegexOptions.IgnoreCase))
+                return true;
+
             if (Regex.IsMatch(name, @"\bRadeon(?:\(TM\))?\s+(?:RX|PRO|R9|R7|R5|VII)\b", RegexOptions.IgnoreCase)
                 || name.Contains("FirePro", StringComparison.OrdinalIgnoreCase))
                 return false;
@@ -535,7 +643,8 @@ public static class HardwareProbe
     {
         var storage = ReadStorageC();
         var (blLabel, blActive) = ReadBitLockerStatus();
-        return new StorageStepResult(storage, blLabel, blActive);
+        bool trimEnabled = ReadTrimEnabled();
+        return new StorageStepResult(storage, blLabel, blActive, trimEnabled);
     }
 
     public static NetDisplayStartupStepResult ProbeStep4NetDisplayStartup()
@@ -547,7 +656,12 @@ public static class HardwareProbe
         var (schemeGuid, schemeName) = ReadActivePowerScheme();
         var (hvciLabel, hvciEnabled) = ReadHvciStatus();
         var (oemSuites, audioSuites) = DetectInstalledSuites();
-        return new NetDisplayStartupStepResult(os, net, startupCount, displays, schemeGuid, schemeName, hvciLabel, hvciEnabled, oemSuites, audioSuites);
+        string overlayAc = PowerNative.ReadActiveOverlayAcPowerScheme() ?? string.Empty;
+        bool hpetForced = ReadHpetForced();
+        bool mpoDisabled = ReadMpoDisabled();
+        return new NetDisplayStartupStepResult(
+            os, net, startupCount, displays, schemeGuid, schemeName,
+            hvciLabel, hvciEnabled, oemSuites, audioSuites, overlayAc, hpetForced, mpoDisabled);
     }
 
     public static HardwareSnapshot Combine(
@@ -589,22 +703,34 @@ public static class HardwareProbe
             ScanElapsedMs: elapsedMs,
             EfficiencyClassCount: s1.EfficiencyClassCount,
             DetectedOemSuites: s4.DetectedOemSuites,
-            DetectedAudioSuites: s4.DetectedAudioSuites);
+            DetectedAudioSuites: s4.DetectedAudioSuites,
+            IsOnBattery: s1.IsOnBattery,
+            IsEnergySaverOn: s1.IsEnergySaverOn,
+            ActiveOverlayAcPowerScheme: s4.ActiveOverlayAcPowerScheme,
+            IsTrimEnabled: s3.IsTrimEnabled,
+            IsHpetForced: s4.IsHpetForced,
+            IsMpoDisabled: s4.IsMpoDisabled);
     }
 
-    private static (string Label, bool IsLaptop) DetectDeviceType()
+    private static (string Label, bool IsLaptop, bool IsOnBattery, bool IsEnergySaverOn) DetectDevicePowerState()
     {
         try
         {
             if (GetSystemPowerStatus(out var sps))
             {
-                if (sps.BatteryFlag == 255) return ("Masaüstü", false);
+                bool isOnBattery = sps.ACLineStatus == 0;
+                bool isEnergySaver = (sps.SystemStatusFlag & 1) != 0;
+                if (sps.BatteryFlag == 255) return ("Masaüstü", false, false, isEnergySaver);
                 bool noBattery = (sps.BatteryFlag & 128) != 0;
-                return noBattery ? ("Masaüstü", false) : ("Laptop (Bataryalı)", true);
+                if (noBattery) return ("Masaüstü", false, false, isEnergySaver);
+                string powerTag = isOnBattery
+                    ? (isEnergySaver ? "Laptop (Pilde • Enerji Tasarrufu)" : "Laptop (Pilde)")
+                    : "Laptop (Prizde)";
+                return (powerTag, true, isOnBattery, isEnergySaver);
             }
         }
         catch { }
-        return ("Masaüstü", false);
+        return ("Masaüstü", false, false, false);
     }
 
     private static string ReadCpuName()
@@ -847,9 +973,9 @@ public static class HardwareProbe
         }
     }
 
-    private static HashSet<string> GetActivePciDisplayDriverSubKeys()
+    private static Dictionary<string, string> GetActivePciDisplayDriverSubKeys()
     {
-        var active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var active = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         const string displayClassGuid = "{4d36e968-e325-11ce-bfc1-08002be10318}";
 
         try
@@ -885,7 +1011,7 @@ public static class HardwareProbe
                             int slash = drv.LastIndexOf('\\');
                             string sub = (slash >= 0 && slash + 1 < drv.Length) ? drv[(slash + 1)..] : drv;
                             if (sub.Length == 4 && sub.All(char.IsDigit))
-                                active.Add(sub);
+                                active[sub] = $@"PCI\{devId}\{instId}";
                         }
                         catch { }
                     }
@@ -896,6 +1022,66 @@ public static class HardwareProbe
         catch { }
 
         return active;
+    }
+
+    private static (int CurrentWidth, int MaxWidth) ReadPciLinkWidth(string pciInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(pciInstanceId)) return (0, 0);
+        try
+        {
+            if (CM_Locate_DevNodeW(out uint devInst, pciInstanceId, CM_LOCATE_DEVNODE_NORMAL) != 0)
+                return (0, 0);
+
+            int current = ReadDevNodeUInt32Prop(devInst, PidPciCurrentLinkWidth);
+            int max = ReadDevNodeUInt32Prop(devInst, PidPciMaxLinkWidth);
+            return (current, max);
+        }
+        catch
+        {
+            return (0, 0);
+        }
+    }
+
+    private static int ReadDevNodeUInt32Prop(uint devInst, uint pid)
+    {
+        try
+        {
+            var key = new DEVPROPKEY { fmtid = PciDevicePropFmtId, pid = pid };
+            uint size = 4;
+            var buf = new byte[4];
+            uint rc = CM_Get_DevNode_PropertyW(devInst, ref key, out _, buf, ref size, 0);
+            if (rc == 0 && size >= 4)
+                return (int)BitConverter.ToUInt32(buf, 0);
+        }
+        catch { }
+        return 0;
+    }
+
+    private static long ReadGpuVramBytes(RegistryKey? devKey)
+    {
+        if (devKey is null) return 0;
+        try
+        {
+            object? qw = devKey.GetValue("HardwareInformation.qwMemorySize");
+            if (qw is long l && l > 0) return l;
+            if (qw is ulong ul && ul > 0 && ul <= long.MaxValue) return (long)ul;
+            if (qw is byte[] qwb && qwb.Length >= 8)
+            {
+                long v = BitConverter.ToInt64(qwb, 0);
+                if (v > 0) return v;
+            }
+
+            object? mem = devKey.GetValue("HardwareInformation.MemorySize");
+            if (mem is int i && i > 0) return i;
+            if (mem is uint ui && ui > 0) return ui;
+            if (mem is byte[] mb && mb.Length >= 4)
+            {
+                uint v = BitConverter.ToUInt32(mb, 0);
+                if (v > 0) return v;
+            }
+        }
+        catch { }
+        return 0;
     }
 
     private static IReadOnlyList<GpuDeviceInfo> ReadGpuDevices()
@@ -911,7 +1097,7 @@ public static class HardwareProbe
             foreach (var subName in classKey.GetSubKeyNames())
             {
                 if (subName.Length != 4 || !subName.All(char.IsDigit)) continue;
-                if (activeSubKeys.Count > 0 && !activeSubKeys.Contains(subName)) continue;
+                if (activeSubKeys.Count > 0 && !activeSubKeys.ContainsKey(subName)) continue;
 
                 try
                 {
@@ -923,8 +1109,11 @@ public static class HardwareProbe
                     string ver = devKey?.GetValue("DriverVersion")?.ToString()?.Trim().TrimEnd('\0').Trim() ?? string.Empty;
                     string dateRaw = devKey?.GetValue("DriverDate")?.ToString()?.Trim().TrimEnd('\0').Trim() ?? string.Empty;
                     string dateFormatted = FormatDriverDate(dateRaw);
+                    long vramBytes = ReadGpuVramBytes(devKey);
+                    string pciId = activeSubKeys.TryGetValue(subName, out string? pid) ? pid : string.Empty;
+                    var (curWidth, maxWidth) = IsDiscreteGpuName(desc) ? ReadPciLinkWidth(pciId) : (0, 0);
 
-                    list.Add(new GpuDeviceInfo(desc, ver, dateFormatted));
+                    list.Add(new GpuDeviceInfo(desc, ver, dateFormatted, vramBytes, subName, pciId, curWidth, maxWidth));
                 }
                 catch { }
             }
@@ -1016,6 +1205,14 @@ public static class HardwareProbe
             audio.Add("Nahimic");
         if (HasAny(new[] { "DolbyDAXAPI", "DolbyAccess" }, new[] { "Dolby Access" }))
             audio.Add("Dolby Access");
+        if (HasAny(new[] { "EqualizerAPO" }, new[] { "Equalizer APO" }))
+            audio.Add("Equalizer APO");
+        if (HasAny(new[] { "DtsApo4Service", "RtkAudioUniversalService" }, new[] { "DTS:X", "DTS Audio", "DTS Sound Unbound", "Realtek Audio Console" }))
+            audio.Add("Realtek/DTS");
+        if (HasAny(new[] { "WavesSysSvc", "WavesAudioService" }, new[] { "Waves MaxxAudio", "MaxxAudio" }))
+            audio.Add("Waves MaxxAudio");
+        if (HasAny(new[] { "FxSound" }, new[] { "FxSound", "FXSound" }))
+            audio.Add("FXSound");
 
         return (oem, audio);
     }
@@ -1050,34 +1247,171 @@ public static class HardwareProbe
 
         string model = "Sistem Diski (C:)";
         string iface = "SSD/Disk";
+        bool isSsdConfirmed = false;
+        bool isNvmeConfirmed = false;
+
+        // Primary: Direct \\.\C: IOCTL_STORAGE_QUERY_PROPERTY (does not require administrator rights)
+        if (TryQueryVolumeStorageProperties(@"\\.\C:", out string ioctlModel, out string ioctlIface, out bool ioctlSsd, out bool ioctlNvme))
+        {
+            if (!string.IsNullOrWhiteSpace(ioctlModel)) model = ioctlModel;
+            if (!string.IsNullOrWhiteSpace(ioctlIface)) iface = ioctlIface;
+            isSsdConfirmed = ioctlSsd;
+            isNvmeConfirmed = ioctlNvme;
+        }
+        else
+        {
+            // Fallback to legacy disk Enum\0 read
+            try
+            {
+                using var enumKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\disk\Enum");
+                string? disk0 = enumKey?.GetValue("0")?.ToString();
+                if (!string.IsNullOrWhiteSpace(disk0))
+                {
+                    using var devKey = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Enum\{disk0}");
+                    string? friendly = devKey?.GetValue("FriendlyName")?.ToString()?.Trim();
+                    string? service = devKey?.GetValue("Service")?.ToString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(friendly))
+                        model = friendly;
+
+                    if (disk0.Contains("NVMe", StringComparison.OrdinalIgnoreCase)
+                        || model.Contains("NVMe", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(service, "stornvme", StringComparison.OrdinalIgnoreCase))
+                    {
+                        iface = "NVMe";
+                        isNvmeConfirmed = true;
+                        isSsdConfirmed = true;
+                    }
+                    else if (disk0.Contains("SATA", StringComparison.OrdinalIgnoreCase)
+                        || disk0.Contains("AHCI", StringComparison.OrdinalIgnoreCase)
+                        || model.Contains("SATA", StringComparison.OrdinalIgnoreCase))
+                        iface = "SATA";
+                    else if (disk0.StartsWith("SCSI\\", StringComparison.OrdinalIgnoreCase))
+                        iface = "NVMe / SCSI";
+                }
+            }
+            catch { }
+        }
+
+        return new StorageSnapshot("C:", model, iface, totalGb, freeGb, usedPct, isSsdConfirmed, isNvmeConfirmed);
+    }
+
+    private static bool TryQueryVolumeStorageProperties(
+        string volumePath,
+        out string modelName,
+        out string interfaceType,
+        out bool isSsdConfirmed,
+        out bool isNvmeConfirmed)
+    {
+        modelName = string.Empty;
+        interfaceType = string.Empty;
+        isSsdConfirmed = false;
+        isNvmeConfirmed = false;
+
+        IntPtr handle = CreateFileW(
+            volumePath,
+            dwDesiredAccess: 0,
+            dwShareMode: FILE_SHARE_READ | FILE_SHARE_WRITE,
+            lpSecurityAttributes: IntPtr.Zero,
+            dwCreationDisposition: OPEN_EXISTING,
+            dwFlagsAndAttributes: 0,
+            hTemplateFile: IntPtr.Zero);
+
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1))
+            return false;
 
         try
         {
-            using var enumKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\disk\Enum");
-            string? disk0 = enumKey?.GetValue("0")?.ToString();
-            if (!string.IsNullOrWhiteSpace(disk0))
+            bool anyOk = false;
+
+            // 1. StorageDeviceProperty (PropertyId = 0)
+            var devQuery = new STORAGE_PROPERTY_QUERY { PropertyId = 0, QueryType = 0 };
+            var devBuf = new byte[1024];
+            if (DeviceIoControl(
+                    handle, IOCTL_STORAGE_QUERY_PROPERTY,
+                    ref devQuery, (uint)Marshal.SizeOf<STORAGE_PROPERTY_QUERY>(),
+                    devBuf, (uint)devBuf.Length, out uint devBytes, IntPtr.Zero)
+                && devBytes >= 32)
             {
-                using var devKey = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Enum\{disk0}");
-                string? friendly = devKey?.GetValue("FriendlyName")?.ToString()?.Trim();
-                string? service = devKey?.GetValue("Service")?.ToString()?.Trim();
-                if (!string.IsNullOrWhiteSpace(friendly))
-                    model = friendly;
+                anyOk = true;
+                uint vendorOffset = BitConverter.ToUInt32(devBuf, 12);
+                uint productOffset = BitConverter.ToUInt32(devBuf, 16);
+                byte busType = devBuf[28];
 
-                if (disk0.Contains("NVMe", StringComparison.OrdinalIgnoreCase)
-                    || model.Contains("NVMe", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(service, "stornvme", StringComparison.OrdinalIgnoreCase))
-                    iface = "NVMe";
-                else if (disk0.Contains("SATA", StringComparison.OrdinalIgnoreCase)
-                    || disk0.Contains("AHCI", StringComparison.OrdinalIgnoreCase)
-                    || model.Contains("SATA", StringComparison.OrdinalIgnoreCase))
-                    iface = "SATA";
-                else if (disk0.StartsWith("SCSI\\", StringComparison.OrdinalIgnoreCase))
-                    iface = "NVMe / SCSI";
+                string vendor = ReadAsciiZ(devBuf, vendorOffset, devBytes);
+                string product = ReadAsciiZ(devBuf, productOffset, devBytes);
+                modelName = string.Join(" ", new[] { vendor, product }.Where(s => !string.IsNullOrWhiteSpace(s))).Trim();
+
+                if (busType == 0x11) // BusTypeNvme
+                {
+                    interfaceType = "NVMe";
+                    isNvmeConfirmed = true;
+                    isSsdConfirmed = true;
+                }
+                else if (busType == 0x0B || busType == 0x03) // SATA / ATA
+                {
+                    interfaceType = "SATA";
+                }
+                else if (busType == 0x07)
+                {
+                    interfaceType = "USB";
+                }
+                else if (busType == 0x0A || busType == 0x01)
+                {
+                    interfaceType = "SCSI / SAS";
+                }
+                else if (busType == 0x10)
+                {
+                    interfaceType = "RAID";
+                }
+                else
+                {
+                    interfaceType = "SSD/Disk";
+                }
             }
-        }
-        catch { }
 
-        return new StorageSnapshot("C:", model, iface, totalGb, freeGb, usedPct);
+            // 2. StorageDeviceSeekPenaltyProperty (PropertyId = 7)
+            var seekQuery = new STORAGE_PROPERTY_QUERY { PropertyId = 7, QueryType = 0 };
+            var seekBuf = new byte[16];
+            if (DeviceIoControl(
+                    handle, IOCTL_STORAGE_QUERY_PROPERTY,
+                    ref seekQuery, (uint)Marshal.SizeOf<STORAGE_PROPERTY_QUERY>(),
+                    seekBuf, (uint)seekBuf.Length, out uint seekBytes, IntPtr.Zero)
+                && seekBytes >= 9)
+            {
+                anyOk = true;
+                bool incursSeekPenalty = seekBuf[8] != 0;
+                if (!incursSeekPenalty)
+                {
+                    isSsdConfirmed = true;
+                    if (interfaceType == "SATA") interfaceType = "SATA SSD";
+                }
+                else if (!isNvmeConfirmed && interfaceType == "SATA")
+                {
+                    interfaceType = "SATA HDD";
+                }
+            }
+
+            return anyOk;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    private static string ReadAsciiZ(byte[] buf, uint offset, uint maxLen)
+    {
+        if (offset == 0 || offset >= maxLen || offset >= buf.Length) return string.Empty;
+        int start = (int)offset;
+        int limit = (int)Math.Min(maxLen, (uint)buf.Length);
+        int end = start;
+        while (end < limit && buf[end] != 0) end++;
+        if (end <= start) return string.Empty;
+        return Encoding.ASCII.GetString(buf, start, end - start).Trim();
     }
 
     private static OsUptimeSnapshot ReadOsAndUptime()
@@ -1107,32 +1441,106 @@ public static class HardwareProbe
         return new OsUptimeSnapshot(osLabel, uptime, formatted);
     }
 
+    private static readonly string[] VirtualNetworkKeywords =
+    {
+        "Virtual", "Hyper-V", "Bluetooth", "WSL", "vEthernet",
+        "WireGuard", "TAP", "Radmin", "Tailscale", "ZeroTier",
+        "VMware", "VirtualBox", "Npcap", "OpenVPN", "NordLynx",
+        "Hamachi", "Wintun", "Tunnel", "Loopback"
+    };
+
+    internal sealed record NetworkCandidate(
+        string Id,
+        string Name,
+        string Description,
+        NetworkInterfaceType InterfaceType,
+        OperationalStatus Status,
+        long SpeedBps,
+        bool HasDefaultGateway
+    );
+
+    internal static bool IsVirtualOrVpnAdapter(string? name, string? description)
+    {
+        foreach (string kw in VirtualNetworkKeywords)
+        {
+            if ((!string.IsNullOrWhiteSpace(name) && name.Contains(kw, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(description) && description.Contains(kw, StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+        return false;
+    }
+
+    internal static NetworkCandidate? SelectBestNetworkCandidate(IEnumerable<NetworkCandidate> candidates)
+    {
+        return candidates
+            .Where(n => n.Status == OperationalStatus.Up
+                && n.SpeedBps > 0
+                && n.InterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211
+                && !IsVirtualOrVpnAdapter(n.Name, n.Description))
+            .OrderByDescending(n => n.HasDefaultGateway)
+            .ThenByDescending(n => n.InterfaceType == NetworkInterfaceType.Ethernet)
+            .ThenByDescending(n => n.SpeedBps)
+            .FirstOrDefault();
+    }
+
+    private static string FindNetworkAdapterClassSubKey(string? netCfgInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(netCfgInstanceId)) return string.Empty;
+        try
+        {
+            using var cls = Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}", writable: false);
+            if (cls is null) return string.Empty;
+            foreach (string sub in cls.GetSubKeyNames())
+            {
+                if (sub.Length != 4 || !sub.All(char.IsDigit)) continue;
+                try
+                {
+                    using var k = cls.OpenSubKey(sub, writable: false);
+                    string? id = k?.GetValue("NetCfgInstanceId")?.ToString()?.Trim();
+                    if (string.Equals(id, netCfgInstanceId, StringComparison.OrdinalIgnoreCase))
+                        return sub;
+                }
+                catch { }
+            }
+        }
+        catch { }
+        return string.Empty;
+    }
+
     private static NetworkSnapshot ReadActiveNetwork()
     {
         try
         {
-            var candidates = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == OperationalStatus.Up
-                    && n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211
-                    && !n.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
-                    && !n.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
-                    && !n.Description.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)
-                    && !n.Name.Contains("WSL", StringComparison.OrdinalIgnoreCase)
-                    && !n.Name.Contains("vEthernet", StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(n => n.NetworkInterfaceType == NetworkInterfaceType.Ethernet)
-                .ThenByDescending(n => n.Speed)
-                .ToList();
+            var rawList = new List<NetworkCandidate>();
+            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                bool hasGw = false;
+                try
+                {
+                    var gws = n.GetIPProperties().GatewayAddresses;
+                    hasGw = gws.Any(g => g.Address is not null
+                        && !g.Address.Equals(IPAddress.Any)
+                        && !g.Address.Equals(IPAddress.IPv6Any)
+                        && !g.Address.Equals(IPAddress.None));
+                }
+                catch { }
 
-            var active = candidates.FirstOrDefault();
+                rawList.Add(new NetworkCandidate(
+                    n.Id, n.Name, n.Description, n.NetworkInterfaceType, n.OperationalStatus, n.Speed, hasGw));
+            }
+
+            var active = SelectBestNetworkCandidate(rawList);
             if (active is not null)
             {
-                string type = active.NetworkInterfaceType == NetworkInterfaceType.Ethernet ? "Ethernet" : "Wi-Fi";
-                string speed = active.Speed >= 1_000_000_000
-                    ? $"{active.Speed / 1_000_000_000.0:0.#} Gbps"
-                    : active.Speed >= 1_000_000
-                        ? $"{active.Speed / 1_000_000.0:0.#} Mbps"
+                string type = active.InterfaceType == NetworkInterfaceType.Ethernet ? "Ethernet" : "Wi-Fi";
+                string speed = active.SpeedBps >= 1_000_000_000
+                    ? $"{active.SpeedBps / 1_000_000_000.0:0.#} Gbps"
+                    : active.SpeedBps >= 1_000_000
+                        ? $"{active.SpeedBps / 1_000_000.0:0.#} Mbps"
                         : "Aktif";
-                return new NetworkSnapshot(true, type, active.Description, speed);
+                string classSub = FindNetworkAdapterClassSubKey(active.Id);
+                return new NetworkSnapshot(true, type, active.Description, speed, active.Id, classSub, active.SpeedBps);
             }
         }
         catch { }
@@ -1200,9 +1608,24 @@ public static class HardwareProbe
         }
     }
 
-    private static Dictionary<string, string> ReadDisplayConfigMonitorNames()
+    private static bool IsInternalDisplayTechnology(uint outputTechnology)
+        => outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL
+        || outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
+        || outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS;
+
+    private static bool IsGenericMonitorName(string? name)
     {
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(name)) return true;
+        string trimmed = name.Trim();
+        return trimmed.Equals("Generic PnP Monitor", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Genel PnP Monitör", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Generic Non-PnP Monitor", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Genel PnP Olmayan Monitör", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static Dictionary<string, (string FriendlyName, bool IsInternal)> ReadDisplayConfigMonitorInfo()
+    {
+        var map = new Dictionary<string, (string FriendlyName, bool IsInternal)>(StringComparer.OrdinalIgnoreCase);
         try
         {
             if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint pathCount, out uint modeCount) != 0
@@ -1242,12 +1665,14 @@ public static class HardwareProbe
                 if (DisplayConfigGetDeviceInfo(ref tgtName) != 0)
                     continue;
 
+                bool isInternal = IsInternalDisplayTechnology(tgtName.outputTechnology)
+                    || IsInternalDisplayTechnology(paths[i].targetInfo.outputTechnology);
                 string friendly = tgtName.monitorFriendlyDeviceName?.Trim().TrimEnd('\0').Trim() ?? string.Empty;
-                if (!string.IsNullOrWhiteSpace(friendly))
-                {
-                    string gdiDev = srcName.viewGdiDeviceName.Trim().TrimEnd('\0').Trim();
-                    map[gdiDev] = friendly;
-                }
+                if (isInternal && IsGenericMonitorName(friendly))
+                    friendly = "Dahili Ekran";
+
+                string gdiDev = srcName.viewGdiDeviceName.Trim().TrimEnd('\0').Trim();
+                map[gdiDev] = (friendly, isInternal);
             }
         }
         catch
@@ -1259,7 +1684,7 @@ public static class HardwareProbe
     private static IReadOnlyList<DisplayDiagnostic> ReadDisplays()
     {
         var list = new List<DisplayDiagnostic>();
-        var realNames = ReadDisplayConfigMonitorNames();
+        var realInfo = ReadDisplayConfigMonitorInfo();
         try
         {
             uint devIndex = 0;
@@ -1293,15 +1718,29 @@ public static class HardwareProbe
 
                 string shortDev = dd.DeviceName.Replace(@"\\.\", "");
                 string monFriendly = shortDev;
-                if (realNames.TryGetValue(dd.DeviceName, out string? edidName) && !string.IsNullOrWhiteSpace(edidName))
+                bool isInternal = false;
+
+                if (realInfo.TryGetValue(dd.DeviceName, out var info))
                 {
-                    monFriendly = $"{shortDev} ({edidName})";
+                    isInternal = info.IsInternal;
+                    if (!string.IsNullOrWhiteSpace(info.FriendlyName))
+                        monFriendly = $"{shortDev} ({info.FriendlyName})";
                 }
-                else
+
+                if (monFriendly == shortDev)
                 {
                     var mon = new DISPLAY_DEVICEW { cb = Marshal.SizeOf<DISPLAY_DEVICEW>() };
                     if (EnumDisplayDevicesW(dd.DeviceName, 0, ref mon, 0) && !string.IsNullOrWhiteSpace(mon.DeviceString))
-                        monFriendly = $"{shortDev} ({mon.DeviceString.Trim()})";
+                    {
+                        string monStr = mon.DeviceString.Trim();
+                        if (isInternal && IsGenericMonitorName(monStr))
+                            monStr = "Dahili Ekran";
+                        monFriendly = $"{shortDev} ({monStr})";
+                    }
+                    else if (isInternal)
+                    {
+                        monFriendly = $"{shortDev} (Dahili Ekran)";
+                    }
                 }
 
                 bool isPrimary = (dd.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) != 0;
@@ -1309,7 +1748,7 @@ public static class HardwareProbe
 
                 list.Add(new DisplayDiagnostic(
                     dd.DeviceName, monFriendly, cur.dmPelsWidth, cur.dmPelsHeight,
-                    cur.dmDisplayFrequency, maxHz, isPrimary, isUnderclocked));
+                    cur.dmDisplayFrequency, maxHz, isPrimary, isUnderclocked, isInternal));
             }
         }
         catch { }
@@ -1318,6 +1757,16 @@ public static class HardwareProbe
 
     private static (string Guid, string Name) ReadActivePowerScheme()
     {
+        try
+        {
+            if (PowerNative.TryGetActiveScheme(out var activeGuid))
+            {
+                string name = PowerNative.ReadSchemeFriendlyName(activeGuid);
+                return (activeGuid.ToString("D"), name);
+            }
+        }
+        catch { }
+
         try
         {
             var (rc, output) = BackupManager.RunPowerCfg("/getactivescheme");
@@ -1331,6 +1780,241 @@ public static class HardwareProbe
         }
         catch { }
         return (string.Empty, "Okunamadı");
+    }
+
+    private static bool ReadTrimEnabled()
+    {
+        try
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\FileSystem", writable: false);
+            object? val = k?.GetValue("DisableDeleteNotification");
+            if (val is null) return true;
+            return Convert.ToInt32(val) == 0;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private static bool ReadHpetForced()
+    {
+        try
+        {
+            // Read-only inspection of active Windows Boot Loader BCD element 26000010 (useplatformclock)
+            using var objects = Registry.LocalMachine.OpenSubKey(@"BCD00000000\Objects", writable: false);
+            if (objects is null) return false;
+
+            using var bootMgr = objects.OpenSubKey(@"{9dea862c-5cdd-4e70-acc1-f32b344d4795}\Elements\23000003", writable: false);
+            string? defaultLoader = bootMgr?.GetValue("Element")?.ToString()?.Trim();
+            if (string.IsNullOrWhiteSpace(defaultLoader)) return false;
+
+            using var hpetElem = objects.OpenSubKey($@"{defaultLoader}\Elements\26000010", writable: false);
+            if (hpetElem?.GetValue("Element") is byte[] bytes && bytes.Length > 0)
+                return bytes[0] != 0;
+        }
+        catch { }
+        return false;
+    }
+
+    private static bool ReadMpoDisabled()
+    {
+        try
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\Dwm", writable: false);
+            object? val = k?.GetValue("OverlayTestMode");
+            return val is not null && Convert.ToInt32(val) == 5;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static List<SmartFindingRecord> BuildSmartFindings(HardwareSnapshot hw, int autoImprovableCount = 0)
+    {
+        var list = new List<SmartFindingRecord>();
+
+        // 1. Display refresh rate: Battery 60 Hz is Info, AC/non-battery underclock is Warn
+        foreach (var d in hw.Displays.Where(x => x.IsUnderclocked))
+        {
+            if (hw.IsOnBattery && d.CurrentHz <= 62)
+            {
+                list.Add(new SmartFindingRecord(
+                    Key: "display_battery_60hz",
+                    Severity: "Info",
+                    Title: $"Pilde 60 Hz güç tasarrufu aktif: {d.FriendlyName}",
+                    Detail: $"Cihaz pilde çalışırken yenileme hızı {d.CurrentHz} Hz düzeyinde (panel maksimum {d.MaxSupportedHz} Hz destekliyor). Prize takıldığında panelin tam hızına dönmesi beklenir."));
+            }
+            else
+            {
+                list.Add(new SmartFindingRecord(
+                    Key: "display_underclocked",
+                    Severity: "Warn",
+                    Title: $"Ekran düşük yenileme hızında: {d.FriendlyName}",
+                    Detail: $"Şu an {d.CurrentHz} Hz çalışıyor; monitör {d.MaxSupportedHz} Hz destekliyor.",
+                    ActionLabel: "Ekran Ayarlarını Aç",
+                    ActionKey: "open_display"));
+            }
+        }
+
+        // 2. Mixed-Hz multi-monitor informational card (MPO-aware)
+        if (hw.Displays.Count >= 2 && hw.Displays.Select(d => d.CurrentHz).Distinct().Count() >= 2)
+        {
+            string summary = string.Join(", ", hw.Displays.Select(d => $"{d.CurrentHz} Hz"));
+            string detail = hw.IsMpoDisabled
+                ? "Farklı yenileme hızlı ekranlar algılandı; MPO koruması (OverlayTestMode=5) sistemde zaten etkin."
+                : "Farklı yenileme hızlı monitörlerde pencereli uygulamalarda akıcılık farkı hissedilirse İsteğe Bağlı bölümdeki Çoklu Ekran Akıcılık (MPO) ayarı değerlendirilebilir.";
+
+            list.Add(new SmartFindingRecord(
+                Key: "display_mixed_hz",
+                Severity: "Info",
+                Title: $"Karma yenileme hızlı çoklu ekran ({summary})",
+                Detail: detail));
+        }
+
+        // 3. Win11 ActiveOverlayAcPowerScheme Efficiency Lock
+        if (PowerNative.IsEfficiencyOverlayLocked(hw.ActiveOverlayAcPowerScheme))
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "power_overlay_efficiency_lock",
+                Severity: "Warn",
+                Title: "Windows 11 prizde \"En İyi Güç Verimliliği\" katmanında kilitli",
+                Detail: "ActiveOverlayAcPowerScheme verimlilik kilidi işlemci EPP ve anlık frekans tepkisini bastırabilir. Hibrit CPU EPP modülü uygulandığında Dengeli (00000000) katmanı ile hizalanır.",
+                ActionLabel: "Optimizasyonlara Git",
+                ActionKey: "go_optimizations"));
+        }
+
+        // 4. Single-Channel RAM + High Idle RAM (>=75%) + 16 GB APU/UMA pressure
+        if (hw.Memory.TotalSlots >= 2 && hw.Memory.PopulatedSlots == 1)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "ram_single_channel",
+                Severity: "Warn",
+                Title: "Tek kanal bellek (Single-Channel RAM) darboğazı",
+                Detail: $"{hw.Memory.TotalSlots} bellek yuvasından yalnızca 1 tanesi dolu. İkinci bellek modülü (Dual-Channel) bellek bant genişliğini ikiye katlayarak %1 low FPS değerini belirgin artırır."));
+        }
+        else if (!hw.IsLaptop && hw.Memory.SpeedMTs > 0 && hw.Memory.SpeedMTs <= 2400)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "ram_low_xmp",
+                Severity: "Warn",
+                Title: "Bellek hızı (XMP / EXPO) kontrolü",
+                Detail: $"Bellek hızı {hw.Memory.SpeedMTs} MT/s olarak okundu. BIOS üzerinden XMP/EXPO profili kontrol edilebilir."));
+        }
+
+        if (hw.Memory.UsedPercent >= 75)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "ram_high_idle",
+                Severity: "Warn",
+                Title: $"Yüksek boşta RAM kullanımı (%{hw.Memory.UsedPercent})",
+                Detail: $"{hw.Memory.UsedGb:0.#} / {hw.Memory.TotalGb:0.#} GB kullanımda. Arka plandaki yoğun bellek tüketimi oyunlarda disk takas (paging) kaynaklı takılmalara yol açabilir."));
+        }
+
+        if (hw.Memory.InstalledGb is >= 14 and <= 17 && hw.Memory.TotalGb > 0 && hw.Memory.TotalGb <= 14.5
+            && hw.GpuDevices.Any(g => IsIntegratedGpuName(g.Name)))
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "ram_16gb_apu_uma",
+                Severity: "Warn",
+                Title: "16 GB APU / UMA bellek sıkışması",
+                Detail: $"Takılı {hw.Memory.InstalledGb:0.#} GB RAM'in yalnızca {hw.Memory.TotalGb:0.0} GB bölümü Windows'a ayrılmış (dahili GPU UMA paylaşımı). Ağır oyunlarda bellek daralması yaşanabilir."));
+        }
+
+        // 5. C: Disk >= 85% full
+        if (hw.StorageC.UsedPercent >= 85)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "disk_full",
+                Severity: "Warn",
+                Title: $"Sistem diski (C:) doluluk uyarısı (%{hw.StorageC.UsedPercent})",
+                Detail: $"Yalnızca {hw.StorageC.FreeGb:0.#} GB boş alan kaldı. NVMe/SSD yazma kararlılığı için en az %15 boş alan önerilir."));
+        }
+
+        // 6. Long Uptime (> 5 days — Fast Startup accumulation)
+        if (hw.OsInfo.Uptime.TotalDays > 5.0)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "uptime_over_5_days",
+                Severity: "Warn",
+                Title: $"Sistem {hw.OsInfo.UptimeFormatted} süredir tam yeniden başlatılmamış",
+                Detail: "Windows Hızlı Başlatma çekirdek belleğini oturumlar arasında korur; 5 günü aşan çalışma süresinde tam Yeniden Başlatma bellek ve sürücü durumunu tazeler."));
+        }
+
+        // 7. PCIe Link Width downgrade (Laptops: x8 is normal, warn only <= x4; Desktops: warn whenever Current < Max)
+        foreach (var gpu in hw.GpuDevices)
+        {
+            bool hasLinkData = gpu.PcieCurrentLinkWidth > 0 && gpu.PcieMaxLinkWidth > 0;
+            bool isDowngraded = hasLinkData && (hw.IsLaptop
+                ? (gpu.PcieCurrentLinkWidth <= 4 && gpu.PcieCurrentLinkWidth < gpu.PcieMaxLinkWidth)
+                : (gpu.PcieCurrentLinkWidth < gpu.PcieMaxLinkWidth));
+
+            if (isDowngraded)
+            {
+                list.Add(new SmartFindingRecord(
+                    Key: "pcie_link_width_drop",
+                    Severity: "Warn",
+                    Title: $"PCIe hat genişliği düşüşü: {gpu.Name} (x{gpu.PcieCurrentLinkWidth} / x{gpu.PcieMaxLinkWidth})",
+                    Detail: $"Ekran kartı maksimum x{gpu.PcieMaxLinkWidth} hat yerine x{gpu.PcieCurrentLinkWidth} ile bağlı. Boşta hız düşüşünden bağımsız fiziksel hat genişliği daralması mevcut; yuva veya BIOS ayarı kontrol edilebilir."));
+            }
+        }
+
+        // 8. Forced HPET (useplatformclock = Yes)
+        if (hw.IsHpetForced)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "hpet_forced",
+                Severity: "Warn",
+                Title: "Zorlanmış HPET (useplatformclock = Yes) aktif",
+                Detail: "Önyükleme yapılandırmasında zorlanmış HPET zamanlayıcısı yüksek gecikme ve FPS düşüşüne yol açabilir."));
+        }
+
+        // 9. Disabled TRIM
+        if (!hw.IsTrimEnabled)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "trim_disabled",
+                Severity: "Warn",
+                Title: "SSD TRIM (DisableDeleteNotification) kapalı",
+                Detail: "TRIM devre dışı bırakıldığında SSD yazma performansı ve hücre ömrü zamanla olumsuz etkilenir."));
+        }
+
+        // 10. High Startup Apps (>= 10)
+        if (hw.StartupAppCount >= 10)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "startup_heavy",
+                Severity: "Warn",
+                Title: $"Yüksek başlangıç yükü ({hw.StartupAppCount} etkin uygulama)",
+                Detail: "Açılışta otomatik başlayan gereksiz uygulamaları kapatmak açılış süresini ve boşta RAM tüketimini düşürür.",
+                ActionLabel: "Başlangıç Uygulamaları",
+                ActionKey: "open_startup"));
+        }
+
+        // 11. OEM Control Suites
+        if (hw.OemSuites.Count > 0)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "oem_suite_detected",
+                Severity: "Info",
+                Title: $"OEM kontrol yazılımı tespit edildi: {string.Join(", ", hw.OemSuites)}",
+                Detail: "OEM yazılımında performans/güç modu değiştirmek Windows güç planı ayarlarını sıfırlayabilir."));
+        }
+
+        // 12. Auto-Recommended Improvable Modules
+        if (autoImprovableCount > 0)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "improvable_modules",
+                Severity: "Info",
+                Title: $"{autoImprovableCount} önerilen optimizasyon uygulanabilir",
+                Detail: "Bu bilgisayarın donanımına uygun, yedekli ve tek tıkla geri alınabilir ayarlar hazır.",
+                ActionLabel: "Optimizasyonlara Git",
+                ActionKey: "go_optimizations"));
+        }
+
+        return list;
     }
 
     private static (string Label, bool Active) ReadBitLockerStatus()

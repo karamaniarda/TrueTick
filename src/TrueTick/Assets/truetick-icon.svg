@@ -8,12 +8,10 @@
   <!-- Sağ alt: ~10° eğik geometrik taktik nane yeşili T -->
   <polygon points="118,100 218,100 213,128 178,128 162,220 132,220 148,128 113,128" fill="#10E593"/>
 
-  <!-- Sağ üst: 4 beyaz dikdörtgen koldan oluşan taktik crosshair -->
-  <rect x="188" y="29" width="8" height="16" fill="#FFFFFF"/>
-  <rect x="188" y="67" width="8" height="16" fill="#FFFFFF"/>
-  <rect x="165" y="52" width="16" height="8" fill="#FFFFFF"/>
-  <rect x="203" y="52" width="16" height="8" fill="#FFFFFF"/>
-
-  <!-- Crosshair merkez nane yeşili piksel nokta -->
-  <rect x="187" y="51" width="10" height="10" fill="#10E593"/>
+  <!-- Sağ üst: 4 eşit simetrik beyaz kol (24x16, 8 birim boşluk) + merkez nane yeşili nokta -->
+  <rect x="192" y="16" width="16" height="24" fill="#FFFFFF"/>
+  <rect x="192" y="72" width="16" height="24" fill="#FFFFFF"/>
+  <rect x="160" y="48" width="24" height="16" fill="#FFFFFF"/>
+  <rect x="216" y="48" width="24" height="16" fill="#FFFFFF"/>
+  <rect x="192" y="48" width="16" height="16" fill="#10E593"/>
 </svg>
