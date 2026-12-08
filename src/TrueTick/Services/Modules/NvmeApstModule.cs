@@ -5,7 +5,7 @@ public sealed class NvmeApstModule : IOptimizationModule
     public const string ModuleId = "nvme_apst_latency";
 
     public string Id => ModuleId;
-    public string Title => "NVMe Disk Gecikme Koruması";
+    public string Title => "Disk Gecikme Koruması";
     public string Category => "Disk";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
@@ -25,7 +25,7 @@ public sealed class NvmeApstModule : IOptimizationModule
                 ShortSummary: "Sistem diski bu güç korumasını gerektirmiyor.",
                 EngineeringNote: "NVMe APST geçiş gecikmesi yalnızca NVMe protokolü kullanan sistem diskleri için geçerlidir.",
                 State: ModuleState.NotApplicable,
-                StateLabel: "Uygulanamaz",
+                StateLabel: StateLabels.Gerekmez,
                 RequiresAdmin: RequiresAdmin,
                 DiffRows: Array.Empty<SettingDiffRow>(),
                 AffectedItems: Array.Empty<string>(),
@@ -55,7 +55,7 @@ public sealed class NvmeApstModule : IOptimizationModule
             ShortSummary: "Prizde yüksek hızlı diskin anlık uyku gecikmelerini önler.",
             EngineeringNote: "powrprof.dll üzerinden yalnızca aktif güç planının AC (priz) NVMe APST parametrelerini 0 ms yapar; pil (DC) verimliliğine dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: RequiresAdmin,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

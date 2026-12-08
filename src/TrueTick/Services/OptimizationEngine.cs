@@ -498,7 +498,7 @@ public sealed class OptimizationEngine
         IReadOnlyList<OptimizationModuleStatus> modules)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("# TrueTick v1.1.1 — Sistem Teşhis Raporu");
+        sb.AppendLine($"# {AppInfo.FullTitle} — Sistem Teşhis Raporu");
         sb.AppendLine($"- **Tarama Zamanı:** {hw.ScannedAt:dd.MM.yyyy HH:mm:ss} ({hw.ScanElapsedMs} ms)");
         sb.AppendLine($"- **Yetki Seviyesi:** {(IsAdministrator() ? "Yönetici (Admin)" : "Standart Kullanıcı")}");
         sb.AppendLine($"- **Cihaz & Güç:** {hw.DeviceTypeLabel} • Plan: {hw.ActivePowerSchemeName} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}");

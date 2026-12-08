@@ -196,7 +196,10 @@ public sealed class BackupManager
                             copied++;
                         }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        DiagnosticLog.Warn("BackupManager.MigrateLegacyFile", ex, srcFile);
+                    }
                 }
             }
 
@@ -213,15 +216,22 @@ public sealed class BackupManager
                         copied++;
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Warn("BackupManager.MigrateLegacyRestoreState", ex, legacyRestore);
+                }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Warn("BackupManager.MigrateLegacy", ex, legacyAppDir);
+        }
         return copied;
     }
 
-    public string TryCreateDailyRestorePoint(bool isAdmin, string description = "TrueTick v1.1.1")
+    public string TryCreateDailyRestorePoint(bool isAdmin, string? description = null)
     {
+        description ??= AppInfo.FullTitle;
         if (!isAdmin)
             return "Geri yükleme noktası atlandı (Yönetici yetkisi gerekli).";
 
@@ -235,7 +245,10 @@ public sealed class BackupManager
                     return "Geri yükleme noktası atlandı (son 24 saat içinde zaten oluşturuldu).";
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Debug("BackupManager.ReadRestorePointState", ex, _restoreStatePath);
+        }
 
         try
         {
@@ -257,7 +270,10 @@ public sealed class BackupManager
                     string json = JsonSerializer.Serialize(new RestorePointState { LastSuccessUtc = DateTime.UtcNow }, JsonOptions);
                     WriteFileAtomic(_restoreStatePath, json);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Warn("BackupManager.WriteRestorePointState", ex, _restoreStatePath);
+                }
                 return "Windows Sistem Geri Yükleme Noktası oluşturuldu.";
             }
 
@@ -328,7 +344,10 @@ public sealed class BackupManager
                     break;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Warn("BackupManager.CaptureRegistryValue", ex, $@"{hive}\{subKey}\{valueName}");
+        }
 
         return entry;
     }
@@ -353,7 +372,10 @@ public sealed class BackupManager
         if (existed)
         {
             try { content = File.ReadAllText(filePath, Encoding.UTF8); }
-            catch { }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn("BackupManager.CaptureJsonFile", ex, filePath);
+            }
         }
         return new JsonFileBackupEntry
         {
@@ -380,7 +402,8 @@ public sealed class BackupManager
         {
             if (File.Exists(tmpPath))
             {
-                try { File.Delete(tmpPath); } catch { }
+                try { File.Delete(tmpPath); }
+                catch (Exception ex) { DiagnosticLog.Debug("BackupManager.DeleteTempFile", ex, tmpPath); }
             }
         }
     }
@@ -414,7 +437,7 @@ public sealed class BackupManager
     {
         ["win_game_prio_net"] = "Oyun Zamanlayıcı Önceliği",
         ["mouse_raw_precision"] = "Doğrudan Fare Hassasiyeti",
-        ["nvme_apst_latency"] = "NVMe Disk Gecikme Koruması",
+        ["nvme_apst_latency"] = "Disk Gecikme Koruması",
         ["usb_power_guard"] = "USB Çevre Birimi Güç Koruması",
         ["usb_selective_suspend"] = "USB Çevre Birimi Güç Koruması",
         ["hybrid_cpu_epp"] = "Hibrit İşlemci Dengesi",
@@ -426,9 +449,9 @@ public sealed class BackupManager
         ["audio_pure_stereo"] = "Saf Stereo Ses Çıkışı",
         ["global_timer_res"] = "Genel Zamanlayıcı Hassasiyeti",
         ["nvidia_fvsvc_dgpu_sleep"] = "NVIDIA Boşta GPU Uyandırma Freni",
-        ["net_rsc_flowcontrol"] = "Ağ Paket Birleştirme (RSC) Kapalı",
+        ["net_rsc_flowcontrol"] = "Ağ Paket Birleştirme Kapalı",
         ["win11_ai_widgets_brake"] = "Windows 11 AI & Widgets Freni",
-        ["dwm_mpo_toggle"] = "Çoklu Ekran Akıcılık (MPO)",
+        ["dwm_mpo_toggle"] = "Çoklu Ekran Akıcılık",
         ["desktop_core_parking_off"] = "Çekirdek Park Etme Kapalı",
         ["os_services_faststartup"] = "Hızlı Başlatma & Sistem Servisleri",
         ["broken_tweak_repair"] = "Bozuk Eski Ayar Onarıcı",
@@ -495,7 +518,10 @@ public sealed class BackupManager
                     ItemCount: data.TotalEntryCount,
                     ModulesSummary: modulesSummary));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn("BackupManager.ListBackups", ex, file);
+            }
         }
 
         list.Sort((a, b) => b.CreatedAt.CompareTo(a.CreatedAt));
@@ -531,7 +557,10 @@ public sealed class BackupManager
                 foreach (var f in data.JsonFileEntries ?? Enumerable.Empty<JsonFileBackupEntry>())
                     if (!string.IsNullOrWhiteSpace(f.SourceModuleId)) ids.Add(f.SourceModuleId);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn("BackupManager.GetBackedUpModuleIds", ex, summary.FilePath);
+            }
         }
         return ids;
     }
@@ -650,7 +679,10 @@ public sealed class BackupManager
                     TargetPath: SanitizeProfilePath(f.FilePath)));
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Warn("BackupManager.InspectBackupDiff", ex, filePath);
+        }
 
         return rows;
     }
@@ -718,7 +750,10 @@ public sealed class BackupManager
                     };
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn("BackupManager.FindLatestEntriesForModule", ex, summary.FilePath);
+            }
         }
         return null;
     }
@@ -869,6 +904,7 @@ public sealed class BackupManager
             }
 
             // JSON / config files restore
+            int fileDeleteWarnings = 0;
             foreach (var f in fileEntries)
             {
                 if (string.IsNullOrWhiteSpace(f.FilePath)) continue;
@@ -876,7 +912,12 @@ public sealed class BackupManager
                 {
                     if (File.Exists(f.FilePath))
                     {
-                        try { File.Delete(f.FilePath); } catch { }
+                        try { File.Delete(f.FilePath); }
+                        catch (Exception ex)
+                        {
+                            fileDeleteWarnings++;
+                            DiagnosticLog.Warn("BackupManager.RestoreDeleteFile", ex, f.FilePath);
+                        }
                     }
                 }
                 else if (f.OriginalContent is not null)
@@ -885,7 +926,10 @@ public sealed class BackupManager
                 }
             }
 
-            return new OperationResult(true, $"'{backup.ModuleTitle}' yedeği geri yüklendi.");
+            string doneMessage = fileDeleteWarnings > 0
+                ? $"'{backup.ModuleTitle}' yedeği geri yüklendi ({fileDeleteWarnings} geçici dosya silinemedi, günlüğe kaydedildi)."
+                : $"'{backup.ModuleTitle}' yedeği geri yüklendi.";
+            return new OperationResult(true, doneMessage);
         }
         catch (UnauthorizedAccessException)
         {
@@ -1000,7 +1044,10 @@ public sealed class BackupManager
                         fileList.Add(f);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn("BackupManager.BuildConsolidatedOldestBackup", ex, summary.FilePath);
+            }
         }
 
         int total = regList.Count + pwrList.Count + svcList.Count + taskList.Count + fileList.Count;
@@ -1148,14 +1195,17 @@ public sealed class BackupManager
             string output = proc.StandardOutput.ReadToEnd();
             if (!proc.WaitForExit(5000))
             {
-                try { proc.Kill(); } catch { }
+                try { proc.Kill(); }
+                catch (Exception ex) { DiagnosticLog.Debug("BackupManager.RunPowerCfg.Kill", ex, args); }
                 return (-1, string.Empty);
             }
-            try { errTask.Wait(500); } catch { }
+            try { errTask.Wait(500); }
+            catch (Exception ex) { DiagnosticLog.Debug("BackupManager.RunPowerCfg.ErrWait", ex, args); }
             return (proc.ExitCode, output);
         }
-        catch
+        catch (Exception ex)
         {
+            DiagnosticLog.Warn("BackupManager.RunPowerCfg", ex, args);
             return (-1, string.Empty);
         }
     }

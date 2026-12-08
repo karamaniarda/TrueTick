@@ -19,7 +19,7 @@ artifacts/
 *.log
 crash.log
 *_Teshis_*.md
-TrueTick_*.md
+TrueTick_Teshis_*.md
 
 # OS generated files
 Thumbs.db

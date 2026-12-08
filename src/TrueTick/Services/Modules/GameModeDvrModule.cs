@@ -49,7 +49,7 @@ public sealed class GameModeDvrModule : IOptimizationModule
             ShortSummary: "Windows Oyun Modunu korur, arka planda gizli kaydı kapatır.",
             EngineeringNote: "Yalnızca HKCU kullanıcı anahtarlarını düzenler (Policies\\AllowGameDVR yazmaz; Xbox Game Bar parti/ses veya X3D çekirdek parkı yapısını kırmaz).",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: false,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

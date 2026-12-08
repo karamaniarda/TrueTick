@@ -55,7 +55,7 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
             ShortSummary: "Ön plandaki oyunlara işlemci ve grafik önceliği verir.",
             EngineeringNote: "Win32PrioritySeparation=38 kısa ve değişken ön plan kuantumu verir; SystemResponsiveness=10 arka plan ayrımını %20'den %10'a çeker; Tasks\\Games altında GPU Priority=8, Priority=6, Scheduling/SFIO=High ve Latency Sensitive=True ayarlanır.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: RequiresAdmin,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

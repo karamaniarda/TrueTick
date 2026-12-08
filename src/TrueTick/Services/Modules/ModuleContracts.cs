@@ -16,6 +16,22 @@ public enum ModuleState
     NotApplicable
 }
 
+public static class StateLabels
+{
+    public const string Aktif = "Aktif";
+    public const string Iyilestirilebilir = "İyileştirilebilir";
+    public const string Gerekmez = "Gerekmez";
+    public const string Manuel = "Manuel";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Aktif,
+        Iyilestirilebilir,
+        Gerekmez,
+        Manuel
+    };
+}
+
 public sealed record SettingDiffRow(
     string Label,
     string CurrentValue,

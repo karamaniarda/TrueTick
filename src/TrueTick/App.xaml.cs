@@ -242,32 +242,56 @@ public partial class App : Application
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        DiagnosticLog.Error("App.DispatcherUnhandledException", e.Exception);
         string logPath = WriteCrashLog("UI Thread", e.Exception);
         e.Handled = true;
         try
         {
-            MessageBox.Show(
-                $"Beklenmedik bir hata oluştu.\n\nHata ayrıntısı kaydedildi:\n{logPath}",
+            var dispatcher = Current?.Dispatcher;
+            if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                return;
+
+            void ShowUiError() => ThemedDialog.ShowError(
+                Current?.MainWindow,
                 "TrueTick — Hata",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+                $"Beklenmedik bir hata oluştu.\n\nHata ayrıntısı kaydedildi:\n{logPath}");
+
+            if (dispatcher.CheckAccess())
+                ShowUiError();
+            else
+                dispatcher.Invoke(ShowUiError);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Error("App.ShowUnhandledDialog", ex);
+        }
     }
 
     private static void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
         var ex = e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString() ?? "Bilinmeyen hata");
+        DiagnosticLog.Error("App.DomainUnhandledException", ex);
         string logPath = WriteCrashLog("AppDomain", ex);
         try
         {
-            MessageBox.Show(
-                $"Kritik bir uygulama hatası oluştu.\n\nHata ayrıntısı kaydedildi:\n{logPath}",
-                "TrueTick — Hata",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            var dispatcher = Current?.Dispatcher;
+            if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                return;
+
+            void ShowCriticalError() => ThemedDialog.ShowError(
+                Current?.MainWindow,
+                "TrueTick — Kritik Hata",
+                $"Kritik bir uygulama hatası oluştu.\n\nHata ayrıntısı kaydedildi:\n{logPath}");
+
+            if (dispatcher.CheckAccess())
+                ShowCriticalError();
+            else
+                dispatcher.Invoke(ShowCriticalError);
         }
-        catch { }
+        catch (Exception dialogEx)
+        {
+            DiagnosticLog.Error("App.ShowDomainUnhandledDialog", dialogEx);
+        }
     }
 
     private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
@@ -286,7 +310,7 @@ public partial class App : Application
         {
             Directory.CreateDirectory(dir);
             var sb = new StringBuilder();
-            sb.AppendLine($"=== [{DateTime.Now:yyyy-MM-dd HH:mm:ss}] TrueTick v1.1.1 ({source}) ===");
+            sb.AppendLine($"=== [{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {AppInfo.FullTitle} ({source}) ===");
             sb.AppendLine($"{ex.GetType().FullName}: {ex.Message}");
             sb.AppendLine(ex.StackTrace ?? "(Yığın izi yok)");
             if (ex.InnerException is not null)

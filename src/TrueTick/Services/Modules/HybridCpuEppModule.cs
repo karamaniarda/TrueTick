@@ -42,7 +42,7 @@ public sealed class HybridCpuEppModule : IOptimizationModule
                 ShortSummary: "Standart işlemcide hibrit çekirdek ayrımı gerekmez.",
                 EngineeringNote: "Bu modül yalnızca heterojen (P-Core / E-Core) işlemcilerde etkindir.",
                 State: ModuleState.NotApplicable,
-                StateLabel: "Uygulanamaz",
+                StateLabel: StateLabels.Gerekmez,
                 RequiresAdmin: true,
                 DiffRows: Array.Empty<SettingDiffRow>(),
                 AffectedItems: Array.Empty<string>(),
@@ -60,7 +60,7 @@ public sealed class HybridCpuEppModule : IOptimizationModule
                 ShortSummary: "Aktif güç planı hibrit çekirdek ayarlarını desteklemiyor.",
                 EngineeringNote: "Hem Class 0 (PERFEPP) hem Class 1 (PERFEPP1) doğrulanamadığı için bu sistemde otomatik uygulanmaz.",
                 State: ModuleState.NotApplicable,
-                StateLabel: "Uygulanamaz",
+                StateLabel: StateLabels.Gerekmez,
                 RequiresAdmin: true,
                 DiffRows: new[]
                 {
@@ -113,7 +113,7 @@ public sealed class HybridCpuEppModule : IOptimizationModule
             ShortSummary: "Performans çekirdeklerini hızlandırır, boşta sessizliği korur.",
             EngineeringNote: "Yalnızca aktif planda PERFEPP=%60, PERFEPP1=%20, Class 1 P-Core LATENCYHINTEPP1=%0 ve LATENCYHINTPERF1=%100 ayarlar; Class 0 E-Core gecikme ipuçlarına ve çekirdek park etmeye dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

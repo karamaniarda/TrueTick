@@ -30,8 +30,14 @@
         <SolidColorBrush x:Key="StatusOkBg" Color="#112920"/>
         <SolidColorBrush x:Key="StatusWarnFg" Color="#F5B942"/>
         <SolidColorBrush x:Key="StatusWarnBg" Color="#292112"/>
+        <SolidColorBrush x:Key="StatusWarnBorder" Color="#59461E"/>
+        <SolidColorBrush x:Key="StatusWarnHoverBg" Color="#3A2F16"/>
         <SolidColorBrush x:Key="StatusErrFg" Color="#F87171"/>
         <SolidColorBrush x:Key="StatusErrBg" Color="#2B1519"/>
+        <SolidColorBrush x:Key="DangerHoverBg" Color="#C42B1C"/>
+        <SolidColorBrush x:Key="DangerPressedBg" Color="#A32317"/>
+        <SolidColorBrush x:Key="DangerFg" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="AccentHoverBorder" Color="#7DF8C9"/>
         <SolidColorBrush x:Key="StatusNeutralFg" Color="#7D8B9E"/>
         <SolidColorBrush x:Key="StatusNeutralBg" Color="#1A2029"/>
 
@@ -150,12 +156,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#C42B1C"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource DangerHoverBg}"/>
+                                <Setter Property="Foreground" Value="{StaticResource DangerFg}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#A32317"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource DangerPressedBg}"/>
+                                <Setter Property="Foreground" Value="{StaticResource DangerFg}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -171,7 +177,7 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12,5.5"/>
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
@@ -190,7 +196,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentHoverBrush}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#7DF8C9"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentHoverBorder}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentPressedBrush}"/>
@@ -217,7 +223,7 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
@@ -264,7 +270,7 @@
             <Setter Property="Padding" Value="12,5"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -307,7 +313,7 @@
                                 CornerRadius="13">
                             <TextBlock Text="&#xE946;"
                                        FontFamily="{StaticResource IconFont}"
-                                       FontSize="12"
+                                       FontSize="13"
                                        Foreground="{TemplateBinding Foreground}"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center"/>
@@ -375,7 +381,7 @@
         <Style TargetType="MenuItem">
             <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="10,7"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">

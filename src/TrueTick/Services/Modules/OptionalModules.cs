@@ -27,7 +27,7 @@ public sealed class GlobalTimerResModule : IOptimizationModule
             ShortSummary: "Windows kare zamanlamasını tüm sistem genelinde sıkılaştırır.",
             EngineeringNote: "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel altında GlobalTimerResolutionRequests=1 ayarlar. Etkinleşmesi için sistemi yeniden başlatmanız gerekir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Etkin" : "Varsayılan",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true,
             DiffRows: new[]
             {
@@ -102,8 +102,8 @@ public sealed class NvidiaFvSvcModule : IOptimizationModule
     {
         bool optimal = startType == ServiceNative.StartTypeDisabled && !running;
         return optimal
-            ? (ModuleState.Optimal, "Frenli")
-            : (ModuleState.Improvable, "Varsayılan");
+            ? (ModuleState.Optimal, StateLabels.Aktif)
+            : (ModuleState.Improvable, StateLabels.Iyilestirilebilir);
     }
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
@@ -118,7 +118,7 @@ public sealed class NvidiaFvSvcModule : IOptimizationModule
                 Id: Id, Title: Title, Category: Category,
                 ShortSummary: "Yalnızca çift grafikli NVIDIA laptoplarda geçerlidir.",
                 EngineeringNote: "Sistemde hibrit NVIDIA laptop + FvSvc servisi kombinasyonu tespit edilmedi.",
-                State: ModuleState.NotApplicable, StateLabel: "Uygulanamaz",
+                State: ModuleState.NotApplicable, StateLabel: StateLabels.Gerekmez,
                 RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
                 AutoRecommended: false, Tier: Tier, IconGlyph: IconGlyph);
         }
@@ -200,7 +200,7 @@ public sealed class NetRscFlowControlModule : IOptimizationModule
     private static readonly string[] RscParams = { "*RscIPv4", "*RscIPv6" };
 
     public string Id => ModuleId;
-    public string Title => "Ağ Paket Birleştirme (RSC) Kapalı";
+    public string Title => "Ağ Paket Birleştirme Kapalı";
     public string Category => "Ağ";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
@@ -223,7 +223,7 @@ public sealed class NetRscFlowControlModule : IOptimizationModule
                 Id: Id, Title: Title, Category: Category,
                 ShortSummary: "Aktif fiziksel ağ bağdaştırıcısı bulunamadı.",
                 EngineeringNote: "Bağlı fiziksel Wi-Fi veya Ethernet bağdaştırıcısı gerektirir.",
-                State: ModuleState.NotApplicable, StateLabel: "Uygulanamaz",
+                State: ModuleState.NotApplicable, StateLabel: StateLabels.Gerekmez,
                 RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
                 AutoRecommended: false, Tier: Tier, IconGlyph: IconGlyph);
         }
@@ -236,7 +236,7 @@ public sealed class NetRscFlowControlModule : IOptimizationModule
                 Id: Id, Title: Title, Category: Category,
                 ShortSummary: "Aktif ağ sürücüsü paket birleştirme ayarını sunmuyor.",
                 EngineeringNote: "Sürücü üzerinde *RscIPv4 / *RscIPv6 anahtarı bulunamadı.",
-                State: ModuleState.NotApplicable, StateLabel: "Uygulanamaz",
+                State: ModuleState.NotApplicable, StateLabel: StateLabels.Gerekmez,
                 RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
                 AutoRecommended: false, Tier: Tier, IconGlyph: IconGlyph);
         }
@@ -255,7 +255,7 @@ public sealed class NetRscFlowControlModule : IOptimizationModule
             ShortSummary: "Wi-Fi ve kablolu ağda ping sıçraması yaratan paket birleştirmeyi kapatır.",
             EngineeringNote: "MediaTek/Intel Wi-Fi ve bazı Ethernet kartlarında rekabetçi oyunlarda 20–40 ms ping sıçramasına yol açabilen Receive Segment Coalescing (RSC) kapatılır.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Kapalı" : "Açık",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true, DiffRows: rows,
             AffectedItems: new[] { $"{hw.Network.AdapterName} ({hw.Network.LinkSpeedLabel})" },
             AutoRecommended: false, Tier: Tier,
@@ -384,7 +384,7 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
             ShortSummary: "Arka plan yapay zeka ve araçlar paneli bellek yükünü kapatır.",
             EngineeringNote: "Yalnızca resmi grup politikası anahtarlarını ve WSAIFabricSvc başlangıç türünü (Elle) düzenler; TrustedInstaller ACL sahipliğine asla dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Frenli" : "Varsayılan",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
             AutoRecommended: false, Tier: Tier,
             TradeoffNote: "Ödünleşim: Görev çubuğu Widgets paneli, Click to Do ve Windows AI ekran analizi kapanır. Bu özellikleri kullanıyorsanız uygulamayın.",
@@ -507,7 +507,7 @@ public sealed class DwmMpoToggleModule : IOptimizationModule
     private const string DwmKey = @"SOFTWARE\Microsoft\Windows\Dwm";
 
     public string Id => ModuleId;
-    public string Title => "Çoklu Ekran Akıcılık (MPO)";
+    public string Title => "Çoklu Ekran Akıcılık";
     public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
@@ -521,9 +521,9 @@ public sealed class DwmMpoToggleModule : IOptimizationModule
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
             ShortSummary: "Farklı yenileme hızlı çift ekranda pencere takılmasını giderir.",
-            EngineeringNote: "HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm altında OverlayTestMode=5 ayarlar (etkinleşmesi için yeniden başlatma gerekir).",
+            EngineeringNote: "Çoklu Düzlem Kaplaması (MPO) için HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm altında OverlayTestMode=5 ayarlar (etkinleşmesi için yeniden başlatma gerekir).",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "MPO Kapalı (5)" : "Varsayılan (Açık)",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true,
             DiffRows: new[]
             {
@@ -627,7 +627,7 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
             ShortSummary: "Masaüstü bilgisayarda işlemci çekirdeklerini sürekli uyanık tutar.",
             EngineeringNote: "CPMINCORES=%100 (hibrit işlemcilerde ayrıca CPMINCORES1=%100) ve PCIe ASPM=0 ayarlar. Yalnızca masaüstü sistemlerde veya tam performans öncelikli kurulumlarda önerilir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Park Kapalı" : "Varsayılan",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
             AutoRecommended: false,
             ConflictWarning: hw.IsLaptop ? "Laptop tespit edildi: Boşta ısı ve fan sesi artışı yaratır." : null,
@@ -786,7 +786,7 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
             ShortSummary: "Her açılışta temiz başlangıç sağlar, seçili arka plan servislerini kısar.",
             EngineeringNote: $"HiberbootEnabled=0, NtfsDisableLastAccessUpdate=1 ve DiagTrack/WerSvc/InventorySvc (+ yalnızca SSD doğrulanırsa SysMain) servislerini ServiceStartTypeBackupEntry yedeğiyle ayarlar. {ssdNote}",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Uygulandı" : "Varsayılan",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
             AutoRecommended: false, Tier: Tier,
             TradeoffNote: "Ödünleşim: Hızlı Başlatma kapatıldığında soğuk açılış 2–4 sn uzayabilir ancak her açılışta temiz çekirdek/sürücü yüklenir. SysMain kapatılması HDD'lerde açılışı yavaşlatacağından yalnızca IOCTL SSD doğrulamasında etkinleşir.",

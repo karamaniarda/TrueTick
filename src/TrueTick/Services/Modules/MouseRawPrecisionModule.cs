@@ -43,7 +43,7 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
             ShortSummary: "Windows fare ivmesini kapatarak birebir hedef hareketi sağlar.",
             EngineeringNote: "HKCU\\Control Panel\\Mouse altında MouseSpeed/Threshold1/Threshold2=0 yazar ve SystemParametersInfoW(SPI_SETMOUSE) ile oturumu kapatmadan anında uygular.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: RequiresAdmin,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

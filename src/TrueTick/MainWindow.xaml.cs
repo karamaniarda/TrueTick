@@ -90,6 +90,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        TxtAppVersion.Text = AppInfo.DisplayVersion;
 
         _backupManager = new BackupManager();
         _engine = new OptimizationEngine(_backupManager);
@@ -663,7 +664,11 @@ public partial class MainWindow : Window
         _openDetailModuleId = m.Id;
         TxtDetailIcon.Text = m.IconGlyph;
         TxtDetailTitle.Text = m.Title;
-        TxtDetailState.Text = m.State == ModuleState.Optimal ? "✓ Aktif" : (m.State == ModuleState.NotApplicable ? "Gerekmez" : m.StateLabel);
+        TxtDetailState.Text = m.State == ModuleState.Optimal
+            ? StateLabels.Aktif
+            : (m.State == ModuleState.NotApplicable
+                ? StateLabels.Gerekmez
+                : (m.Tier == ModuleTier.Recommended && !m.AutoRecommended ? StateLabels.Manuel : m.StateLabel));
 
         string stateBgKey = m.State switch
         {
@@ -702,7 +707,7 @@ public partial class MainWindow : Window
         else
         {
             BorderDetailGuidance.Background = (Brush)FindResource("StatusWarnBg");
-            BorderDetailGuidance.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#59461E"));
+            BorderDetailGuidance.BorderBrush = (Brush)FindResource("StatusWarnBorder");
             TxtDetailGuidanceHeader.Foreground = (Brush)FindResource("StatusWarnFg");
         }
         TxtDetailGuidanceHeader.Text = guidanceHeader;
@@ -1113,25 +1118,53 @@ public partial class MainWindow : Window
         PanelPostActionBar.Visibility = Visibility.Collapsed;
     }
 
+    internal static (string FileName, string Arguments) BuildSafeRestartCommand(int delaySeconds = 5)
+    {
+        int safeDelay = Math.Clamp(delaySeconds, 5, 60);
+        return ("shutdown", $"/r /t {safeDelay} /c \"TrueTick sistem değişiklikleri için yeniden başlatılıyor.\"");
+    }
+
+    internal static (string FileName, string Arguments) BuildAbortRestartCommand()
+        => ("shutdown", "/a");
+
     private void BtnPostActionRestart_Click(object sender, RoutedEventArgs e)
     {
-        var confirm = MessageBox.Show(
-            "Uygulanan sistem değişikliklerinin tam etkinleşmesi için bilgisayar şimdi yeniden başlatılacak.\n\nAçık çalışmalarınızı kaydettiğinizden emin misiniz?",
+        bool confirmed = ThemedDialog.ShowConfirm(
+            this,
             "TrueTick — Yeniden Başlatma Onayı",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.No);
+            "Uygulanan sistem değişikliklerinin tam etkinleşmesi için bilgisayar 5 saniye içinde yeniden başlatılacak.\n\nAçık çalışmalarınızı kaydettiğinizden emin misiniz?",
+            confirmText: "Yeniden Başlat (5 sn)",
+            cancelText: "İptal");
 
-        if (confirm != MessageBoxResult.Yes)
+        if (!confirmed)
             return;
 
         try
         {
-            Process.Start(new ProcessStartInfo("shutdown", "/r /t 0")
+            var (fileName, arguments) = BuildSafeRestartCommand(5);
+            Process.Start(new ProcessStartInfo(fileName, arguments)
             {
                 CreateNoWindow = true,
                 UseShellExecute = false
             });
+
+            bool abortRequested = ThemedDialog.ShowConfirm(
+                this,
+                "TrueTick — Yeniden Başlatma Başlatıldı",
+                "Bilgisayar 5 saniye içinde yeniden başlatılacak.\n\nVazgeçmek isterseniz aşağıdan hemen iptal edebilirsiniz.",
+                confirmText: "Yeniden Başlatmayı İptal Et",
+                cancelText: "Devam Et");
+
+            if (abortRequested)
+            {
+                var (abortExe, abortArgs) = BuildAbortRestartCommand();
+                Process.Start(new ProcessStartInfo(abortExe, abortArgs)
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                });
+                ShowToast("Yeniden başlatma iptal edildi.");
+            }
         }
         catch (Exception ex)
         {

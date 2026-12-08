@@ -13,6 +13,21 @@ internal static class Program
 
     private static int Main()
     {
+        string testLogDir = Path.Combine(Path.GetTempPath(), $"TrueTickTestLogs_{Guid.NewGuid():N}");
+        DiagnosticLog.OverrideDirectory = testLogDir;
+        try
+        {
+            return RunAllTests();
+        }
+        finally
+        {
+            DiagnosticLog.OverrideDirectory = null;
+            try { if (Directory.Exists(testLogDir)) Directory.Delete(testLogDir, recursive: true); } catch { }
+        }
+    }
+
+    private static int RunAllTests()
+    {
         RunTest("1. Türkçe & İngilizce powercfg hex ayrıştırma (aralıklı çıktılar dahil)", Test1_PowerCfgMultilingual);
         RunTest("2. recommended_bundle içinden tekil modül Revert gerçek yedek eşleştirme", Test2_BundlePartialRevertMatch);
         RunTest("3. Sanal GPU, tek GPU ve gerçek hibrit GPU sınıflandırması", Test3_GpuClassification);
@@ -35,13 +50,18 @@ internal static class Program
         RunTest("20. HybridGpuRouting masaüstü (!IsLaptop) AutoRecommended=false + ConflictWarning koruması", Test20_HybridGpuRoutingDesktopGuard);
         RunTest("21. WinTelemetryEdgeGuard mevcut AllowTelemetry=0 korunma (0 -> 1 yükseltmeme)", Test21_WinTelemetryPreserveZeroValue);
         RunTest("22. DesktopCoreParkingOff homojen CPU (IsHetero=false) CPMINCORES1 atlama kuralı", Test22_DesktopCoreParkingHomogeneousSkipsCpMinCores1);
-        RunTest("23. NvidiaFvSvcModule durum etiketi netliği (Varsayılan / Frenli)", Test23_NvidiaFvSvcStateLabelClarity);
+        RunTest("23. NvidiaFvSvcModule durum etiketi netliği (İyileştirilebilir / Aktif)", Test23_NvidiaFvSvcStateLabelClarity);
         RunTest("24. EthernetEeeGuard Intel NIC (EEELinkAdvertisement / ULPMode / ReduceSpeedOnPowerDown) eşleşmesi", Test24_EthernetEeeIntelNicKeysMatching);
         RunTest("25. BitLocker 5..8 Türkçe etiket eşlemesi ve lghub_agent ses yazılımı tespiti", Test25_BitLockerStatus5To8AndLgHubAudioDetection);
         RunTest("26. Sade kategori disiplini (7 tekil kategori) ve HybridGpuRouting kartında spesifik uygulama adı olmaması", Test26_PlainCategoriesAndNoAppNamesOnHybridGpuCard);
         RunTest("27. Akıllı kart sıralama (Pakette -> Manuel -> Aktif -> Gerekmez) ve Güvenli Temel ilerleme sayacı", Test27_SmartCardSortingAndSafeBaselineProgress);
         RunTest("28. Darboğaz kısayolları (display_mixed_hz / disk_full) ve Önerilenleri Uygula dinamik ipucu", Test28_BottleneckShortcutsAndRecommendedToolTip);
         RunTest("29. Servis gevşetme koruması (4 -> 3 engeli): Win11AiWidgetsBrake & OsServicesFastStartup", Test29_ServiceDisabledToManualPreservationGuard);
+        RunTest("30. BackupManager yapılandırılmış hata günlüğü ve izole log rotasyonu", Test30_BackupManagerDiagnosticLoggingAndRotation);
+        RunTest("31. AppInfo tek kaynak sürüm okuyucusu (+commit kırpma ve .csproj uyumu)", Test31_AppInfoSingleSourceVersion);
+        RunTest("32. Güvenli yeniden başlatma komutu (/t 5 alt sınırı ve /a iptal)", Test32_SafeRestartCommandBuilder);
+        RunTest("33. 4 durumlu StateLabel sözlüğü ve başlıklarda yasaklı jargon yokluğu", Test33_FourStateVocabularyAndTitleJargonGuard);
+        RunTest("34. Tema hijyeni (sabit hex = 0, MessageBox = 0, 5 kademeli FontSize)", Test34_ThemeHygieneAndFontScaleGuard);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -697,9 +717,9 @@ internal static class Program
         {
             new(OptimizationEngine.ModWinGamePrioNet, "MMCSS", "Cat", "S", "E", ModuleState.Improvable, "İyileştirilebilir", true,
                 Array.Empty<SettingDiffRow>(), Array.Empty<string>(), true, null, ModuleTier.Recommended),
-            new(OptimizationEngine.ModMouseRawPrecision, "Mouse", "Cat", "S", "E", ModuleState.Optimal, "Optimal", false,
+            new(OptimizationEngine.ModMouseRawPrecision, "Mouse", "Cat", "S", "E", ModuleState.Optimal, StateLabels.Aktif, false,
                 Array.Empty<SettingDiffRow>(), Array.Empty<string>(), true, null, ModuleTier.Recommended),
-            new(OptimizationEngine.ModSafeTempCleanup, "Temp", "Cat", "S", "E", ModuleState.Improvable, "Temizle", false,
+            new(OptimizationEngine.ModSafeTempCleanup, "Temp", "Cat", "S", "E", ModuleState.Improvable, StateLabels.Iyilestirilebilir, false,
                 Array.Empty<SettingDiffRow>(), Array.Empty<string>(), false, null, ModuleTier.Maintenance)
         };
         var backedUp = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -917,14 +937,14 @@ internal static class Program
         var (notAppliedState, notAppliedLabel) = NvidiaFvSvcModule.EvaluateServiceState(
             ServiceNative.StartTypeManual, running: true);
         Assert(notAppliedState == ModuleState.Improvable
-            && string.Equals(notAppliedLabel, "Varsayılan", StringComparison.Ordinal)
-            && !string.Equals(notAppliedLabel, "Aktif", StringComparison.OrdinalIgnoreCase),
-            $"FvSvc çalışırken (modül uygulanmamışken) etiket 'Varsayılan' olmalıydı; gerçek='{notAppliedLabel}'");
+            && string.Equals(notAppliedLabel, StateLabels.Iyilestirilebilir, StringComparison.Ordinal)
+            && !string.Equals(notAppliedLabel, StateLabels.Aktif, StringComparison.OrdinalIgnoreCase),
+            $"FvSvc çalışırken (modül uygulanmamışken) etiket 'İyileştirilebilir' olmalıydı; gerçek='{notAppliedLabel}'");
 
         var (appliedState, appliedLabel) = NvidiaFvSvcModule.EvaluateServiceState(
             ServiceNative.StartTypeDisabled, running: false);
-        Assert(appliedState == ModuleState.Optimal && string.Equals(appliedLabel, "Frenli", StringComparison.Ordinal),
-            $"FvSvc devre dışı + durdurulmuşken etiket 'Frenli' olmalıydı; gerçek='{appliedLabel}'");
+        Assert(appliedState == ModuleState.Optimal && string.Equals(appliedLabel, StateLabels.Aktif, StringComparison.Ordinal),
+            $"FvSvc devre dışı + durdurulmuşken etiket 'Aktif' olmalıydı; gerçek='{appliedLabel}'");
     }
 
     private static void Test24_EthernetEeeIntelNicKeysMatching()
@@ -1114,6 +1134,146 @@ internal static class Program
         var (mixOpt, _, mixToWrite) = OsServicesFastStartupModule.EvaluateState(0, unchecked((int)0x80000001), mixedStates);
         Assert(!mixOpt && mixToWrite.Count == 1 && mixToWrite[0].Name == "DiagTrack",
             $"Yalnızca DiagTrack yazma listesinde olmalıydı; gerçek=[{string.Join(",", mixToWrite.Select(x => x.Name))}]");
+    }
+
+    private static void Test30_BackupManagerDiagnosticLoggingAndRotation()
+    {
+        string prevLogDir = DiagnosticLog.OverrideDirectory ?? string.Empty;
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTick_Test30_{Guid.NewGuid():N}");
+        string isolatedLogDir = Path.Combine(tempRoot, "logs");
+        string isolatedBackupsDir = Path.Combine(tempRoot, "backups");
+        try
+        {
+            Directory.CreateDirectory(isolatedBackupsDir);
+            DiagnosticLog.OverrideDirectory = isolatedLogDir;
+
+            string corruptFile = Path.Combine(isolatedBackupsDir, "20261207_120000_broken.json");
+            File.WriteAllText(corruptFile, "{ bozuk json");
+
+            var bm = new BackupManager(isolatedBackupsDir);
+            var list = bm.ListBackups();
+            Assert(list.Count == 0, "Bozuk JSON yedek listesini çökertmemeli.");
+
+            string logPath = DiagnosticLog.CurrentLogPath;
+            Assert(File.Exists(logPath), "Bozuk JSON okuma hatası izole günlüğe yazılmalıydı.");
+            string logText = File.ReadAllText(logPath);
+            Assert(logText.Contains("BackupManager.ListBackups", StringComparison.Ordinal) && logText.Contains("[WARN]", StringComparison.Ordinal),
+                "Günlük kaydı [WARN] ve BackupManager.ListBackups etiketini içermeliydi.");
+
+            // Rotasyon kontrolü (>512 KB olduğunda .1 arşivine dönmeli)
+            File.WriteAllText(logPath, new string('X', 520 * 1024));
+            DiagnosticLog.Warn("Test30.Rotation", "rotasyon tetikleyici");
+            Assert(File.Exists(logPath + ".1"), "512 KB eşiği geçilince truetick.log.1 arşivi oluşmalıydı.");
+            Assert(new FileInfo(logPath).Length < 4096, "Yeni truetick.log rotasyon sonrası küçük başlamalıydı.");
+        }
+        finally
+        {
+            DiagnosticLog.OverrideDirectory = string.IsNullOrEmpty(prevLogDir) ? null : prevLogDir;
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test31_AppInfoSingleSourceVersion()
+    {
+        Assert(AppInfo.StripBuildMetadata("1.2.0-dev+abcdef123456") == "1.2.0-dev",
+            "AppInfo.StripBuildMetadata +commit ekini kırpmalıydı.");
+        Assert(AppInfo.StripBuildMetadata("1.2.0") == "1.2.0",
+            "AppInfo.StripBuildMetadata sade sürümü korumalıydı.");
+        Assert(!string.IsNullOrWhiteSpace(AppInfo.Version) && AppInfo.Version != "0.0.0",
+            $"AppInfo.Version geçerli bir sürüm döndürmeliydi; gerçek={AppInfo.Version}");
+        Assert(AppInfo.DisplayVersion == $"v{AppInfo.Version}",
+            $"AppInfo.DisplayVersion 'v' önekiyle eşleşmeliydi; gerçek={AppInfo.DisplayVersion}");
+        Assert(AppInfo.FullTitle == $"TrueTick v{AppInfo.Version}",
+            $"AppInfo.FullTitle hatalı: {AppInfo.FullTitle}");
+        Assert(!AppInfo.Version.Contains('+'),
+            $"AppInfo.Version commit eki içermemeli: {AppInfo.Version}");
+    }
+
+    private static void Test32_SafeRestartCommandBuilder()
+    {
+        var (exe, args) = TrueTick.MainWindow.BuildSafeRestartCommand(0);
+        Assert(exe == "shutdown" && args.Contains("/r /t 5", StringComparison.Ordinal) && !args.Contains("/t 0", StringComparison.Ordinal),
+            $"Güvenli yeniden başlatma en az 5 sn bekleme vermeliydi; gerçek={exe} {args}");
+
+        var (abortExe, abortArgs) = TrueTick.MainWindow.BuildAbortRestartCommand();
+        Assert(abortExe == "shutdown" && abortArgs == "/a",
+            $"İptal komutu 'shutdown /a' olmalıydı; gerçek={abortExe} {abortArgs}");
+    }
+
+    private static void Test33_FourStateVocabularyAndTitleJargonGuard()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test33_{Guid.NewGuid():N}");
+        try
+        {
+            var bm = new BackupManager(tempDir);
+            var engine = new OptimizationEngine(bm);
+            var hw = CreateMockHardware(isHetero: true, efficiencyClassCount: 2);
+            var statuses = engine.InspectAll(hw);
+
+            string[] forbiddenTitleTokens = { "(RSC)", "(MPO)", "NVMe", "CrashDump" };
+            foreach (var st in statuses)
+            {
+                Assert(StateLabels.Allowed.Contains(st.StateLabel),
+                    $"Modül '{st.Id}' geçersiz StateLabel döndürdü: '{st.StateLabel}'");
+                foreach (string token in forbiddenTitleTokens)
+                {
+                    Assert(!st.Title.Contains(token, StringComparison.OrdinalIgnoreCase),
+                        $"Modül başlığı '{st.Title}' yasaklı teknik kısaltma içeriyor: '{token}'");
+                }
+            }
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test34_ThemeHygieneAndFontScaleGuard()
+    {
+        // Deterministically locate src/TrueTick via TrueTick.csproj climbing from AppContext.BaseDirectory (CWD-independent)
+        string? dir = AppContext.BaseDirectory;
+        string? srcDir = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "TrueTick");
+            if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+            {
+                srcDir = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(srcDir is not null, "src/TrueTick/TrueTick.csproj bulunamadı.");
+
+        foreach (string csFile in Directory.GetFiles(srcDir!, "*.cs", SearchOption.AllDirectories))
+        {
+            if (csFile.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || csFile.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                continue;
+            string content = File.ReadAllText(csFile);
+            Assert(!content.Contains("MessageBox", StringComparison.Ordinal),
+                $"Beyaz MessageBox kullanımı tespit edildi: {csFile}");
+            Assert(!content.Contains("#59461E", StringComparison.OrdinalIgnoreCase),
+                $"Sabit #59461E hex tespit edildi: {csFile}");
+        }
+
+        var allowedFonts = new HashSet<string>(StringComparer.Ordinal) { "10", "11.5", "13", "15", "17" };
+        var fontRegex = new System.Text.RegularExpressions.Regex(@"(?:FontSize=""|Property=""FontSize""\s+Value="")([\d.]+)""");
+        foreach (string xamlFile in Directory.GetFiles(srcDir!, "*.xaml", SearchOption.AllDirectories))
+        {
+            if (xamlFile.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || xamlFile.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                continue;
+            string content = File.ReadAllText(xamlFile);
+            Assert(!content.Contains("#59461E", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(xamlFile).Equals("App.xaml", StringComparison.OrdinalIgnoreCase),
+                $"Sabit #59461E hex XAML içinde fırça dışı kullanıldı: {xamlFile}");
+            foreach (System.Text.RegularExpressions.Match m in fontRegex.Matches(content))
+            {
+                string sz = m.Groups[1].Value;
+                Assert(allowedFonts.Contains(sz),
+                    $"5 kademeli ölçek dışı FontSize='{sz}' bulundu: {xamlFile}");
+            }
+        }
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

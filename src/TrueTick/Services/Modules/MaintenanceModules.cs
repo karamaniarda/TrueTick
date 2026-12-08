@@ -52,7 +52,7 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
                 : $"{issueCount} bozuk eski sistem ayarı yedekle onarılmaya hazır.",
             EngineeringNote: "IoPageLockLimit=1 (bellek kilidi hatası), 100'den küçük fare/klavye giriş kuyruğu (paket düşüşü) ve bozuk GameDVR_DXGIHonorFSEWindowsCompatible=1 değerlerini yedek alarak onarır.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Temiz" : $"{issueCount} Sorun",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
             AutoRecommended: false, Tier: Tier,
             TradeoffNote: "Bakım modülüdür; otomatik önerilenler paketine dahil edilmez.",
@@ -146,7 +146,7 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
     };
 
     public string Id => ModuleId;
-    public string Title => "Güvenli Geçici Dosya & CrashDump Temizliği";
+    public string Title => "Güvenli Geçici Dosya Temizliği";
     public string Category => "Bakım";
     public ModuleTier Tier => ModuleTier.Maintenance;
     public bool RequiresAdmin => false;
@@ -229,7 +229,7 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
                 : $"Geçici klasörler temiz ({totalMb:0.#} MB).",
             EngineeringNote: "Yalnızca %LOCALAPPDATA%\\Temp ve %LOCALAPPDATA%\\CrashDumps içindeki kilitli olmayan dosyaları temizler. NVIDIA\\DXCache, AMD\\DxCache ve D3DSCache shader önbellekleri KESİNLİKLE hariç tutulur.",
             State: hasCleanable ? ModuleState.Improvable : ModuleState.Optimal,
-            StateLabel: hasCleanable ? $"{totalMb:0.#} MB" : "Temiz",
+            StateLabel: hasCleanable ? StateLabels.Iyilestirilebilir : StateLabels.Aktif,
             RequiresAdmin: false, DiffRows: rows, AffectedItems: Array.Empty<string>(),
             AutoRecommended: false, Tier: Tier,
             TradeoffNote: "Bakım modülüdür (geri alınmaz, geçici dosyalar kalıcı silinir); shader önbelleklerine dokunulmaz ve kullanımdaki dosyalar sessizce atlanır.",

@@ -66,7 +66,7 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
             ShortSummary: "Arka plan veri paylaşımını ve tarayıcı ön yükleme yükünü azaltır.",
             EngineeringNote: "Resmi grup politikaları ile Home/Pro'da AllowTelemetry<=1 (mevcut 0 ise korunur, Enterprise/Edu'da 0), DODownloadMode=0 ve Edge StartupBoost/BackgroundMode=0 ayarlar; Windows Update'i bozmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Frenli" : "Varsayılan",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

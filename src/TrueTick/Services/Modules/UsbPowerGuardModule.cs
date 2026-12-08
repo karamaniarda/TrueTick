@@ -34,7 +34,7 @@ public sealed class UsbPowerGuardModule : IOptimizationModule
             ShortSummary: "Fare, klavye ve kulaklıklarda USB uyku kesintisini önler.",
             EngineeringNote: "Prizde (AC) USB Selective Suspend ve USB 3 Link Power Management (d4e98f31-5ffe-4ce1-be31-1b38b384c009) değerlerini 0 yapar; pil (DC) ayarlarını korur.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: RequiresAdmin,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

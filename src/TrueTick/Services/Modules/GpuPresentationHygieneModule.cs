@@ -124,7 +124,7 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             ShortSummary: "Donanım grafik zamanlamasını ve akıcı oyun sunumunu düzenler.",
             EngineeringNote: "HwSchMode=2 (HAGS, yeniden başlatma sonrası etkinleşir), global Fullscreen Optimizations=0 (DX12 flip-model korur) ve yalnızca gerçek AMD dGPU veya laptop AMD GPU'da EnableUlps=0 ayarlar. NVIDIA ShadowPlay / Instant Replay (DwmDvrEnabledV1) kayıt tercihine dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? "Optimal" : "İyileştirilebilir",
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: RequiresAdmin,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),
