@@ -56,7 +56,8 @@ public sealed record OptimizationModuleStatus(
     string? TradeoffNote = null,
     bool HasBackup = false,
     bool IsDrifted = false,
-    string IconGlyph = "\uE9E9"
+    string IconGlyph = "\uE9E9",
+    bool IsHkcuLocked = false
 );
 
 public interface IOptimizationModule
@@ -66,6 +67,7 @@ public interface IOptimizationModule
     string Category { get; }
     ModuleTier Tier { get; }
     bool RequiresAdmin { get; }
+    bool WritesHkcu => false;
     string IconGlyph { get; }
 
     OptimizationModuleStatus Inspect(HardwareSnapshot hw);
@@ -248,6 +250,7 @@ internal static class ModuleHelpers
             bundleBackup.ServiceEntries.AddRange(staged.ServiceEntries);
             bundleBackup.ScheduledTaskEntries.AddRange(staged.ScheduledTaskEntries);
             bundleBackup.JsonFileEntries.AddRange(staged.JsonFileEntries);
+            bundleBackup.DisplayModeEntries.AddRange(staged.DisplayModeEntries);
             if (staged.RequiresAdmin) bundleBackup.RequiresAdmin = true;
         }
         else

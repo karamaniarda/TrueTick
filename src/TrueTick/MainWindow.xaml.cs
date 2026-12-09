@@ -118,6 +118,11 @@ public partial class MainWindow : Window
         SelectTab(0);
         OptimizationsViewControl.SelectTier(ModuleTier.Recommended);
         Activate();
+        if (_session.Elevation.IsCrossAccountElevation)
+        {
+            AppendLog($"[UYARI] {Strings.CrossAccountHkcuLockReason}");
+            ShowToast(Strings.CrossAccountHkcuLockReason, isError: false, isWarning: true);
+        }
         SafeAsync.Run("MainWindow.OnLoaded", () => RunFullRefreshAsync("Başlangıç taraması"), OnAsyncError, Dispatcher);
     }
 
@@ -162,7 +167,9 @@ public partial class MainWindow : Window
     private void UpdateRoleIndicator()
     {
         bool isAdmin = OptimizationEngine.IsAdministrator();
-        BadgeTopAdmin.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+        bool isCrossAccount = _session.Elevation.IsCrossAccountElevation;
+        BadgeTopCrossAccount.Visibility = isAdmin && isCrossAccount ? Visibility.Visible : Visibility.Collapsed;
+        BadgeTopAdmin.Visibility = isAdmin && !isCrossAccount ? Visibility.Visible : Visibility.Collapsed;
         BtnTopAdminPill.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -508,7 +515,10 @@ public partial class MainWindow : Window
         await RunExclusiveMutationAsync("__restore__", isRevert: true, async () =>
         {
             var sw = Stopwatch.StartNew();
-            var res = await Task.Run(() => _session.BackupManager.RestoreBackupFile(selected.FilePath, OptimizationEngine.IsAdministrator()));
+            var res = await Task.Run(() => _session.BackupManager.RestoreBackupFile(
+                selected.FilePath,
+                OptimizationEngine.IsAdministrator(),
+                _session.Elevation.IsCrossAccountElevation));
             sw.Stop();
 
             AppendLog($"Yedek Geri Yükle [{selected.ReadableModules}] ({sw.ElapsedMilliseconds} ms): {res.Message}");
@@ -521,7 +531,9 @@ public partial class MainWindow : Window
         await RunExclusiveMutationAsync("__restore_all__", isRevert: true, async () =>
         {
             var sw = Stopwatch.StartNew();
-            var res = await Task.Run(() => _session.BackupManager.RestoreAll(OptimizationEngine.IsAdministrator()));
+            var res = await Task.Run(() => _session.BackupManager.RestoreAll(
+                OptimizationEngine.IsAdministrator(),
+                _session.Elevation.IsCrossAccountElevation));
             sw.Stop();
 
             AppendLog($"Tümünü Eski Haline Döndür ({sw.ElapsedMilliseconds} ms): {res.Message}");
@@ -601,8 +613,8 @@ public partial class MainWindow : Window
         bool anyBusy = _session.BusyModuleId is not null;
         bool isApplicable = m.State != ModuleState.NotApplicable;
         BtnDetailApply.Content = m.Tier == ModuleTier.Maintenance ? Strings.CardRun : Strings.CardApply;
-        BtnDetailApply.IsEnabled = !anyBusy && isApplicable && m.State == ModuleState.Improvable;
-        BtnDetailRevert.IsEnabled = !anyBusy && isApplicable && (
+        BtnDetailApply.IsEnabled = !anyBusy && !m.IsHkcuLocked && isApplicable && m.State == ModuleState.Improvable;
+        BtnDetailRevert.IsEnabled = !anyBusy && !m.IsHkcuLocked && isApplicable && (
             m.Tier == ModuleTier.Maintenance ? m.HasBackup : (m.State == ModuleState.Optimal || m.HasBackup));
 
         DetailModalOverlay.Visibility = Visibility.Visible;
@@ -614,22 +626,87 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(actionKey)) return;
 
+        if (AdvisorEngine.TryParseFixHzActionKey(actionKey, out string deviceName))
+        {
+            SafeAsync.Run("MainWindow.FixDisplayHz", () => FixDisplayHzAsync(deviceName), OnAsyncError, Dispatcher);
+            return;
+        }
+
         switch (actionKey)
         {
-            case "open_display":
+            case AdvisorEngine.ActionRepairDrift:
+                SafeAsync.Run("MainWindow.RepairDrift", RepairDriftAsync, OnAsyncError, Dispatcher);
+                break;
+            case AdvisorEngine.ActionOpenDisplay:
                 TryLaunchUri("ms-settings:display", "Windows Ekran Ayarları açıldı.");
                 break;
-            case "open_storage":
+            case AdvisorEngine.ActionOpenStorage:
                 TryLaunchUri("ms-settings:storage", "Windows Depolama Ayarları açıldı.");
                 break;
-            case "open_startup":
+            case AdvisorEngine.ActionOpenStartup:
                 TryLaunchUri("ms-settings:startupapps", "Windows Başlangıç Uygulamaları açıldı.");
                 break;
-            case "go_optimizations":
+            case AdvisorEngine.ActionGoOptimizations:
                 SelectTab(1);
                 OptimizationsViewControl.SelectTier(ModuleTier.Recommended);
                 break;
         }
+    }
+
+    private async Task FixDisplayHzAsync(string deviceName)
+    {
+        var hw = _session.Hardware;
+        if (hw is null) return;
+
+        var display = hw.Displays.FirstOrDefault(d =>
+            string.Equals(d.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase));
+        string friendlyName = display?.FriendlyName ?? deviceName;
+
+        await RunExclusiveMutationAsync("__fix_hz__", isRevert: false, async () =>
+        {
+            var backend = new Win32DisplayModeBackend();
+            var result = await Task.Run(() => DisplayRefreshService.TryApplyWithConfirmationAsync(
+                backend: backend,
+                backupManager: _session.BackupManager,
+                deviceName: deviceName,
+                friendlyName: friendlyName,
+                isOnBattery: hw.IsOnBattery,
+                confirmPromptAsync: (prev, target, token) =>
+                {
+                    if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                        return Task.FromResult(DisplayConfirmDecision.Cancelled);
+
+                    var (confirmed, timedOut) = Dispatcher.Invoke(() =>
+                        ThemedDialog.ShowCountdownConfirm(
+                            owner: this,
+                            title: Strings.HzConfirmDialogTitle,
+                            message: Strings.HzConfirmDialogBodyFormat(friendlyName, prev.FrequencyHz, target.FrequencyHz),
+                            countdownSeconds: DisplayRefreshService.ConfirmationTimeoutSeconds,
+                            confirmText: Strings.HzConfirmKeepButton,
+                            cancelText: Strings.HzConfirmRevertButton,
+                            formatCountdown: Strings.HzConfirmCountdownFormat,
+                            cancellationToken: token));
+                    var decision = confirmed
+                        ? DisplayConfirmDecision.Confirmed
+                        : (timedOut ? DisplayConfirmDecision.TimedOut : DisplayConfirmDecision.Cancelled);
+                    return Task.FromResult(decision);
+                }));
+
+            AppendLog($"Yenileme Hızı [{friendlyName}]: {result.Message}");
+            if (result.Success)
+            {
+                ShowToast(result.Message, isError: false);
+                ShowPostActionBar(1, requiresReboot: false);
+            }
+            else if (result.Reverted)
+            {
+                ShowToast(result.Message, isError: false, isWarning: true);
+            }
+            else
+            {
+                ShowToast(result.Message, isError: true);
+            }
+        }, "Ekran yenileme hızı doğrulaması");
     }
 
     private void TryLaunchUri(string uri, string logMsg)

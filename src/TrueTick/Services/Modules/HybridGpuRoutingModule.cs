@@ -14,6 +14,7 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
     public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => false;
+    public bool WritesHkcu => true;
     public string IconGlyph => "\uE7F4";
 
     private sealed record ManagedAppTarget(string DisplayName, string RegistryValueName);

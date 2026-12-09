@@ -10,14 +10,16 @@ public sealed record GpuCardItemView(
     string DriverMeta
 );
 
-public sealed record SmartFindingView(
+public sealed record PriorityActionView(
     string IconGlyph,
     Brush IconColor,
+    Brush LeftStripeBrush,
     string Title,
     string Detail,
     string ActionLabel,
     string ActionKey,
-    Visibility ActionVisibility,
+    Visibility AccentActionVisibility,
+    Visibility StandardActionVisibility,
     Cursor CardCursor
 );
 
@@ -26,6 +28,12 @@ public sealed record ModuleCardView(
     string Title,
     string CategoryLabel,
     string ShortSummary,
+    ModuleAdviceKind AdviceKind,
+    string CautionNote,
+    Visibility CautionNoteVisibility,
+    string NotNeededReason,
+    Visibility NotNeededReasonVisibility,
+    bool IsHkcuLocked,
     Brush CardBorderBrush,
     Brush LeftStripeBrush,
     double CardOpacity,
@@ -58,21 +66,43 @@ internal static class ViewPresentationHelper
         ModuleTier tier,
         Func<string, Brush> resolveBrush)
     {
+        var tierMods = session.GetOrderedModulesForTier(tier);
+        return BuildModuleCardViewsFromList(session, tierMods, resolveBrush);
+    }
+
+    public static (List<ModuleCardView> Primary, List<ModuleCardView> NotNeeded) BuildPartitionedModuleCardViews(
+        AppSession session,
+        ModuleTier tier,
+        Func<string, Brush> resolveBrush)
+    {
+        var ordered = session.GetOrderedModulesForTier(tier);
+        var (primaryMods, notNeededMods) = AdvisorEngine.PartitionTierModules(ordered, session.Hardware);
+        return (
+            BuildModuleCardViewsFromList(session, primaryMods, resolveBrush),
+            BuildModuleCardViewsFromList(session, notNeededMods, resolveBrush));
+    }
+
+    private static List<ModuleCardView> BuildModuleCardViewsFromList(
+        AppSession session,
+        IReadOnlyList<OptimizationModuleStatus> mods,
+        Func<string, Brush> resolveBrush)
+    {
         var borderSubtle = resolveBrush("BorderSubtle");
         var borderAccent = resolveBrush("AccentSubtleBorder");
+        var borderWarn = resolveBrush("StatusWarnBorder");
         var accentBrush = resolveBrush("AccentBrush");
         var manualStripeBrush = resolveBrush("ManualStripeBrush");
         bool anyBusy = session.BusyModuleId is not null;
 
-        var tierMods = session.GetOrderedModulesForTier(tier);
-        return tierMods.Select(m =>
+        return mods.Select(m =>
         {
+            var advice = session.ClassifyModule(m);
             bool isThisBusy = string.Equals(session.BusyModuleId, m.Id, StringComparison.Ordinal);
             bool isRecentlyApplied = string.Equals(session.RecentlyAppliedModuleId, m.Id, StringComparison.Ordinal);
-            bool isApplicable = m.State != ModuleState.NotApplicable;
+            bool isApplicable = advice.Kind != ModuleAdviceKind.NotNeeded && m.State != ModuleState.NotApplicable;
 
-            bool canApply = !anyBusy && isApplicable && m.State == ModuleState.Improvable;
-            bool canRevert = !anyBusy && isApplicable && (
+            bool canApply = !anyBusy && !m.IsHkcuLocked && isApplicable && m.State == ModuleState.Improvable;
+            bool canRevert = !anyBusy && !m.IsHkcuLocked && isApplicable && (
                 m.Tier == ModuleTier.Maintenance
                     ? m.HasBackup
                     : (m.State == ModuleState.Optimal || m.HasBackup));
@@ -92,7 +122,7 @@ internal static class ViewPresentationHelper
 
             if (m.Tier == ModuleTier.Recommended && m.State == ModuleState.Improvable)
             {
-                if (m.AutoRecommended)
+                if (m.AutoRecommended && !m.IsHkcuLocked)
                 {
                     leftStripe = accentBrush;
                     packageText = Strings.CardPackage;
@@ -107,15 +137,32 @@ internal static class ViewPresentationHelper
                     packageBrush = manualStripeBrush;
                 }
             }
+            else if (advice.Kind == ModuleAdviceKind.Caution)
+            {
+                leftStripe = manualStripeBrush;
+            }
 
-            double cardOpacity = (m.State == ModuleState.Optimal || m.State == ModuleState.NotApplicable) ? 0.62 : 1.0;
+            double cardOpacity = (m.State == ModuleState.Optimal || advice.Kind == ModuleAdviceKind.NotNeeded) ? 0.62 : 1.0;
+
+            Brush cardBorder = m.State == ModuleState.Optimal
+                ? borderAccent
+                : (m.IsHkcuLocked ? borderWarn : borderSubtle);
+
+            string cautionNote = advice.Kind == ModuleAdviceKind.Caution ? (advice.CautionNote ?? string.Empty) : string.Empty;
+            string notNeededReason = advice.Kind == ModuleAdviceKind.NotNeeded ? (advice.NotNeededReason ?? string.Empty) : string.Empty;
 
             return new ModuleCardView(
                 Id: m.Id,
                 Title: m.Title,
                 CategoryLabel: m.Category,
                 ShortSummary: m.ShortSummary,
-                CardBorderBrush: m.State == ModuleState.Optimal ? borderAccent : borderSubtle,
+                AdviceKind: advice.Kind,
+                CautionNote: cautionNote,
+                CautionNoteVisibility: string.IsNullOrWhiteSpace(cautionNote) ? Visibility.Collapsed : Visibility.Visible,
+                NotNeededReason: notNeededReason,
+                NotNeededReasonVisibility: string.IsNullOrWhiteSpace(notNeededReason) ? Visibility.Collapsed : Visibility.Visible,
+                IsHkcuLocked: m.IsHkcuLocked,
+                CardBorderBrush: cardBorder,
                 LeftStripeBrush: leftStripe,
                 CardOpacity: cardOpacity,
                 PackageLabelText: packageText,
@@ -124,7 +171,7 @@ internal static class ViewPresentationHelper
                 DriftBadgeVisibility: m.IsDrifted ? Visibility.Visible : Visibility.Collapsed,
                 ApplyButtonVisibility: m.State == ModuleState.Improvable ? Visibility.Visible : Visibility.Collapsed,
                 OptimalControlsVisibility: m.State == ModuleState.Optimal ? Visibility.Visible : Visibility.Collapsed,
-                NotApplicableVisibility: m.State == ModuleState.NotApplicable ? Visibility.Visible : Visibility.Collapsed,
+                NotApplicableVisibility: advice.Kind == ModuleAdviceKind.NotNeeded ? Visibility.Visible : Visibility.Collapsed,
                 CanApply: canApply,
                 CanRevert: canRevert,
                 ApplyButtonText: applyLabel,
@@ -135,6 +182,13 @@ internal static class ViewPresentationHelper
 
     public static (string Header, string Body, bool IsAmberTone) BuildPersonalImpactGuidance(OptimizationModuleStatus m)
     {
+        if (m.IsHkcuLocked)
+        {
+            return (Strings.CrossAccountAdminBadge,
+                Strings.CrossAccountHkcuLockReason,
+                true);
+        }
+
         if (m.State == ModuleState.NotApplicable)
         {
             return ("Bu cihazda gerekmez",

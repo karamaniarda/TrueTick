@@ -13,6 +13,7 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
     public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
+    public bool WritesHkcu => true;
     public string IconGlyph => "\uE7F8";
 
     /// <summary>

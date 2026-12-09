@@ -47,6 +47,14 @@
                                        Foreground="{StaticResource TextSecondary}"
                                        TextWrapping="Wrap"
                                        Margin="0,3,0,0"/>
+
+                            <TextBlock Text="{Binding CautionNote}"
+                                       Visibility="{Binding CautionNoteVisibility}"
+                                       ToolTip="{Binding CautionNote}"
+                                       FontSize="10"
+                                       Foreground="{StaticResource StatusWarnFg}"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,4,0,0"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

@@ -61,6 +61,22 @@
                                        Foreground="{StaticResource TextSecondary}"
                                        TextWrapping="Wrap"
                                        Margin="0,3,0,0"/>
+
+                            <TextBlock Text="{Binding CautionNote}"
+                                       Visibility="{Binding CautionNoteVisibility}"
+                                       ToolTip="{Binding CautionNote}"
+                                       FontSize="10"
+                                       Foreground="{StaticResource StatusWarnFg}"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,4,0,0"/>
+
+                            <TextBlock Text="{Binding NotNeededReason}"
+                                       Visibility="{Binding NotNeededReasonVisibility}"
+                                       ToolTip="{Binding NotNeededReason}"
+                                       FontSize="10"
+                                       Foreground="{StaticResource TextMuted}"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,4,0,0"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -184,17 +200,56 @@
                    TextTrimming="CharacterEllipsis"
                    Margin="2,0,0,8"/>
 
-        <!-- 2 Sütunlu Kart Izgarası (Kendi içinde dikey kaydırma: Auto) -->
+        <!-- 2 Sütunlu Kart Izgarası + Kapalı "Sistemin için gerekmez (N)" Bölümü -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl x:Name="LstActiveTierModules"
-                          ItemTemplate="{StaticResource OptModuleCardTemplate}"
-                          Margin="0,0,-8,0">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Columns="2" VerticalAlignment="Top"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-            </ItemsControl>
+            <StackPanel>
+                <ItemsControl x:Name="LstActiveTierModules"
+                              ItemTemplate="{StaticResource OptModuleCardTemplate}"
+                              Margin="0,0,-8,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2" VerticalAlignment="Top"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <StackPanel x:Name="PanelNotNeededSection" Visibility="Collapsed" Margin="0,6,0,6">
+                    <Button x:Name="BtnToggleNotNeeded"
+                            Style="{StaticResource StandardButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="10,6"
+                            Margin="0,0,0,7"
+                            Click="BtnToggleNotNeeded_Click">
+                        <DockPanel LastChildFill="True">
+                            <TextBlock x:Name="TxtNotNeededChevron"
+                                       DockPanel.Dock="Right"
+                                       Text="&#xE70D;"
+                                       FontFamily="{StaticResource IconFont}"
+                                       FontSize="10"
+                                       Foreground="{StaticResource TextMuted}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtNotNeededHeader"
+                                       Text=""
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Button>
+
+                    <ItemsControl x:Name="LstNotNeededModules"
+                                  Visibility="Collapsed"
+                                  ItemTemplate="{StaticResource OptModuleCardTemplate}"
+                                  Margin="0,0,-8,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" VerticalAlignment="Top"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </UserControl>

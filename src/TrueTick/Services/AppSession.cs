@@ -22,10 +22,12 @@ public sealed class AppSession
 
     public BackupManager BackupManager { get; }
     public OptimizationEngine Engine { get; }
+    public ElevationContext Elevation => Engine.ActiveElevation;
 
     public HardwareSnapshot? Hardware { get; private set; }
     public IReadOnlyList<OptimizationModuleStatus> Modules { get; private set; } = Array.Empty<OptimizationModuleStatus>();
     public IReadOnlyDictionary<string, OptimizationModuleStatus> ModuleMap => _moduleMap;
+    public OverviewBriefing? Briefing { get; private set; }
     public IReadOnlyList<string> LastProofLines { get; private set; } = Array.Empty<string>();
 
     public bool IsScanning { get; private set; }
@@ -53,6 +55,7 @@ public sealed class AppSession
         if (recomputeSortOrder || _cachedTierOrder.Count == 0)
             RebuildCachedTierOrder(Modules);
 
+        Briefing = AdvisorEngine.BuildOverviewBriefing(Hardware, Modules, Elevation);
         RaiseChanged();
     }
 
@@ -87,7 +90,10 @@ public sealed class AppSession
         OptimizationEngine.CalculateSafeBaselineProgress(Modules);
 
     public List<OptimizationModuleStatus> GetDriftedModules() =>
-        Modules.Where(m => m.IsDrifted && m.Tier != ModuleTier.Maintenance).ToList();
+        Modules.Where(m => m.IsDrifted && m.Tier != ModuleTier.Maintenance && !m.IsHkcuLocked).ToList();
+
+    public ModuleAdvice ClassifyModule(OptimizationModuleStatus module) =>
+        AdvisorEngine.ClassifyModule(module, Hardware);
 
     public void SetScanning(bool isScanning)
     {

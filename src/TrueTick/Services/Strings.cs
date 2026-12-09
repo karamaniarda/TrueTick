@@ -65,9 +65,60 @@ public static class Strings
     public const string OverviewScanningButton = "Taranıyor...";
     public const string OverviewScanToolTip = "Donanım ve sistem durumunu tara (F5 / Ctrl+R)";
     public const string OverviewSmartFindingsTitle = "Akıllı Bulgular";
+    public const string OverviewPriorityActionsTitle = "Öncelikli Eylemler";
     public const string OverviewNoFindings = "Kritik bulgu yok — sistem yapılandırması dengeli.";
     public const string OverviewReportCopiedToast = "Teşhis raporu panoya kopyalandı.";
     public const string OverviewReportCopiedLog = "Sistem teşhis raporu (Markdown) panoya kopyalandı.";
+
+    // Farklı Hesap HKCU Kilidi
+    public const string CrossAccountAdminBadge = "Farklı Yönetici";
+    public const string CrossAccountHkcuLockReason = "Uygulama farklı bir yönetici hesabıyla yükseltildiği için kullanıcı profili (HKCU) ayarları güvenlik amacıyla kilitlendi.";
+    public const string CrossAccountCardLockNote = "Farklı yönetici hesabı nedeniyle kullanıcı ayarları kilitli.";
+    public const string CrossAccountBundleWarning = "Farklı yönetici hesabı etkin: kullanıcı ayarlarını yazan modüller güvenlik amacıyla atlandı.";
+    public const string CrossAccountBackupBlocked = "Farklı yönetici hesabı etkinken kullanıcı profili (HKCU) yedekleri geri yüklenemez.";
+
+    // Refleksif Brifing & Öncelikli Eylemler (AdvisorEngine)
+    public const string BriefingHeadlineOptimal = "Sistemin dengeli ve oyuna hazır";
+    public const string BriefingCrossAccountTitle = "Farklı yönetici hesabı algılandı";
+    public const string BriefingCrossAccountDetail = "Kullanıcı profili ayarlarını değiştiren modüller, yanlış hesaba yazmamak için kilitlendi; yalnızca makine düzeyi ayarlar açık.";
+    public const string BriefingDriftDetail = "Windows veya sürücü güncellemesi sonrası bazı kayıtlı ayarlar varsayılana dönmüş; tek tıkla yeniden hizalayabilirsin.";
+    public const string BriefingImprovableDetail = "Bu bilgisayarın donanımına uygun, yedekli ve tek tıkla geri alınabilir temel ayarlar hazır.";
+    public const string BriefingGoOptimizationsAction = "Optimizasyonlara Git";
+
+    // Kart İçi Tek Satırlık Uyarı Notları (Caution — sıfır teknik kısaltma / kayıt yolu / uygulama adı)
+    public const string CautionHybridGpuDesktop = "Masaüstü sistemde monitör harici karta bağlı olduğu için elle bırakıldı.";
+    public const string CautionAudioSuiteDetected = "Ses efekti yazılımı tespit edildi; kişisel ses profiliniz etkilenebilir.";
+    public const string CautionDualCcdX3d = "Çift çekirdek kümesi mimarisi nedeniyle otomatik paketten çıkarıldı.";
+    public const string CautionLowVramOrIgpu = "Grafik belleği eşiği nedeniyle otomatik paketten çıkarıldı.";
+    public const string CautionThreeTierCpu = "Üç katmanlı işlemci mimarisi nedeniyle elle onay gerektirir.";
+    public const string CautionGlobalTimer = "Pil ömrünü ve boşta güç tüketimini hafifçe artırabilir.";
+    public const string CautionNvidiaFrameView = "Sürücü performans katmanı kapalı kalır; yeniden başlatma gerekir.";
+    public const string CautionNetRsc = "Yüksek indirme hızlarında işlemci kullanımı hafifçe artabilir.";
+    public const string CautionWin11AiWidgets = "Görev çubuğu araçlar paneli ve yapay zeka özellikleri kapanır.";
+    public const string CautionDwmMpo = "Yalnızca pencereli ekran takılması yaşıyorsanız uygulayın.";
+    public const string CautionCoreParking = "Masaüstü güç tüketimi ve boşta sıcaklık artabilir.";
+    public const string CautionFastStartup = "Açılış süresi birkaç saniye uzayabilir; yeniden başlatma gerekir.";
+    public const string CautionTelemetryEdge = "Arka plan tarayıcı hızlandırma ve sistem telemetrisi kısıtlanır.";
+    public const string CautionGenericManual = "Donanım veya kullanım tercihi nedeniyle uygulamadan önce ⓘ detayını inceleyin.";
+
+    // "Sistemin için gerekmez (N)" Gerekçeleri (NotNeeded)
+    public const string NotNeededHybridCpu = "Bu işlemci tek tip çekirdek mimarisine sahip olduğu için gerekmez.";
+    public const string NotNeededHybridGpu = "Sistemde tek ekran kartı bulunduğu için gerekmez.";
+    public const string NotNeededDiskType = "Sistem diski bu güç yönetimini gerektirmiyor.";
+    public const string NotNeededNoEthernet = "Aktif kablolu ağ bağdaştırıcısı bulunmadığı için gerekmez.";
+    public const string NotNeededNoAudioEndpoint = "Varsayılan ses çıkış aygıtı tespit edilmediği için gerekmez.";
+    public const string NotNeededNoNvidiaService = "İlgili ekran kartı servisi sistemde kurulu değil.";
+    public const string NotNeededLaptopBattery = "Dizüstü pil ömrü ve sıcaklık dengesi için uygulanmaz.";
+    public const string NotNeededHardwareMismatch = "Bu bilgisayarın donanım yapısına uygun olmadığı için gerekmez.";
+
+    // 15 Saniye Geri Sayımlı Tek Tık Hz Düzeltme
+    public const string HzBackupTitle = "Ekran Yenileme Hızı";
+    public const string HzConfirmDialogTitle = "TrueTick — Yenileme Hızı Onayı";
+    public const string HzConfirmKeepButton = "Değişikliği Koru";
+    public const string HzConfirmRevertButton = "Geri Al";
+    public const string HzBatteryBlocked = "Cihaz pilde çalışırken yenileme hızı değişikliği uygulanmaz.";
+    public const string HzDeviceNotFound = "Hedef ekran aygıtı bulunamadı.";
+    public const string HzCurrentModeUnavailable = "Mevcut ekran modu okunamadı.";
 
     // Optimizasyon Sekmesi
     public const string TierRecommendedLabel = "Önerilen";
@@ -143,6 +194,66 @@ public static class Strings
         $"İşlem sırasında beklenmeyen hata: {message}";
     public static string RestartFailedToastFormat(string message) =>
         $"Yeniden başlatma başlatılamadı: {message}";
+
+    public static string CrossAccountHkcuBlockedMessage(string moduleTitle) =>
+        $"'{moduleTitle}' farklı yönetici hesabı nedeniyle kilitli. Kullanıcı profili ayarlarını değiştirmek için TrueTick'i kendi hesabınızla çalıştırın.";
+
+    public static string BriefingHeadlineAttention(int shownCount, int totalCount) =>
+        totalCount > shownCount
+            ? $"Sistemin için öne çıkan {shownCount} öncelikli eylem (toplam {totalCount} bulgu)"
+            : $"Sistemin için {shownCount} öncelikli eylem";
+
+    public static string BriefingSummaryOptimal(string deviceType, int ready, int total) =>
+        $"{deviceType} • Güvenli Temel {ready}/{total} hazır • Kritik darboğaz tespit edilmedi.";
+
+    public static string BriefingSummaryAttention(string deviceType, bool isOnBattery, int ready, int total) =>
+        isOnBattery
+            ? $"{deviceType} (Pilde) • Güvenli Temel {ready}/{total} hazır • Öncelikli öneriler aşağıda listelendi."
+            : $"{deviceType} • Güvenli Temel {ready}/{total} hazır • Öncelikli öneriler aşağıda listelendi.";
+
+    public static string BriefingDisplayUnderclockTitle(string friendlyName) =>
+        $"Ekran düşük yenileme hızında: {friendlyName}";
+
+    public static string BriefingDisplayUnderclockDetail(int currentHz, int maxHz) =>
+        $"Şu an {currentHz} Hz çalışıyor; ekran {maxHz} Hz destekliyor. Tek tıkla uygulanır, 15 sn içinde onaylamazsan otomatik geri döner.";
+
+    public static string BriefingDisplayFixAction(int maxHz) => $"{maxHz} Hz Yap";
+
+    public static string BriefingDriftTitle(int count) => $"{count} kayıtlı ayar varsayılana dönmüş";
+
+    public static string BriefingImprovableTitle(int count) => $"{count} önerilen optimizasyon uygulanabilir";
+
+    public static string NotNeededSectionHeaderFormat(int count) => $"Sistemin için gerekmez ({count})";
+
+    public static string OverviewScanMetaFormat(DateTime scannedAt, long elapsedMs) =>
+        $"Son tarama: {scannedAt:HH:mm:ss} ({elapsedMs} ms)";
+
+    public static string HzConfirmDialogBodyFormat(string friendlyName, int prevHz, int targetHz) =>
+        $"{friendlyName} yenileme hızı {prevHz} Hz → {targetHz} Hz olarak değiştirildi.\n\nGörüntü net ve kararlı görünüyorsa bu değişikliği koruyun.";
+
+    public static string HzConfirmCountdownFormat(int remainingSeconds) =>
+        $"{remainingSeconds} saniye içinde onaylamazsanız eski yenileme hızına otomatik dönülecek.";
+
+    public static string HzAlreadyMaxFormat(int currentHz) =>
+        $"Ekran zaten mevcut çözünürlükteki en yüksek yenileme hızında ({currentHz} Hz).";
+
+    public static string HzTestFailedFormat(int targetHz) =>
+        $"Görüntü sürücüsü {targetHz} Hz modunu test aşamasında reddetti; değişiklik yapılmadı.";
+
+    public static string HzApplyFailedFormat(int targetHz) =>
+        $"Ekran {targetHz} Hz moduna geçirilemedi; mevcut ayar korundu.";
+
+    public static string HzPersistFailedRevertedFormat(int previousHz) =>
+        $"Kalıcı kayıt başarısız oldu; ekran {previousHz} Hz moduna geri döndürüldü.";
+
+    public static string HzConfirmedFormat(int prevHz, int targetHz) =>
+        $"Yenileme hızı {prevHz} Hz → {targetHz} Hz olarak kalıcı uygulandı ve yedeklendi.";
+
+    public static string HzTimedOutRevertedFormat(int previousHz) =>
+        $"15 saniye içinde onay verilmedi; ekran otomatik olarak {previousHz} Hz moduna döndürüldü.";
+
+    public static string HzCancelledRevertedFormat(int previousHz) =>
+        $"İşlem iptal edildi; ekran {previousHz} Hz moduna geri döndürüldü.";
 
     /// <summary>
     /// Birim testlerinin doğrulayacağı temel metin anahtarları sözlüğü.

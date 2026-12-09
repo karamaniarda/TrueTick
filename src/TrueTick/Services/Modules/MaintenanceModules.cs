@@ -20,6 +20,7 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
     public string Category => "Bakım";
     public ModuleTier Tier => ModuleTier.Maintenance;
     public bool RequiresAdmin => true;
+    public bool WritesHkcu => true;
     public string IconGlyph => "\uE90F";
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)

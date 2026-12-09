@@ -9,6 +9,7 @@ public partial class OptimizationsView : UserControl
 {
     private AppSession? _session;
     private ModuleTier _activeTier = ModuleTier.Recommended;
+    private bool _notNeededExpanded;
 
     public event Action<string>? ApplyModuleRequested;
     public event Action<string>? RevertModuleRequested;
@@ -36,6 +37,7 @@ public partial class OptimizationsView : UserControl
     public void SelectTier(ModuleTier tier)
     {
         _activeTier = tier == ModuleTier.Optional ? ModuleTier.Optional : ModuleTier.Recommended;
+        _notNeededExpanded = false;
         ApplyTierPillStyle(BtnTierRecommended, _activeTier == ModuleTier.Recommended);
         ApplyTierPillStyle(BtnTierOptional, _activeTier == ModuleTier.Optional);
         TxtTierGuidance.Text = _activeTier == ModuleTier.Recommended
@@ -70,7 +72,7 @@ public partial class OptimizationsView : UserControl
         TxtOptBaseline.Text = Strings.BaselineProgressFormat(ready, total);
         PbOptBaseline.Value = total > 0 ? Math.Round(100.0 * ready / total, 1) : 100.0;
 
-        int autoImprovable = mods.Count(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && m.State == ModuleState.Improvable);
+        int autoImprovable = mods.Count(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && !m.IsHkcuLocked && m.State == ModuleState.Improvable);
         BtnApplyRecommended.IsEnabled = autoImprovable > 0 && _session.BusyModuleId is null;
         BtnApplyRecommended.ToolTip = OptimizationEngine.BuildRecommendedApplyToolTip(mods);
 
@@ -91,10 +93,37 @@ public partial class OptimizationsView : UserControl
         if (_session is null)
             return;
 
-        LstActiveTierModules.ItemsSource = ViewPresentationHelper.BuildModuleCardViews(
+        var (primary, notNeeded) = ViewPresentationHelper.BuildPartitionedModuleCardViews(
             _session,
             _activeTier,
             key => (Brush)FindResource(key));
+
+        LstActiveTierModules.ItemsSource = primary;
+
+        if (notNeeded.Count > 0)
+        {
+            TxtNotNeededHeader.Text = Strings.NotNeededSectionHeaderFormat(notNeeded.Count);
+            LstNotNeededModules.ItemsSource = notNeeded;
+            PanelNotNeededSection.Visibility = Visibility.Visible;
+            UpdateNotNeededExpansionVisuals();
+        }
+        else
+        {
+            PanelNotNeededSection.Visibility = Visibility.Collapsed;
+            LstNotNeededModules.ItemsSource = null;
+        }
+    }
+
+    private void UpdateNotNeededExpansionVisuals()
+    {
+        LstNotNeededModules.Visibility = _notNeededExpanded ? Visibility.Visible : Visibility.Collapsed;
+        TxtNotNeededChevron.Text = _notNeededExpanded ? "\uE70E" : "\uE70D";
+    }
+
+    private void BtnToggleNotNeeded_Click(object sender, RoutedEventArgs e)
+    {
+        _notNeededExpanded = !_notNeededExpanded;
+        UpdateNotNeededExpansionVisuals();
     }
 
     private void ApplyTierPillStyle(Button btn, bool active)

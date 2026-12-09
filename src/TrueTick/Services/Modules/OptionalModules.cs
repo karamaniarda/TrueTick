@@ -319,6 +319,7 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
 {
     public const string ModuleId = "win11_ai_widgets_brake";
     private const string WindowsAiPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI";
+    private const string DshPolicyKey = @"SOFTWARE\Policies\Microsoft\Dsh";
     private const string ExplorerAdvKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     private const string AiFabricService = "WSAIFabricSvc";
 
@@ -327,6 +328,7 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
     public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
+    public bool WritesHkcu => false;
     public string IconGlyph => "\uE945";
 
     internal static (bool Optimal, bool ShouldWriteAiService, SettingDiffRow? AiServiceRow) EvaluateState(
@@ -334,7 +336,8 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         int? aiData,
         int? taskbarDa,
         bool hasAiSvc,
-        int? aiSvcStart)
+        int? aiSvcStart,
+        int? allowNewsAndInterests = null)
     {
         bool aiCompliant = true;
         bool shouldWriteAi = false;
@@ -352,9 +355,14 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
                 $@"SCM\{AiFabricService}");
         }
 
+        // Birincil Widgets anahtarı resmi HKLM makine politikasıdır (AllowNewsAndInterests = 0).
+        // HKCU\...\TaskbarDa en-iyi-çaba olduğu için ACL/UCPD nedeniyle atlandığında sahte [DRIFT] üretmez.
+        bool widgetsCompliant = allowNewsAndInterests == 0
+            || (!allowNewsAndInterests.HasValue && taskbarDa == 0);
+
         bool optimal = clickToDo == 1
             && aiData == 1
-            && taskbarDa == 0
+            && widgetsCompliant
             && aiCompliant;
 
         return (optimal, shouldWriteAi, aiRow);
@@ -364,17 +372,19 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
     {
         int? clickToDo = ModuleHelpers.ReadRegDword("HKLM", WindowsAiPolicyKey, "DisableClickToDo");
         int? aiData = ModuleHelpers.ReadRegDword("HKLM", WindowsAiPolicyKey, "DisableAIDataAnalysis");
+        int? allowNews = ModuleHelpers.ReadRegDword("HKLM", DshPolicyKey, "AllowNewsAndInterests");
         int? taskbarDa = ModuleHelpers.ReadRegDword("HKCU", ExplorerAdvKey, "TaskbarDa");
         bool hasAiSvc = ServiceNative.ServiceExists(AiFabricService);
         int? aiSvcStart = hasAiSvc ? ServiceNative.GetServiceStartType(AiFabricService) : null;
 
-        var (optimal, _, aiRow) = EvaluateState(clickToDo, aiData, taskbarDa, hasAiSvc, aiSvcStart);
+        var (optimal, _, aiRow) = EvaluateState(clickToDo, aiData, taskbarDa, hasAiSvc, aiSvcStart, allowNews);
 
         var rows = new List<SettingDiffRow>
         {
             new("DisableClickToDo", clickToDo?.ToString() ?? "Varsayılan (0)", "1 (Kapalı)", $@"HKLM\{WindowsAiPolicyKey}"),
             new("DisableAIDataAnalysis (Recall)", aiData?.ToString() ?? "Varsayılan (0)", "1 (Kapalı)", $@"HKLM\{WindowsAiPolicyKey}"),
-            new("TaskbarDa (Widgets)", taskbarDa?.ToString() ?? "Varsayılan (1)", "0 (Kapalı)", $@"HKCU\{ExplorerAdvKey}")
+            new("AllowNewsAndInterests (Widgets Politikası)", allowNews?.ToString() ?? "Varsayılan (1)", "0 (Kapalı)", $@"HKLM\{DshPolicyKey}"),
+            new("TaskbarDa (En İyi Çaba)", taskbarDa?.ToString() ?? "Varsayılan (1)", allowNews == 0 ? "Makine politikasıyla kapalı" : "0 (En iyi çaba)", $@"HKCU\{ExplorerAdvKey}")
         };
         if (aiRow is not null)
             rows.Add(aiRow);
@@ -382,7 +392,7 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
             ShortSummary: "Arka plan yapay zeka ve araçlar paneli bellek yükünü kapatır.",
-            EngineeringNote: "Yalnızca resmi grup politikası anahtarlarını ve WSAIFabricSvc başlangıç türünü (Elle) düzenler; TrustedInstaller ACL sahipliğine asla dokunmaz.",
+            EngineeringNote: "Widgets için birincil olarak resmi HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh\\AllowNewsAndInterests=0 makine politikasını uygular; HKCU\\...\\TaskbarDa yalnızca en-iyi-çaba yazılır ve ACL/UCPD korumasıyla atlansa bile drift sayılmaz. WSAIFabricSvc başlangıç türü Elle yapılır (Devre Dışı korunur).",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
@@ -405,6 +415,7 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
 
         int appliedCount = 0;
         bool taskbarSkippedByAcl = false;
+        bool taskbarSkippedByCrossAccount = ElevationGuard.Current.IsCrossAccountElevation;
         var appliedParts = new List<string>();
 
         try
@@ -429,18 +440,38 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
             }
             catch (UnauthorizedAccessException) when (isAdmin) { }
 
-            // Isolated try/catch for HKCU\...\Explorer\Advanced\TaskbarDa — ACL lock on Home/OEM builds must NOT abort WSAIFabricSvc or backup!
+            // Birincil Widgets makine politikası: HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0
             try
             {
-                var taskbarBackup = BackupManager.CaptureRegistryValue("HKCU", ExplorerAdvKey, "TaskbarDa", false, Id);
-                ModuleHelpers.WriteRegDword("HKCU", ExplorerAdvKey, "TaskbarDa", 0);
-                staged.RegistryEntries.Add(taskbarBackup);
-                appliedParts.Add("TaskbarDa=0");
+                var dshBackup = BackupManager.CaptureRegistryValue("HKLM", DshPolicyKey, "AllowNewsAndInterests", false, Id);
+                ModuleHelpers.WriteRegDword("HKLM", DshPolicyKey, "AllowNewsAndInterests", 0);
+                staged.RegistryEntries.Add(dshBackup);
+                appliedParts.Add("AllowNewsAndInterests=0");
                 appliedCount++;
             }
-            catch (UnauthorizedAccessException)
+            catch (UnauthorizedAccessException) when (isAdmin) { }
+
+            // HKCU\...\Explorer\Advanced\TaskbarDa yalnızca en-iyi-çaba; farklı yönetici hesabında veya ACL/UCPD kilidinde atlanır ve drift üretmez.
+            if (!taskbarSkippedByCrossAccount)
             {
-                taskbarSkippedByAcl = true;
+                try
+                {
+                    var taskbarBackup = BackupManager.CaptureRegistryValue("HKCU", ExplorerAdvKey, "TaskbarDa", false, Id);
+                    ModuleHelpers.WriteRegDword("HKCU", ExplorerAdvKey, "TaskbarDa", 0);
+                    staged.RegistryEntries.Add(taskbarBackup);
+                    appliedParts.Add("TaskbarDa=0");
+                    appliedCount++;
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    taskbarSkippedByAcl = true;
+                    DiagnosticLog.Debug("Win11AiWidgetsBrake.TaskbarDaSkipped", ex, "TaskbarDa ACL/UCPD nedeniyle atlandı");
+                }
+                catch (System.Security.SecurityException ex)
+                {
+                    taskbarSkippedByAcl = true;
+                    DiagnosticLog.Debug("Win11AiWidgetsBrake.TaskbarDaSkipped", ex, "TaskbarDa güvenlik kısıtı nedeniyle atlandı");
+                }
             }
 
             if (hasAiSvc)
@@ -468,9 +499,12 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
             }
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add($"Win11 AI & Widgets: {string.Join(", ", appliedParts)}" + (taskbarSkippedByAcl ? " (TaskbarDa ACL koruması nedeniyle atlandı)" : ""));
-            string msg = taskbarSkippedByAcl
-                ? "Windows 11 AI politikaları uygulandı; Windows/ACL koruması nedeniyle TaskbarDa (Widgets) anahtarı atlandı."
+            string skipSuffix = taskbarSkippedByCrossAccount
+                ? " (Farklı yönetici hesabı nedeniyle TaskbarDa atlandı; HKLM politikası etkin)"
+                : (taskbarSkippedByAcl ? " (TaskbarDa ACL/UCPD nedeniyle atlandı; HKLM politikası etkin)" : "");
+            proofLines?.Add($"Win11 AI & Widgets: {string.Join(", ", appliedParts)}{skipSuffix}");
+            string msg = taskbarSkippedByAcl || taskbarSkippedByCrossAccount
+                ? "Windows 11 AI ve Widgets makine politikası (AllowNewsAndInterests=0) uygulandı; kullanıcı katmanı TaskbarDa güvenli biçimde atlandı."
                 : "Windows 11 AI ve Widgets arka plan politikaları uygulandı.";
             return new OperationResult(true, msg, RequiresElevation: false, BackupFilePath: savedPath);
         }
@@ -493,7 +527,15 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
 
         ModuleHelpers.DeleteRegValue("HKLM", WindowsAiPolicyKey, "DisableClickToDo");
         ModuleHelpers.DeleteRegValue("HKLM", WindowsAiPolicyKey, "DisableAIDataAnalysis");
-        ModuleHelpers.WriteRegDword("HKCU", ExplorerAdvKey, "TaskbarDa", 1);
+        ModuleHelpers.DeleteRegValue("HKLM", DshPolicyKey, "AllowNewsAndInterests");
+        if (!ElevationGuard.Current.IsCrossAccountElevation)
+        {
+            try { ModuleHelpers.WriteRegDword("HKCU", ExplorerAdvKey, "TaskbarDa", 1); }
+            catch (UnauthorizedAccessException ex)
+            {
+                DiagnosticLog.Debug("Win11AiWidgetsBrake.RevertTaskbarDaSkipped", ex);
+            }
+        }
         return new OperationResult(true, "Windows 11 AI ve Widgets ayarları varsayılana döndürüldü.");
     }
 }

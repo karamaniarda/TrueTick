@@ -45,8 +45,8 @@ public partial class App : Application
             return;
         }
 
-        bool isElevating = e.Args is not null
-            && e.Args.Any(a => string.Equals(a, "--elevating", StringComparison.OrdinalIgnoreCase));
+        var (isElevating, _) = ElevationGuard.ParseCommandLineArgs(e.Args);
+        _ = ElevationGuard.InitializeFromArgs(e.Args);
 
         if (!TryAcquireSingleInstanceMutex(isElevating))
         {

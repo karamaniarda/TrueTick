@@ -57,6 +57,18 @@ public sealed class JsonFileBackupEntry
     public string? SourceModuleId { get; set; }
 }
 
+public sealed class DisplayModeBackupEntry
+{
+    public string DeviceName { get; set; } = string.Empty;
+    public string FriendlyName { get; set; } = string.Empty;
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public int BitsPerPel { get; set; }
+    public int OriginalHz { get; set; }
+    public int TargetHz { get; set; }
+    public string? SourceModuleId { get; set; }
+}
+
 public sealed class OptimizationBackup
 {
     public string Id { get; set; } = string.Empty;
@@ -69,13 +81,15 @@ public sealed class OptimizationBackup
     public List<ServiceStartTypeBackupEntry> ServiceEntries { get; set; } = new();
     public List<ScheduledTaskBackupEntry> ScheduledTaskEntries { get; set; } = new();
     public List<JsonFileBackupEntry> JsonFileEntries { get; set; } = new();
+    public List<DisplayModeBackupEntry> DisplayModeEntries { get; set; } = new();
 
     public int TotalEntryCount =>
         (RegistryEntries?.Count ?? 0)
         + (PowerCfgEntries?.Count ?? 0)
         + (ServiceEntries?.Count ?? 0)
         + (ScheduledTaskEntries?.Count ?? 0)
-        + (JsonFileEntries?.Count ?? 0);
+        + (JsonFileEntries?.Count ?? 0)
+        + (DisplayModeEntries?.Count ?? 0);
 }
 
 public sealed record BackupSummary(
@@ -455,7 +469,8 @@ public sealed class BackupManager
         ["desktop_core_parking_off"] = "Çekirdek Park Etme Kapalı",
         ["os_services_faststartup"] = "Hızlı Başlatma & Sistem Servisleri",
         ["broken_tweak_repair"] = "Bozuk Eski Ayar Onarıcı",
-        ["safe_temp_cleanup"] = "Güvenli Geçici Dosya Temizliği"
+        ["safe_temp_cleanup"] = "Güvenli Geçici Dosya Temizliği",
+        ["display_refresh_rate"] = "Ekran Yenileme Hızı"
     };
 
     internal static string BuildReadableModulesSummary(OptimizationBackup data)
@@ -477,6 +492,7 @@ public sealed class BackupManager
         foreach (var s in data.ServiceEntries ?? Enumerable.Empty<ServiceStartTypeBackupEntry>()) TryAdd(s.SourceModuleId);
         foreach (var t in data.ScheduledTaskEntries ?? Enumerable.Empty<ScheduledTaskBackupEntry>()) TryAdd(t.SourceModuleId);
         foreach (var f in data.JsonFileEntries ?? Enumerable.Empty<JsonFileBackupEntry>()) TryAdd(f.SourceModuleId);
+        foreach (var d in data.DisplayModeEntries ?? Enumerable.Empty<DisplayModeBackupEntry>()) TryAdd(d.SourceModuleId);
 
         if (names.Count == 0)
             TryAdd(data.ModuleId);
@@ -556,6 +572,8 @@ public sealed class BackupManager
                     if (!string.IsNullOrWhiteSpace(t.SourceModuleId)) ids.Add(t.SourceModuleId);
                 foreach (var f in data.JsonFileEntries ?? Enumerable.Empty<JsonFileBackupEntry>())
                     if (!string.IsNullOrWhiteSpace(f.SourceModuleId)) ids.Add(f.SourceModuleId);
+                foreach (var d in data.DisplayModeEntries ?? Enumerable.Empty<DisplayModeBackupEntry>())
+                    if (!string.IsNullOrWhiteSpace(d.SourceModuleId)) ids.Add(d.SourceModuleId);
             }
             catch (Exception ex)
             {
@@ -610,6 +628,7 @@ public sealed class BackupManager
             var svcEntries = data.ServiceEntries ?? new List<ServiceStartTypeBackupEntry>();
             var taskEntries = data.ScheduledTaskEntries ?? new List<ScheduledTaskBackupEntry>();
             var fileEntries = data.JsonFileEntries ?? new List<JsonFileBackupEntry>();
+            var displayEntries = data.DisplayModeEntries ?? new List<DisplayModeBackupEntry>();
 
             var fileNameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var r in regEntries)
@@ -678,6 +697,16 @@ public sealed class BackupManager
                     CurrentLiveValue: File.Exists(f.FilePath) ? "Mevcut" : "(Yok)",
                     TargetPath: SanitizeProfilePath(f.FilePath)));
             }
+
+            foreach (var d in displayEntries)
+            {
+                if (string.IsNullOrWhiteSpace(d.DeviceName)) continue;
+                rows.Add(new BackupDiffRow(
+                    ItemName: string.IsNullOrWhiteSpace(d.FriendlyName) ? d.DeviceName : d.FriendlyName,
+                    BackupOriginalValue: $"{d.Width}x{d.Height} @ {d.OriginalHz} Hz",
+                    CurrentLiveValue: $"Hedef: {d.TargetHz} Hz",
+                    TargetPath: d.DeviceName));
+            }
         }
         catch (Exception ex)
         {
@@ -730,8 +759,10 @@ public sealed class BackupManager
                     .Where(t => MatchesModuleId(t.SourceModuleId, moduleId)).ToList();
                 var fileHits = (data.JsonFileEntries ?? new List<JsonFileBackupEntry>())
                     .Where(f => MatchesModuleId(f.SourceModuleId, moduleId)).ToList();
+                var dispHits = (data.DisplayModeEntries ?? new List<DisplayModeBackupEntry>())
+                    .Where(d => MatchesModuleId(d.SourceModuleId, moduleId)).ToList();
 
-                if (regHits.Count > 0 || pwrHits.Count > 0 || svcHits.Count > 0 || taskHits.Count > 0 || fileHits.Count > 0)
+                if (regHits.Count > 0 || pwrHits.Count > 0 || svcHits.Count > 0 || taskHits.Count > 0 || fileHits.Count > 0 || dispHits.Count > 0)
                 {
                     filePath = summary.FilePath;
                     return new OptimizationBackup
@@ -746,7 +777,8 @@ public sealed class BackupManager
                         PowerCfgEntries = pwrHits,
                         ServiceEntries = svcHits,
                         ScheduledTaskEntries = taskHits,
-                        JsonFileEntries = fileHits
+                        JsonFileEntries = fileHits,
+                        DisplayModeEntries = dispHits
                     };
                 }
             }
@@ -788,7 +820,7 @@ public sealed class BackupManager
         return (applicable, touchedCurrentActive ? currentActiveSchemeGuid : null);
     }
 
-    public OperationResult RestoreBackupFile(string filePath, bool isAdmin)
+    public OperationResult RestoreBackupFile(string filePath, bool isAdmin, bool isCrossAccountElevation = false)
     {
         if (!File.Exists(filePath))
             return new OperationResult(false, "Seçili yedek dosyası bulunamadı.");
@@ -807,19 +839,26 @@ public sealed class BackupManager
         if (backup is null)
             return new OperationResult(false, "Yedek içeriği geçersiz.");
 
-        return RestoreBackup(backup, isAdmin);
+        return RestoreBackup(backup, isAdmin, isCrossAccountElevation);
     }
 
-    public OperationResult RestoreBackup(OptimizationBackup backup, bool isAdmin)
+    public OperationResult RestoreBackup(OptimizationBackup backup, bool isAdmin, bool isCrossAccountElevation = false)
     {
         var regEntries = backup.RegistryEntries ?? new List<RegistryBackupEntry>();
         var pwrEntries = backup.PowerCfgEntries ?? new List<PowerCfgBackupEntry>();
         var svcEntries = backup.ServiceEntries ?? new List<ServiceStartTypeBackupEntry>();
         var taskEntries = backup.ScheduledTaskEntries ?? new List<ScheduledTaskBackupEntry>();
         var fileEntries = backup.JsonFileEntries ?? new List<JsonFileBackupEntry>();
+        var displayEntries = backup.DisplayModeEntries ?? new List<DisplayModeBackupEntry>();
 
-        if (regEntries.Count == 0 && pwrEntries.Count == 0 && svcEntries.Count == 0 && taskEntries.Count == 0 && fileEntries.Count == 0)
+        if (regEntries.Count == 0 && pwrEntries.Count == 0 && svcEntries.Count == 0 && taskEntries.Count == 0 && fileEntries.Count == 0 && displayEntries.Count == 0)
             return new OperationResult(false, "Yedek dosyasında geri yüklenecek geçerli kayıt bulunamadı.");
+
+        bool hasHkcuEntries = regEntries.Any(r => string.Equals(r.Hive, "HKCU", StringComparison.OrdinalIgnoreCase));
+        if (isCrossAccountElevation && hasHkcuEntries)
+        {
+            return new OperationResult(false, Strings.CrossAccountBackupBlocked, RequiresElevation: false);
+        }
 
         bool needsAdmin = backup.RequiresAdmin
             || regEntries.Any(r => string.Equals(r.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
@@ -926,6 +965,15 @@ public sealed class BackupManager
                 }
             }
 
+            // Display refresh rate restore
+            foreach (var d in displayEntries)
+            {
+                if (string.IsNullOrWhiteSpace(d.DeviceName) || d.OriginalHz <= 0)
+                    continue;
+                if (!DisplayRefreshService.RestoreBackupEntry(d))
+                    DiagnosticLog.Warn("BackupManager.RestoreDisplayMode", $"Ekran modu geri yüklenemedi: {d.DeviceName} @ {d.OriginalHz} Hz");
+            }
+
             string doneMessage = fileDeleteWarnings > 0
                 ? $"'{backup.ModuleTitle}' yedeği geri yüklendi ({fileDeleteWarnings} geçici dosya silinemedi, günlüğe kaydedildi)."
                 : $"'{backup.ModuleTitle}' yedeği geri yüklendi.";
@@ -986,12 +1034,14 @@ public sealed class BackupManager
         var seenSvc = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenTask = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenFile = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenDisplay = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var regList = new List<RegistryBackupEntry>();
         var pwrList = new List<PowerCfgBackupEntry>();
         var svcList = new List<ServiceStartTypeBackupEntry>();
         var taskList = new List<ScheduledTaskBackupEntry>();
         var fileList = new List<JsonFileBackupEntry>();
+        var displayList = new List<DisplayModeBackupEntry>();
 
         foreach (var summary in backups)
         {
@@ -1043,6 +1093,13 @@ public sealed class BackupManager
                     if (seenFile.Add(f.FilePath.Trim()))
                         fileList.Add(f);
                 }
+
+                foreach (var d in data.DisplayModeEntries ?? Enumerable.Empty<DisplayModeBackupEntry>())
+                {
+                    if (string.IsNullOrWhiteSpace(d.DeviceName)) continue;
+                    if (seenDisplay.Add(d.DeviceName.Trim()))
+                        displayList.Add(d);
+                }
             }
             catch (Exception ex)
             {
@@ -1050,7 +1107,7 @@ public sealed class BackupManager
             }
         }
 
-        int total = regList.Count + pwrList.Count + svcList.Count + taskList.Count + fileList.Count;
+        int total = regList.Count + pwrList.Count + svcList.Count + taskList.Count + fileList.Count + displayList.Count;
         if (total == 0)
             return null;
 
@@ -1068,11 +1125,12 @@ public sealed class BackupManager
             PowerCfgEntries = pwrList,
             ServiceEntries = svcList,
             ScheduledTaskEntries = taskList,
-            JsonFileEntries = fileList
+            JsonFileEntries = fileList,
+            DisplayModeEntries = displayList
         };
     }
 
-    public OperationResult RestoreAll(bool isAdmin)
+    public OperationResult RestoreAll(bool isAdmin, bool isCrossAccountElevation = false)
     {
         var backups = ListBackups();
         if (backups.Count == 0)
@@ -1082,7 +1140,7 @@ public sealed class BackupManager
         if (consolidated is null)
             return new OperationResult(false, "Yedek dosyalarında geri yüklenecek geçerli kayıt bulunamadı.");
 
-        return RestoreBackup(consolidated, isAdmin);
+        return RestoreBackup(consolidated, isAdmin, isCrossAccountElevation);
     }
 
     private sealed class RegTupleComparer : IEqualityComparer<(string Hive, string SubKey, string ValueName)>

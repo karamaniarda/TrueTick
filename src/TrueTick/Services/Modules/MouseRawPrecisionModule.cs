@@ -19,6 +19,7 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
     public string Category => "Giriş";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => false;
+    public bool WritesHkcu => true;
     public string IconGlyph => "\uE962";
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)

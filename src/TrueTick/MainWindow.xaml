@@ -153,6 +153,22 @@
                             </StackPanel>
                         </Border>
 
+                        <Border x:Name="BadgeTopCrossAccount"
+                                Visibility="Collapsed"
+                                Background="{StaticResource StatusWarnBg}"
+                                BorderBrush="{StaticResource StatusWarnBorder}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="9,4"
+                                Margin="0,0,10,0"
+                                ToolTip="{x:Static svc:Strings.CrossAccountHkcuLockReason}"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="6" Height="6" Fill="{StaticResource StatusWarnFg}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="{x:Static svc:Strings.CrossAccountAdminBadge}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarnFg}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
                         <Button Content="&#xE921;"
                                 ToolTip="{x:Static svc:Strings.MinimizeToolTip}"
                                 Style="{StaticResource ChromeButtonStyle}"

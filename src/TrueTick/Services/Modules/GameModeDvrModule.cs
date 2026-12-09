@@ -17,6 +17,7 @@ public sealed class GameModeDvrModule : IOptimizationModule
     public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => false;
+    public bool WritesHkcu => true;
     public string IconGlyph => "\uE7FC";
 
     internal static bool IsDualCcdRyzenX3D(string? cpuName)

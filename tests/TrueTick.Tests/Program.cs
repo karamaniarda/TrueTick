@@ -65,6 +65,10 @@ internal static class Program
         RunTest("35. AppSession durum güncelleme, katman sıralama ve Changed olayı", Test35_AppSessionStateAndChangedEvent);
         RunTest("36. SafeAsync izole hata günlüğü, callback ve iptal yönetimi", Test36_SafeAsyncErrorLoggingAndCancellation);
         RunTest("37. Strings merkezi Türkçe metin tablosu bütünlüğü", Test37_StringsCoreKeysIntegrity);
+        RunTest("38. TaskbarDa makine politikası (AllowNewsAndInterests=0) ve ACL atlamasında sahte drift koruması", Test38_TaskbarDaMachinePolicyAndNoFalseDrift);
+        RunTest("39. Farklı-hesap HKCU kilidi ve --elevating --caller-sid / oturum SID koruması", Test39_CrossAccountElevationAndHkcuLock);
+        RunTest("40. AdvisorEngine 3 öncelikli eylem sınırı, pilde Hz engeli ve Caution/NotNeeded ayrımı", Test40_AdvisorEngineBriefingAndCautionNotNeededSeparation);
+        RunTest("41. 15 sn geri sayımlı tek tık Hz düzeltme (CDS_TEST, onay+yedek, iptal ve timeout otomatik geri dönüş)", Test41_DisplayRefreshConfirmationAndAutoRevert);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -1382,6 +1386,354 @@ internal static class Program
         Assert(Strings.BaselineProgressFormat(8, 10) == "Güvenli Temel: 8 / 10 Hazır", "BaselineProgressFormat çıktısı hatalı.");
         Assert(!string.IsNullOrWhiteSpace(Strings.BackupsPreviewHeaderFormat("Test", 3)), "BackupsPreviewHeaderFormat boş olmamalı.");
         Assert(!string.IsNullOrWhiteSpace(Strings.UnexpectedErrorToastFormat("deneme")), "UnexpectedErrorToastFormat boş olmamalı.");
+    }
+
+    private static void Test38_TaskbarDaMachinePolicyAndNoFalseDrift()
+    {
+        // 1. Resmi HKLM makine politikası (AllowNewsAndInterests=0) etkinse, TaskbarDa=1 veya null olsa bile Optimal olmalı
+        var (optAclSkipped, _, _) = Win11AiWidgetsBrakeModule.EvaluateState(
+            clickToDo: 1,
+            aiData: 1,
+            taskbarDa: 1,
+            hasAiSvc: true,
+            aiSvcStart: ServiceNative.StartTypeManual,
+            allowNewsAndInterests: 0);
+        Assert(optAclSkipped, "AllowNewsAndInterests=0 iken ACL nedeniyle TaskbarDa=1 kalsa bile modül Optimal olmalıydı.");
+
+        var (optTaskbarNull, _, _) = Win11AiWidgetsBrakeModule.EvaluateState(
+            clickToDo: 1,
+            aiData: 1,
+            taskbarDa: null,
+            hasAiSvc: false,
+            aiSvcStart: null,
+            allowNewsAndInterests: 0);
+        Assert(optTaskbarNull, "AllowNewsAndInterests=0 ve TaskbarDa=null iken modül Optimal olmalıydı.");
+
+        // 2. Optimal durumdaki modül yedeği olsa bile sahte [DRIFT] üretmemeli
+        var aiOptimalStatus = new OptimizationModuleStatus(
+            Id: OptimizationEngine.ModWin11AiWidgetsBrake,
+            Title: "Windows 11 AI & Widgets Freni",
+            Category: "Sistem",
+            ShortSummary: "Test",
+            EngineeringNote: "Test",
+            State: ModuleState.Optimal,
+            StateLabel: StateLabels.Aktif,
+            RequiresAdmin: true,
+            DiffRows: Array.Empty<SettingDiffRow>(),
+            AffectedItems: Array.Empty<string>(),
+            AutoRecommended: false,
+            Tier: ModuleTier.Optional);
+
+        var drifted = OptimizationEngine.DetectDriftedModules(
+            new[] { aiOptimalStatus },
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { OptimizationEngine.ModWin11AiWidgetsBrake });
+        Assert(drifted.Count == 0, "AllowNewsAndInterests=0 ile Optimal olan modül asla [DRIFT] üretmemeliydi.");
+
+        // 3. Makine politikası açık (1) ise TaskbarDa=0 olsa bile Optimal olmamalı
+        var (policyEnabled, _, _) = Win11AiWidgetsBrakeModule.EvaluateState(
+            clickToDo: 1,
+            aiData: 1,
+            taskbarDa: 0,
+            hasAiSvc: false,
+            aiSvcStart: null,
+            allowNewsAndInterests: 1);
+        Assert(!policyEnabled, "AllowNewsAndInterests=1 iken modül Optimal sayılmamalıydı.");
+    }
+
+    private static void Test39_CrossAccountElevationAndHkcuLock()
+    {
+        const string userSid = "S-1-5-21-1111111111-2222222222-3333333333-1001";
+        const string otherAdminSid = "S-1-5-21-1111111111-2222222222-3333333333-500";
+
+        // 1. --elevating --caller-sid üretimi ve ayrıştırması
+        string builtArgs = ElevationGuard.BuildElevationArguments(userSid);
+        Assert(builtArgs == $"--elevating --caller-sid {userSid}", $"Beklenmeyen argüman dizgesi: {builtArgs}");
+
+        var (isElev1, parsedSid1) = ElevationGuard.ParseCommandLineArgs(builtArgs.Split(' '));
+        Assert(isElev1 && parsedSid1 == userSid, "Boşlukla ayrılmış --caller-sid doğru okunmalıydı.");
+
+        var (isElev2, parsedSid2) = ElevationGuard.ParseCommandLineArgs(new[] { "--elevating", $"--caller-sid={userSid}" });
+        Assert(isElev2 && parsedSid2 == userSid, "Eşittir biçimli --caller-sid= doğru okunmalıydı.");
+
+        var (_, invalidSid) = ElevationGuard.ParseCommandLineArgs(new[] { "--elevating", "--caller-sid", "not-a-sid;calc" });
+        Assert(invalidSid is null, "Geçersiz SID reddedilmeliydi.");
+
+        // 2. SID eşleşme ve dışarıdan yükseltme (explorer / oturum sahibi) kuralları
+        var sameUserElev = ElevationGuard.Evaluate(isAdministrator: true, processUserSid: userSid, callerSid: userSid, interactiveDesktopSid: null);
+        Assert(!sameUserElev.IsCrossAccountElevation, "Aynı kullanıcı UAC yükseltmesinde HKCU kilitlenmemeliydi.");
+
+        var crossViaArg = ElevationGuard.Evaluate(isAdministrator: true, processUserSid: otherAdminSid, callerSid: userSid, interactiveDesktopSid: null);
+        Assert(crossViaArg.IsCrossAccountElevation && !string.IsNullOrWhiteSpace(crossViaArg.LockReason),
+            "--elevating --caller-sid farklı kullanıcı olduğunda HKCU kilitlenmeliydi.");
+
+        var crossViaExternal = ElevationGuard.Evaluate(isAdministrator: true, processUserSid: otherAdminSid, callerSid: null, interactiveDesktopSid: userSid);
+        Assert(crossViaExternal.IsCrossAccountElevation, "Dışarıdan farklı hesapla yükseltmede oturum sahibi uyuşmazlığı HKCU'yu kilitlemeliydi.");
+
+        var sameViaExternal = ElevationGuard.Evaluate(isAdministrator: true, processUserSid: userSid, callerSid: null, interactiveDesktopSid: userSid);
+        Assert(!sameViaExternal.IsCrossAccountElevation, "Dışarıdan aynı hesapla yükseltmede HKCU kilitlenmemeliydi.");
+
+        var standardUser = ElevationGuard.Evaluate(isAdministrator: false, processUserSid: userSid, callerSid: otherAdminSid, interactiveDesktopSid: otherAdminSid);
+        Assert(!standardUser.IsCrossAccountElevation, "Standart kullanıcıda farklı-hesap kilidi tetiklenmemeliydi.");
+
+        // 3. OptimizationEngine + BackupManager farklı-hesap HKCU engeli
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test39_{Guid.NewGuid():N}");
+        try
+        {
+            var bm = new BackupManager(tempDir);
+            var engine = new OptimizationEngine(bm, crossViaArg);
+            var hw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
+
+            var statuses = engine.InspectAll(hw).ToDictionary(m => m.Id, StringComparer.OrdinalIgnoreCase);
+            Assert(statuses[OptimizationEngine.ModMouseRawPrecision].IsHkcuLocked
+                && !statuses[OptimizationEngine.ModMouseRawPrecision].AutoRecommended,
+                "MouseRawPrecision (HKCU) farklı hesapta kilitlenmeli ve paketten çıkarılmalıydı.");
+            Assert(statuses[OptimizationEngine.ModGameModeDvr].IsHkcuLocked, "GameModeDvr (HKCU) kilitlenmeliydi.");
+            Assert(statuses[OptimizationEngine.ModGpuPresentationHygiene].IsHkcuLocked, "GpuPresentationHygiene (HKCU) kilitlenmeliydi.");
+            Assert(statuses[OptimizationEngine.ModHybridGpuRouting].IsHkcuLocked, "HybridGpuRouting (HKCU) kilitlenmeliydi.");
+            Assert(statuses[OptimizationEngine.ModBrokenTweakRepair].IsHkcuLocked, "BrokenTweakRepair (HKCU) kilitlenmeliydi.");
+            Assert(!statuses[OptimizationEngine.ModWinGamePrioNet].IsHkcuLocked, "Yalnızca HKLM yazan WinGamePrioNet kilitlenmemeliydi.");
+            Assert(!statuses[OptimizationEngine.ModWin11AiWidgetsBrake].IsHkcuLocked, "Birincil HKLM makine politikası kullanan Win11AiWidgetsBrake kilitlenmemeliydi.");
+
+            var applyBlocked = engine.Apply(OptimizationEngine.ModMouseRawPrecision, hw);
+            Assert(!applyBlocked.Success && !applyBlocked.RequiresElevation, "Farklı hesapta HKCU modülü Apply engellenmeliydi.");
+
+            var revertBlocked = engine.Revert(OptimizationEngine.ModGameModeDvr, hw);
+            Assert(!revertBlocked.Success && !revertBlocked.RequiresElevation, "Farklı hesapta HKCU modülü Revert engellenmeliydi.");
+
+            var hkcuBackup = new OptimizationBackup
+            {
+                ModuleId = OptimizationEngine.ModMouseRawPrecision,
+                ModuleTitle = "Fare",
+                RegistryEntries = new List<RegistryBackupEntry>
+                {
+                    new() { Hive = "HKCU", SubKey = @"Control Panel\Mouse", ValueName = "MouseSpeed", Existed = true, Kind = "String", StringValue = "1" }
+                }
+            };
+            var restoreBlocked = bm.RestoreBackup(hkcuBackup, isAdmin: true, isCrossAccountElevation: true);
+            Assert(!restoreBlocked.Success, "Farklı hesapta HKCU yedeği geri yükleme engellenmeliydi.");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test40_AdvisorEngineBriefingAndCautionNotNeededSeparation()
+    {
+        // 1. Çok sayıda bulguda en fazla 3 öncelikli eylem sınırı
+        var noisyHw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1) with
+        {
+            IsLaptop = false,
+            IsOnBattery = false,
+            Displays = new[] { new DisplayDiagnostic(@"\\.\DISPLAY1", "DISPLAY1 (144HzPanel)", 1920, 1080, 60, 144, true, true) },
+            Memory = new MemorySnapshot(15.5, 13.0, 84, 2, 1, 2133, 16),
+            StorageC = new StorageSnapshot("C:", "Mock NVMe", "NVMe", 500, 40, 92),
+            OsInfo = new OsUptimeSnapshot("Windows 11 Pro", TimeSpan.FromDays(9), "9 gün 0 sa"),
+            StartupAppCount = 15,
+            IsHpetForced = true,
+            IsTrimEnabled = false
+        };
+
+        var sampleModules = new[]
+        {
+            new OptimizationModuleStatus(
+                Id: OptimizationEngine.ModWinGamePrioNet, Title: "Oyun Zamanlayıcı Önceliği", Category: "Sistem",
+                ShortSummary: "Özet", EngineeringNote: "Not", State: ModuleState.Improvable, StateLabel: StateLabels.Iyilestirilebilir,
+                RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
+                AutoRecommended: true, Tier: ModuleTier.Recommended),
+            new OptimizationModuleStatus(
+                Id: OptimizationEngine.ModAudioPureStereo, Title: "Saf Stereo Ses Çıkışı", Category: "Ses",
+                ShortSummary: "Özet", EngineeringNote: "Not", State: ModuleState.Improvable, StateLabel: StateLabels.Manuel,
+                RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false, ConflictWarning: "SteelSeries GG/Sonar tespit edildi.", Tier: ModuleTier.Recommended),
+            new OptimizationModuleStatus(
+                Id: OptimizationEngine.ModHybridCpuEpp, Title: "Hibrit İşlemci Dengesi", Category: "Sistem",
+                ShortSummary: "Özet", EngineeringNote: "Not", State: ModuleState.NotApplicable, StateLabel: StateLabels.Gerekmez,
+                RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false, Tier: ModuleTier.Recommended),
+            new OptimizationModuleStatus(
+                Id: OptimizationEngine.ModDwmMpoToggle, Title: "Çoklu Ekran Akıcılık", Category: "Görüntü",
+                ShortSummary: "Özet", EngineeringNote: "Not", State: ModuleState.Improvable, StateLabel: StateLabels.Iyilestirilebilir,
+                RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false, Tier: ModuleTier.Optional, TradeoffNote: "Ödünleşim notu")
+        };
+
+        var briefing = AdvisorEngine.BuildOverviewBriefing(noisyHw, sampleModules);
+        Assert(briefing.PriorityActions.Count == AdvisorEngine.MaxPriorityActions,
+            $"Özet brifingi en fazla 3 öncelikli eylem göstermeliydi; gerçek={briefing.PriorityActions.Count}");
+        Assert(briefing.TotalFindingsCount > AdvisorEngine.MaxPriorityActions,
+            $"Toplam bulgu 3'ten fazla olmalıydı; gerçek={briefing.TotalFindingsCount}");
+        Assert(briefing.PriorityActions[0].Key == "fix_display_hz"
+            && AdvisorEngine.TryParseFixHzActionKey(briefing.PriorityActions[0].ActionKey, out string targetDev)
+            && targetDev == @"\\.\DISPLAY1",
+            "Prizde düşük Hz ekran ilk öncelikli eylem olarak tek tık Hz aksiyonu üretmeliydi.");
+
+        // 2. Pilde çalışan laptopta tek tık Hz düzeltme eylemi ASLA gösterilmemeli
+        var batteryLaptop = noisyHw with
+        {
+            IsLaptop = true,
+            IsOnBattery = true,
+            DeviceTypeLabel = "Dizüstü (Pilde)"
+        };
+        Assert(!DisplayRefreshService.CanOfferRefreshFix(batteryLaptop, batteryLaptop.Displays[0]),
+            "Pilde çalışan laptopta CanOfferRefreshFix false dönmeliydi.");
+        var batteryBriefing = AdvisorEngine.BuildOverviewBriefing(batteryLaptop, sampleModules);
+        Assert(!batteryBriefing.PriorityActions.Any(a => a.Key == "fix_display_hz"),
+            "Pilde çalışan laptop brifinginde fix_display_hz eylemi olmamalıydı.");
+
+        // 3. Caution / NotNeeded / Standard ayrımı + kart yüzeyinde yasaklı teknik jargon yokluğu
+        var stdAdvice = AdvisorEngine.ClassifyModule(sampleModules[0], noisyHw);
+        var cautionRecAdvice = AdvisorEngine.ClassifyModule(sampleModules[1], noisyHw);
+        var notNeededAdvice = AdvisorEngine.ClassifyModule(sampleModules[2], noisyHw);
+        var cautionOptAdvice = AdvisorEngine.ClassifyModule(sampleModules[3], noisyHw);
+
+        Assert(stdAdvice.Kind == ModuleAdviceKind.Standard && stdAdvice.CautionNote is null, "Paketteki modül Standard olmalıydı.");
+        Assert(cautionRecAdvice.Kind == ModuleAdviceKind.Caution && !string.IsNullOrWhiteSpace(cautionRecAdvice.CautionNote),
+            "Manuel korumalı modül Caution olmalıydı.");
+        Assert(!cautionRecAdvice.CautionNote!.Contains("SteelSeries", StringComparison.OrdinalIgnoreCase),
+            $"Caution kart notu spesifik uygulama adı içermemeliydi: '{cautionRecAdvice.CautionNote}'");
+        Assert(notNeededAdvice.Kind == ModuleAdviceKind.NotNeeded && !string.IsNullOrWhiteSpace(notNeededAdvice.NotNeededReason),
+            "NotApplicable modül NotNeeded olmalıydı.");
+        Assert(cautionOptAdvice.Kind == ModuleAdviceKind.Caution && !string.IsNullOrWhiteSpace(cautionOptAdvice.CautionNote),
+            "Tradeoff'lu Optional modül Caution olmalıydı.");
+        Assert(!cautionOptAdvice.CautionNote!.Contains("MPO", StringComparison.OrdinalIgnoreCase),
+            $"Caution kart notu teknik kısaltma içermemeliydi: '{cautionOptAdvice.CautionNote}'");
+
+        var (primary, notNeeded) = AdvisorEngine.PartitionTierModules(sampleModules.Where(m => m.Tier == ModuleTier.Recommended), noisyHw);
+        Assert(primary.Count == 2 && notNeeded.Count == 1 && notNeeded[0].Id == OptimizationEngine.ModHybridCpuEpp,
+            "PartitionTierModules NotNeeded kartlarını ayrı bölüme ayırmalıydı.");
+    }
+
+    private sealed class MockDisplayModeBackend : IDisplayModeBackend
+    {
+        public DisplayModeSpec CurrentMode { get; set; }
+        public DisplayModeSpec MaxMode { get; set; }
+        public bool TestSucceeds { get; set; } = true;
+        public bool ApplySucceeds { get; set; } = true;
+        public List<(int Hz, bool Persist)> ApplyCalls { get; } = new();
+        public int TestCallCount { get; private set; }
+
+        public MockDisplayModeBackend(DisplayModeSpec current, DisplayModeSpec max)
+        {
+            CurrentMode = current;
+            MaxMode = max;
+        }
+
+        public DisplayModeSpec? GetCurrentMode(string deviceName) => CurrentMode;
+        public DisplayModeSpec? FindHighestSupportedModeAtSameResolution(string deviceName, DisplayModeSpec currentMode) => MaxMode;
+
+        public bool TestMode(DisplayModeSpec mode, out int nativeCode)
+        {
+            TestCallCount++;
+            nativeCode = TestSucceeds ? 0 : -2;
+            return TestSucceeds;
+        }
+
+        public bool ApplyMode(DisplayModeSpec mode, bool persistToRegistry, out int nativeCode)
+        {
+            ApplyCalls.Add((mode.FrequencyHz, persistToRegistry));
+            if (!ApplySucceeds)
+            {
+                nativeCode = -1;
+                return false;
+            }
+            CurrentMode = mode;
+            nativeCode = 0;
+            return true;
+        }
+    }
+
+    private static void Test41_DisplayRefreshConfirmationAndAutoRevert()
+    {
+        Assert(DisplayRefreshService.ConfirmationTimeoutSeconds == 15,
+            "Onay geri sayımı 15 saniye olarak sabitlenmeliydi.");
+
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTick_Test41_{Guid.NewGuid():N}");
+        string backupDir = Path.Combine(tempRoot, "Backups");
+        try
+        {
+            var bm = new BackupManager(backupDir);
+            var mode60 = new DisplayModeSpec(@"\\.\DISPLAY1", 1920, 1080, 32, 60);
+            var mode144 = new DisplayModeSpec(@"\\.\DISPLAY1", 1920, 1080, 32, 144);
+
+            // 1. Pilde engeli
+            var batBackend = new MockDisplayModeBackend(mode60, mode144);
+            var batRes = DisplayRefreshService.TryApplyWithConfirmationAsync(
+                batBackend, bm, mode60.DeviceName, "Dahili Ekran", isOnBattery: true,
+                (_, _, _) => Task.FromResult(DisplayConfirmDecision.Confirmed)).GetAwaiter().GetResult();
+            Assert(!batRes.Success && batBackend.TestCallCount == 0 && batBackend.ApplyCalls.Count == 0,
+                "Pilde çalışırken CDS_TEST veya ApplyMode çağrılmamalıydı.");
+
+            // 2. CDS_TEST başarısız -> hiçbir mod değişikliği yok
+            var badTestBackend = new MockDisplayModeBackend(mode60, mode144) { TestSucceeds = false };
+            var badTestRes = DisplayRefreshService.TryApplyWithConfirmationAsync(
+                badTestBackend, bm, mode60.DeviceName, "Monitör", isOnBattery: false,
+                (_, _, _) => Task.FromResult(DisplayConfirmDecision.Confirmed)).GetAwaiter().GetResult();
+            Assert(!badTestRes.Success && badTestBackend.TestCallCount == 1 && badTestBackend.ApplyCalls.Count == 0,
+                "CDS_TEST başarısızsa ekran modu değiştirilmemeliydi.");
+
+            // 3. Kullanıcı iptal ederse önceki moda (60 Hz) otomatik geri dönüş
+            var cancelBackend = new MockDisplayModeBackend(mode60, mode144);
+            var cancelRes = DisplayRefreshService.TryApplyWithConfirmationAsync(
+                cancelBackend, bm, mode60.DeviceName, "Monitör", isOnBattery: false,
+                (_, _, _) => Task.FromResult(DisplayConfirmDecision.Cancelled)).GetAwaiter().GetResult();
+            Assert(!cancelRes.Success && cancelRes.Reverted && !cancelRes.TimedOut,
+                "İptalde Success=false, Reverted=true, TimedOut=false dönmeliydi.");
+            Assert(cancelBackend.CurrentMode.FrequencyHz == 60, "İptal sonrası ekran 60 Hz'e geri dönmeliydi.");
+            Assert(cancelBackend.ApplyCalls.Count == 2
+                && cancelBackend.ApplyCalls[0] == (144, false)
+                && cancelBackend.ApplyCalls[1] == (60, true),
+                "İptal akışı önce geçici 144 Hz, sonra kalıcı 60 Hz geri dönüş yapmalıydı.");
+            Assert(bm.ListBackups().Count == 0, "İptal edilen işlemde yedek dosyası oluşturulmamalıydı.");
+
+            // 4. Zaman aşımı (kullanıcı yanıt vermediğinde otomatik 60 Hz geri dönüş)
+            var timeoutBackend = new MockDisplayModeBackend(mode60, mode144);
+            bool tokenCancelled = false;
+            var timeoutRes = DisplayRefreshService.TryApplyWithConfirmationAsync(
+                timeoutBackend, bm, mode60.DeviceName, "Monitör", isOnBattery: false,
+                async (_, _, ct) =>
+                {
+                    ct.Register(() => tokenCancelled = true);
+                    await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                    return DisplayConfirmDecision.Confirmed;
+                },
+                confirmationTimeout: TimeSpan.FromMilliseconds(120)).GetAwaiter().GetResult();
+            Assert(!timeoutRes.Success && timeoutRes.Reverted && timeoutRes.TimedOut,
+                "Zaman aşımında Success=false, Reverted=true, TimedOut=true dönmeliydi.");
+            Assert(tokenCancelled, "Zaman aşımında onay isteminin CancellationToken'ı iptal edilmeliydi.");
+            Assert(timeoutBackend.CurrentMode.FrequencyHz == 60, "Zaman aşımında ekran 60 Hz'e otomatik geri dönmeliydi.");
+
+            // 5. Onay istemi beklenmeyen hata fırlatırsa yine güvenli geri dönüş
+            var errBackend = new MockDisplayModeBackend(mode60, mode144);
+            var errRes = DisplayRefreshService.TryApplyWithConfirmationAsync(
+                errBackend, bm, mode60.DeviceName, "Monitör", isOnBattery: false,
+                (_, _, _) => throw new InvalidOperationException("UI dialog error")).GetAwaiter().GetResult();
+            Assert(!errRes.Success && errRes.Reverted && errBackend.CurrentMode.FrequencyHz == 60,
+                "Onay istemi hata verirse ekran 60 Hz'e otomatik dönmeliydi.");
+
+            // 6. Kullanıcı onaylarsa kalıcı uygulama + BackupManager yedeği
+            var confirmBackend = new MockDisplayModeBackend(mode60, mode144);
+            var confirmRes = DisplayRefreshService.TryApplyWithConfirmationAsync(
+                confirmBackend, bm, mode60.DeviceName, "Monitör", isOnBattery: false,
+                (_, _, _) => Task.FromResult(DisplayConfirmDecision.Confirmed)).GetAwaiter().GetResult();
+            Assert(confirmRes.Success && !confirmRes.Reverted && !confirmRes.TimedOut,
+                "Onayda Success=true dönmeliydi.");
+            Assert(confirmBackend.CurrentMode.FrequencyHz == 144, "Onay sonrası ekran 144 Hz olmalıydı.");
+            Assert(confirmBackend.ApplyCalls.Count == 2
+                && confirmBackend.ApplyCalls[0] == (144, false)
+                && confirmBackend.ApplyCalls[1] == (144, true),
+                "Onay akışı önce geçici 144 Hz, sonra CDS_UPDATEREGISTRY ile kalıcı 144 Hz uygulamalıydı.");
+            Assert(!string.IsNullOrWhiteSpace(confirmRes.BackupFilePath) && File.Exists(confirmRes.BackupFilePath),
+                "Onaylanan Hz değişikliği BackupManager ile yedeklenmeliydi.");
+
+            var diffRows = bm.InspectBackupDiff(confirmRes.BackupFilePath!);
+            Assert(diffRows.Count == 1 && diffRows[0].BackupOriginalValue.Contains("60 Hz", StringComparison.Ordinal),
+                "Yedek önizlemesi orijinal 60 Hz değerini göstermeliydi.");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

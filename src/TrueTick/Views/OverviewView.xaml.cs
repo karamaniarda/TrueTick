@@ -52,14 +52,12 @@ public partial class OverviewView : UserControl
         if (hw is null)
             return;
 
-        var mods = _session.Modules;
-        int autoImprovable = mods.Count(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && m.State == ModuleState.Improvable);
-        var rawFindings = HardwareProbe.BuildSmartFindings(hw, autoImprovable);
-        var findings = MapFindingsToViews(rawFindings);
+        var briefing = _session.Briefing ?? AdvisorEngine.BuildOverviewBriefing(hw, _session.Modules, _session.Elevation);
+        var actions = MapPriorityActionsToViews(briefing.PriorityActions);
 
-        TxtFindingsHeadline.Text = findings.Count == 0
-            ? $"Sistem dengeli • Tarama: {hw.ScannedAt:HH:mm:ss} ({hw.ScanElapsedMs} ms)"
-            : $"{findings.Count} akıllı bulgu • Tarama: {hw.ScannedAt:HH:mm:ss} ({hw.ScanElapsedMs} ms)";
+        TxtScanMeta.Text = Strings.OverviewScanMetaFormat(hw.ScannedAt, hw.ScanElapsedMs);
+        TxtBriefingHeadline.Text = briefing.Headline;
+        TxtBriefingSummary.Text = briefing.Summary;
 
         TxtCpuName.Text = hw.CpuName;
         TxtCpuCoreBadge.Text = ViewPresentationHelper.FormatReadableCpuBadge(hw);
@@ -112,31 +110,34 @@ public partial class OverviewView : UserControl
         TxtOverviewBaseline.Text = Strings.BaselineProgressFormat(ready, total);
         PbOverviewBaseline.Value = total > 0 ? Math.Round(100.0 * ready / total, 1) : 100.0;
 
-        if (findings.Count == 0)
+        if (actions.Count == 0)
         {
             BorderNoFindings.Visibility = Visibility.Visible;
-            LstSmartFindings.Visibility = Visibility.Collapsed;
-            LstSmartFindings.ItemsSource = null;
+            LstPriorityActions.Visibility = Visibility.Collapsed;
+            LstPriorityActions.ItemsSource = null;
         }
         else
         {
             BorderNoFindings.Visibility = Visibility.Collapsed;
-            LstSmartFindings.Visibility = Visibility.Visible;
-            LstSmartFindings.ItemsSource = findings;
+            LstPriorityActions.Visibility = Visibility.Visible;
+            LstPriorityActions.ItemsSource = actions;
         }
     }
 
-    private List<SmartFindingView> MapFindingsToViews(IReadOnlyList<SmartFindingRecord> records)
+    private List<PriorityActionView> MapPriorityActionsToViews(IReadOnlyList<PriorityAction> actions)
     {
         var warnFg = (Brush)FindResource("StatusWarnFg");
         var accentFg = (Brush)FindResource("AccentBrush");
-        var list = new List<SmartFindingView>(records.Count);
+        var manualStripe = (Brush)FindResource("ManualStripeBrush");
+        var list = new List<PriorityActionView>(actions.Count);
 
-        foreach (var r in records)
+        foreach (var a in actions)
         {
-            string glyph = r.Key switch
+            string glyph = a.Key switch
             {
-                "display_underclocked" or "display_battery_60hz" or "display_mixed_hz" => "\uE7F4",
+                "cross_account_hkcu_lock" => "\uE72E",
+                "fix_display_hz" or "display_underclocked" or "display_battery_60hz" or "display_mixed_hz" => "\uE7F4",
+                "repair_drift" => "\uE72C",
                 "disk_full" or "disk_low_space" or "trim_disabled" => "\uEDA2",
                 "uptime_over_5_days" or "hpet_forced" => "\uE777",
                 "startup_heavy" => "\uE7B5",
@@ -147,15 +148,29 @@ public partial class OverviewView : UserControl
                 _ => "\uE946"
             };
 
-            bool hasAction = !string.IsNullOrWhiteSpace(r.ActionKey);
-            list.Add(new SmartFindingView(
+            bool hasAction = !string.IsNullOrWhiteSpace(a.ActionKey) && !string.IsNullOrWhiteSpace(a.ActionLabel);
+            bool useAccentButton = hasAction && (
+                AdvisorEngine.TryParseFixHzActionKey(a.ActionKey, out _)
+                || string.Equals(a.ActionKey, AdvisorEngine.ActionRepairDrift, StringComparison.OrdinalIgnoreCase));
+
+            Brush iconBrush = a.Severity == PriorityActionSeverity.Info ? accentFg : warnFg;
+            Brush stripeBrush = a.Severity switch
+            {
+                PriorityActionSeverity.Critical => useAccentButton ? accentFg : manualStripe,
+                PriorityActionSeverity.Warn => manualStripe,
+                _ => accentFg
+            };
+
+            list.Add(new PriorityActionView(
                 IconGlyph: glyph,
-                IconColor: string.Equals(r.Severity, "Warn", StringComparison.OrdinalIgnoreCase) ? warnFg : accentFg,
-                Title: r.Title,
-                Detail: r.Detail,
-                ActionLabel: r.ActionLabel,
-                ActionKey: r.ActionKey,
-                ActionVisibility: string.IsNullOrWhiteSpace(r.ActionLabel) ? Visibility.Collapsed : Visibility.Visible,
+                IconColor: iconBrush,
+                LeftStripeBrush: stripeBrush,
+                Title: a.Title,
+                Detail: a.Detail,
+                ActionLabel: a.ActionLabel ?? string.Empty,
+                ActionKey: a.ActionKey ?? string.Empty,
+                AccentActionVisibility: hasAction && useAccentButton ? Visibility.Visible : Visibility.Collapsed,
+                StandardActionVisibility: hasAction && !useAccentButton ? Visibility.Visible : Visibility.Collapsed,
                 CardCursor: hasAction ? Cursors.Hand : Cursors.Arrow));
         }
 
@@ -168,7 +183,7 @@ public partial class OverviewView : UserControl
 
     private void BtnFindingAction_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button btn || btn.Tag is not string actionKey) return;
+        if (sender is not Button btn || btn.Tag is not string actionKey || string.IsNullOrWhiteSpace(actionKey)) return;
         e.Handled = true;
         FindingActionRequested?.Invoke(actionKey);
     }
