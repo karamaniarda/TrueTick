@@ -33,6 +33,14 @@ public sealed class AppSession
     public GameReadinessReport? LastReadinessReport { get; private set; }
     public bool IsScanningGames { get; private set; }
     public bool IsCheckingReadiness { get; private set; }
+    public StartupAuditSnapshot? StartupAudit { get; private set; }
+    public bool IsScanningStartup { get; private set; }
+    public IReadOnlyList<MsiDeviceDiagnostic> MsiDiagnostics { get; private set; } = Array.Empty<MsiDeviceDiagnostic>();
+    public bool IsScanningMsi { get; private set; }
+    public SystemHealthProgress? HealthProgress { get; private set; }
+    public SystemHealthResult? LastHealthResult { get; private set; }
+    public bool CanOfferHealthRepair { get; private set; }
+    public bool IsHealthBusy => HealthProgress is not null && HealthProgress.Mode != SystemHealthOperationMode.Idle;
     public IReadOnlyList<string> LastProofLines { get; private set; } = Array.Empty<string>();
 
     public bool IsScanning { get; private set; }
@@ -193,6 +201,49 @@ public sealed class AppSession
     {
         if (IsCheckingReadiness == checking) return;
         IsCheckingReadiness = checking;
+        RaiseChanged();
+    }
+
+    public void UpdateStartupAudit(StartupAuditSnapshot snapshot)
+    {
+        StartupAudit = snapshot;
+        RaiseChanged();
+    }
+
+    public void SetScanningStartup(bool scanning)
+    {
+        if (IsScanningStartup == scanning) return;
+        IsScanningStartup = scanning;
+        RaiseChanged();
+    }
+
+    public void UpdateMsiDiagnostics(IReadOnlyList<MsiDeviceDiagnostic> devices)
+    {
+        MsiDiagnostics = devices ?? Array.Empty<MsiDeviceDiagnostic>();
+        RaiseChanged();
+    }
+
+    public void SetScanningMsi(bool scanning)
+    {
+        if (IsScanningMsi == scanning) return;
+        IsScanningMsi = scanning;
+        RaiseChanged();
+    }
+
+    public void SetHealthProgress(SystemHealthProgress? progress)
+    {
+        HealthProgress = progress;
+        RaiseChanged();
+    }
+
+    public void SetHealthResult(SystemHealthResult result)
+    {
+        LastHealthResult = result;
+        if (result.CanOfferRepair)
+            CanOfferHealthRepair = true;
+        else if (result.Verdict is SystemHealthVerdict.Healthy or SystemHealthVerdict.Repaired)
+            CanOfferHealthRepair = false;
+        HealthProgress = null;
         RaiseChanged();
     }
 

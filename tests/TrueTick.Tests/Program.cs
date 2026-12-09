@@ -73,6 +73,9 @@ internal static class Program
         RunTest("43. Steam/Epic/Riot yerel manifest ayrıştırıcıları ve izole elle .exe ekleme/onaylama", Test43_LocalStoreManifestParsersAndManualGames);
         RunTest("44. Hibrit oyun GPU tercihi (jeton korunumu, atomik yedek, tek GPU engeli, farklı-hesap kilidi)", Test44_HybridGameGpuPreferenceAndGuards);
         RunTest("45. Oyuna Hazır mı? 7 kriterli salt-okunur kontrol, overlay dedektörü ve Process.Kill/OpenProcess yasağı", Test45_GameReadinessAndOverlayDetector);
+        RunTest("46. Başlangıç Denetçisi (StartupApproved yedekli kapat/aç, Kritik koruma, HKCU kilidi, salt-okunur Zamanlanmış Görevler)", Test46_StartupAuditorAndCriticalGuards);
+        RunTest("47. Sistem Sağlığı (DISM/SFC 2 kademe, yalnızca /verifyonly iptal aktif, onarımda iptal kilitli + geri yükleme noktası)", Test47_SystemHealthAndVerifyOnlyCancelGuard);
+        RunTest("48. Salt-okunur MSI Mode teşhisi ve B5 güvenlik / async void / yazma yasağı denetimi", Test48_MsiModeReadOnlyAndB5SafetyGuards);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -2120,6 +2123,304 @@ internal static class Program
                 $"B4 dosyasında yasaklı süreç sonlandırma çağrısı: {f}");
             Assert(!text.Contains("DllImport", StringComparison.Ordinal) || !text.Contains("OpenProcess", StringComparison.Ordinal),
                 $"B4 dosyasında yasaklı OpenProcess çağrısı: {f}");
+        }
+    }
+
+    private static void Test46_StartupAuditorAndCriticalGuards()
+    {
+        // 1. StartupApproved 12-bayt ikili bayrak kodlama/çözümleme
+        Assert(StartupAuditorService.IsStartupApprovedEnabled(null), "Null StartupApproved etkin sayılmalıydı.");
+        byte[] enabledBytes = StartupAuditorService.BuildStartupApprovedBytes(enable: true);
+        Assert(enabledBytes.Length == 12 && enabledBytes[0] == 0x02 && StartupAuditorService.IsStartupApprovedEnabled(enabledBytes),
+            "Etkin StartupApproved 12 bayt ve ilk baytı 0x02 olmalıydı.");
+
+        byte[] disabledBytes = StartupAuditorService.BuildStartupApprovedBytes(enable: false, utcNow: new DateTime(2026, 12, 9, 12, 0, 0, DateTimeKind.Utc));
+        Assert(disabledBytes.Length == 12 && disabledBytes[0] == 0x03 && !StartupAuditorService.IsStartupApprovedEnabled(disabledBytes),
+            "Devre dışı StartupApproved 12 bayt ve ilk baytı 0x03 olmalıydı.");
+        Assert(StartupAuditorService.IsStartupApprovedEnabled(new byte[] { 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }),
+            "0x06 baytı Windows'ta etkin sayılmalıydı.");
+
+        // 2. Kritik bileşen koruması (Ses, GPU, Güvenlik, OEM)
+        Assert(StartupAuditorService.ClassifyCriticality("SecurityHealth", @"%windir%\system32\SecurityHealthSystray.exe").Criticality == StartupCriticality.Critical,
+            "SecurityHealth Kritik olarak korunmalıydı.");
+        Assert(StartupAuditorService.ClassifyCriticality("RtkAudUService", @"C:\Windows\System32\RtkAudUService64.exe").Criticality == StartupCriticality.Critical,
+            "Realtek ses yardımcısı Kritik olarak korunmalıydı.");
+        Assert(StartupAuditorService.ClassifyCriticality("NVIDIA App", @"C:\Program Files\NVIDIA Corporation\nvcontainer.exe").Criticality == StartupCriticality.Critical,
+            "NVIDIA GPU yardımcısı Kritik olarak korunmalıydı.");
+        Assert(StartupAuditorService.ClassifyCriticality("ArmouryCrate", @"C:\Program Files\ASUS\ArmouryCrate.exe").Criticality == StartupCriticality.Critical,
+            "OEM ArmouryCrate Kritik olarak korunmalıydı.");
+        Assert(StartupAuditorService.ClassifyCriticality("Spotify", @"C:\Users\u\AppData\Roaming\Spotify\Spotify.exe").Criticality == StartupCriticality.Normal,
+            "Spotify normal başlangıç girdisi olmalıydı.");
+
+        // 3. Kapatma/açma güvenlik korumaları ve atomik yedek
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTick_Test46_{Guid.NewGuid():N}");
+        string backupDir = Path.Combine(tempRoot, "Backups");
+        try
+        {
+            var bm = new BackupManager(backupDir);
+            var written = new List<(string Hive, string Key, string Name, byte[] Payload)>();
+
+            var critEntry = new StartupEntry(
+                "HkcuRun:SecurityHealth", "SecurityHealth", "SecurityHealthSystray.exe",
+                StartupEntrySource.HklmRun, "HKLM", StartupAuditorService.HklmApprovedRunKey, "SecurityHealth",
+                IsEnabled: true, StartupCriticality.Critical, "Windows Güvenliği");
+
+            var critRes = StartupAuditorService.SetEntryEnabled(
+                critEntry, enable: false, bm, isAdmin: true, isCrossAccountElevation: false,
+                captureOverride: (h, k, n) => new RegistryBackupEntry { Hive = h, SubKey = k, ValueName = n, Existed = false, SourceModuleId = StartupAuditorService.BackupModuleId },
+                writeBinaryOverride: (h, k, n, b) => written.Add((h, k, n, b)));
+            Assert(!critRes.Success && written.Count == 0, "Kritik başlangıç bileşeni kapatılamamalıydı.");
+
+            var normalHkcu = new StartupEntry(
+                "HkcuRun:Spotify", "Spotify", @"C:\Spotify\Spotify.exe",
+                StartupEntrySource.HkcuRun, "HKCU", StartupAuditorService.HkcuApprovedRunKey, "Spotify",
+                IsEnabled: true, StartupCriticality.Normal, null);
+
+            // Farklı-hesap HKCU kilidi
+            var crossRes = StartupAuditorService.SetEntryEnabled(
+                normalHkcu, enable: false, bm, isAdmin: true, isCrossAccountElevation: true,
+                captureOverride: (h, k, n) => new RegistryBackupEntry { Hive = h, SubKey = k, ValueName = n, Existed = false, SourceModuleId = StartupAuditorService.BackupModuleId },
+                writeBinaryOverride: (h, k, n, b) => written.Add((h, k, n, b)));
+            Assert(!crossRes.Success && !crossRes.RequiresElevation && written.Count == 0,
+                "Farklı-hesap yükseltmede HKCU başlangıç girdisi kilitlenmeliydi.");
+
+            // HKLM standart kullanıcı yönetici kilidi
+            var normalHklm = new StartupEntry(
+                "HklmRun:Updater", "SomeUpdater", @"C:\App\Updater.exe",
+                StartupEntrySource.HklmRun, "HKLM", StartupAuditorService.HklmApprovedRunKey, "SomeUpdater",
+                IsEnabled: true, StartupCriticality.Normal, null);
+            var nonAdminRes = StartupAuditorService.SetEntryEnabled(
+                normalHklm, enable: false, bm, isAdmin: false, isCrossAccountElevation: false,
+                captureOverride: (h, k, n) => new RegistryBackupEntry { Hive = h, SubKey = k, ValueName = n, Existed = false, SourceModuleId = StartupAuditorService.BackupModuleId },
+                writeBinaryOverride: (h, k, n, b) => written.Add((h, k, n, b)));
+            Assert(!nonAdminRes.Success && nonAdminRes.RequiresElevation && written.Count == 0,
+                "HKLM başlangıç girdisi standart kullanıcıda yönetici yetkisi istemeliydi.");
+
+            // Başarılı HKCU kapatma + atomik yedek
+            var okRes = StartupAuditorService.SetEntryEnabled(
+                normalHkcu, enable: false, bm, isAdmin: false, isCrossAccountElevation: false,
+                captureOverride: (h, k, n) => new RegistryBackupEntry
+                {
+                    Hive = h, SubKey = k, ValueName = n, Existed = true, Kind = "Binary",
+                    BinaryBase64 = Convert.ToBase64String(enabledBytes),
+                    SourceModuleId = StartupAuditorService.BackupModuleId
+                },
+                writeBinaryOverride: (h, k, n, b) => written.Add((h, k, n, b)));
+            Assert(okRes.Success && written.Count == 1 && written[0].Payload[0] == 0x03,
+                "Spotify devre dışı bırakılıp 0x03 StartupApproved bayrağı yazılmalıydı.");
+            Assert(!string.IsNullOrWhiteSpace(okRes.BackupFilePath) && File.Exists(okRes.BackupFilePath),
+                "Başlangıç değişikliği atomik yedek dosyası üretmeliydi.");
+
+            // 4. Salt-okunur Zamanlanmış Görev CSV ayrıştırıcı (\Microsoft\Windows\ hariç tutulmalı)
+            const string sampleCsv = """
+                "HostName","TaskName","Next Run Time","Status","Logon Mode","Last Run Time","Last Result","Author","Task To Run"
+                "PC","\Microsoft\Windows\Defrag\ScheduledDefrag","N/A","Ready","Interactive","N/A","0","Microsoft","defrag.exe"
+                "PC","\GoogleSystem\GoogleUpdater\GoogleUpdaterTask","10:00","Ready","Interactive","09:00","0","Google","C:\Google\updater.exe"
+                "PC","\GoogleSystem\GoogleUpdater\GoogleUpdaterTask","10:00","Ready","Interactive","09:00","0","Google","C:\Google\updater.exe"
+                "PC","\OneDrive Reporting Task","11:00","Disabled","Interactive","N/A","0","User","OneDrive.exe /report"
+                """;
+            var tasks = StartupAuditorService.ParseScheduledTasksCsv(sampleCsv);
+            Assert(tasks.Count == 2 && !tasks.Any(t => t.TaskPath.StartsWith(@"\Microsoft\Windows\", StringComparison.OrdinalIgnoreCase)),
+                $"2 benzersiz üçüncü parti görev bekleniyordu; gerçek={tasks.Count}");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private sealed class MockSystemHealthRunner : ISystemHealthCommandRunner
+    {
+        public List<(string FileName, string Args, bool CanBeCanceled)> Invocations { get; } = new();
+        public Func<string, string, Action<int>?, CancellationToken, Task<SystemHealthCommandResult>>? Handler { get; set; }
+
+        public Task<SystemHealthCommandResult> RunAsync(
+            string fileName,
+            string arguments,
+            Action<int>? onPercent,
+            CancellationToken cancellationToken)
+        {
+            Invocations.Add((fileName, arguments, cancellationToken.CanBeCanceled));
+            if (Handler is not null)
+                return Handler(fileName, arguments, onPercent, cancellationToken);
+            return Task.FromResult(new SystemHealthCommandResult(0, string.Empty, false));
+        }
+    }
+
+    private static void Test47_SystemHealthAndVerifyOnlyCancelGuard()
+    {
+        // 1. Yüzde ayrıştırma (İngilizce, Türkçe ve UTF-16 null baytlı çıktılar)
+        Assert(SystemHealthService.TryParsePercent("Verification 42% complete.") == 42, "EN %42 ayrıştırılmalıydı.");
+        Assert(SystemHealthService.TryParsePercent("Doğrulama %78 tamamlandı.") == 78, "TR %78 ayrıştırılmalıydı.");
+        Assert(SystemHealthService.TryParsePercent("V\0e\0r\0i\0f\0i\0c\0a\0t\0i\0o\0n\0 \09\05\0%\0") == 95, "Null baytlı %95 ayrıştırılmalıydı.");
+        Assert(SystemHealthService.TryParsePercent("Herhangi bir sayı yok") is null, "Yüzde içermeyen satır null dönmeliydi.");
+
+        // 2. Mod bazlı iptal politikası (YALNIZCA DeepVerify izinli, Repair/QuickCheck yasak)
+        Assert(SystemHealthService.IsCancelAllowedForMode(SystemHealthOperationMode.DeepVerify),
+            "sfc /verifyonly (DeepVerify) modunda iptal izinli olmalıydı.");
+        Assert(!SystemHealthService.IsCancelAllowedForMode(SystemHealthOperationMode.Repair),
+            "Onarım (Repair) modunda iptal KESİNLİKLE kapalı olmalıydı.");
+        Assert(!SystemHealthService.IsCancelAllowedForMode(SystemHealthOperationMode.QuickCheck),
+            "Hızlı Kontrol (QuickCheck) modunda iptal kapalı olmalıydı.");
+
+        // 3. Hızlı Kontrol (DISM /CheckHealth) bozulma tespiti -> CanOfferRepair=true
+        var quickRunner = new MockSystemHealthRunner
+        {
+            Handler = (_, _, _, _) => Task.FromResult(new SystemHealthCommandResult(0, "The component store is repairable.", false))
+        };
+        var healthSvc = new SystemHealthService(quickRunner);
+        var nonAdminQuick = healthSvc.RunQuickCheckAsync(isAdmin: false).GetAwaiter().GetResult();
+        Assert(nonAdminQuick.RequiresElevation && quickRunner.Invocations.Count == 0,
+            "Standart kullanıcıda DISM çalıştırılmamalı ve yükseltme istemeliydi.");
+
+        var corruptQuick = healthSvc.RunQuickCheckAsync(isAdmin: true).GetAwaiter().GetResult();
+        Assert(corruptQuick.Verdict == SystemHealthVerdict.CorruptionDetected && corruptQuick.CanOfferRepair,
+            "Bozulma tespitinde CanOfferRepair=true olmalıydı.");
+        Assert(quickRunner.Invocations.Count == 1
+            && quickRunner.Invocations[0].Args.Contains("/CheckHealth", StringComparison.OrdinalIgnoreCase)
+            && !quickRunner.Invocations[0].CanBeCanceled,
+            "Hızlı kontrol /CheckHealth ve iptalsiz çalışmalıydı.");
+
+        // 4. Derin Doğrulama (sfc /verifyonly) -> canlı yüzde + İptal AKTİF ve çalışıyor
+        var verifyStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var verifyProgressList = new List<SystemHealthProgress>();
+        var verifyRunner = new MockSystemHealthRunner
+        {
+            Handler = async (_, _, onPct, ct) =>
+            {
+                onPct?.Invoke(35);
+                verifyStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                    return new SystemHealthCommandResult(0, "Windows Resource Protection did not find any integrity violations.", false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return new SystemHealthCommandResult(-1, string.Empty, true);
+                }
+            }
+        };
+        var verifySvc = new SystemHealthService(verifyRunner);
+        var verifyTask = verifySvc.RunDeepVerifyAsync(isAdmin: true, p => verifyProgressList.Add(p));
+        Assert(verifyStarted.Task.Wait(TimeSpan.FromSeconds(2)), "sfc /verifyonly başlamalıydı.");
+        Assert(verifySvc.CanCancelCurrentOperation, "sfc /verifyonly çalışırken CanCancelCurrentOperation=true olmalıydı.");
+        Assert(verifySvc.TryCancelVerifyOnly(), "sfc /verifyonly çalışırken TryCancelVerifyOnly() true dönmeliydi.");
+        var verifyRes = verifyTask.GetAwaiter().GetResult();
+        Assert(verifyRes.Verdict == SystemHealthVerdict.Cancelled, "İptal edilen sfc /verifyonly Cancelled dönmeliydi.");
+        Assert(verifyRunner.Invocations.Count == 1 && verifyRunner.Invocations[0].Args == "/verifyonly" && verifyRunner.Invocations[0].CanBeCanceled,
+            "sfc /verifyonly iptal edilebilir CancellationToken ile çalışmalıydı.");
+        Assert(verifyProgressList.Any(p => p.CanCancel && p.Percent == 35), "Canlı yüzde ve CanCancel=true bildirilmeliydi.");
+
+        // 5. Onarım (DISM /RestoreHealth -> sfc /scannow) -> bozulma yoksa reddet, bozulma varsa geri yükleme noktası + İPTAL KİLİTLİ
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTick_Test47_{Guid.NewGuid():N}");
+        try
+        {
+            var bm = new BackupManager(Path.Combine(tempRoot, "Backups"));
+            var repairStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var allowRepairFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var repairProgressList = new List<SystemHealthProgress>();
+            bool restorePointCalled = false;
+
+            var repairRunner = new MockSystemHealthRunner
+            {
+                Handler = async (exe, args, onPct, ct) =>
+                {
+                    Assert(!ct.CanBeCanceled, $"Onarım adımı ({exe} {args}) iptal edilebilir token almamalıydı!");
+                    onPct?.Invoke(50);
+                    if (args.Contains("/RestoreHealth", StringComparison.OrdinalIgnoreCase))
+                    {
+                        repairStarted.TrySetResult();
+                        await allowRepairFinish.Task;
+                    }
+                    return new SystemHealthCommandResult(0, "The operation completed successfully.", false);
+                }
+            };
+            var repairSvc = new SystemHealthService(repairRunner);
+
+            // Bozulma doğrulanmadan onarım reddedilmeli
+            var rejectedRepair = repairSvc.RunRepairAsync(isAdmin: true, corruptionConfirmed: false, bm).GetAwaiter().GetResult();
+            Assert(rejectedRepair.Verdict == SystemHealthVerdict.Failed && repairRunner.Invocations.Count == 0,
+                "Bozulma tespit edilmeden onarım çalıştırılamamalıydı.");
+
+            // Bozulma doğrulandıktan sonra onarım sırasında iptal talebi KESİNLİKLE reddedilmeli
+            var repairTask = repairSvc.RunRepairAsync(
+                isAdmin: true,
+                corruptionConfirmed: true,
+                bm,
+                p => repairProgressList.Add(p),
+                restorePointOverride: (_, desc) =>
+                {
+                    restorePointCalled = !string.IsNullOrWhiteSpace(desc);
+                    return "Test geri yükleme noktası denendi.";
+                });
+
+            Assert(repairStarted.Task.Wait(TimeSpan.FromSeconds(2)), "Onarım DISM adımı başlamalıydı.");
+            Assert(!repairSvc.CanCancelCurrentOperation, "Onarım sırasında CanCancelCurrentOperation kesinlikle false olmalıydı.");
+            Assert(!repairSvc.TryCancelVerifyOnly(), "Onarım sırasında TryCancelVerifyOnly() kesinlikle false dönmeliydi.");
+
+            allowRepairFinish.TrySetResult();
+            var repairRes = repairTask.GetAwaiter().GetResult();
+            Assert(repairRes.Verdict == SystemHealthVerdict.Repaired && restorePointCalled,
+                "Onarım öncesi geri yükleme noktası denenmeli ve Repaired dönmeliydi.");
+            Assert(repairRunner.Invocations.Count == 2
+                && repairRunner.Invocations[0].Args.Contains("/RestoreHealth", StringComparison.OrdinalIgnoreCase)
+                && repairRunner.Invocations[1].Args.Equals("/scannow", StringComparison.OrdinalIgnoreCase),
+                "Onarım sırası kesinlikle DISM /RestoreHealth -> sfc /scannow olmalıydı.");
+            Assert(repairProgressList.All(p => !p.CanCancel), "Onarım ilerleme bildirimlerinin hiçbirinde CanCancel=true olmamalıydı.");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test48_MsiModeReadOnlyAndB5SafetyGuards()
+    {
+        // 1. MSI Mode yorumlayıcıları ve aygıt adı temizleme
+        Assert(MsiModeDiagnosticService.InterpretMsiSupportedValue(1) == MsiInterruptState.MsiEnabled, "1 -> MsiEnabled olmalıydı.");
+        Assert(MsiModeDiagnosticService.InterpretMsiSupportedValue(0) == MsiInterruptState.LineBased, "0 -> LineBased olmalıydı.");
+        Assert(MsiModeDiagnosticService.InterpretMsiSupportedValue(null) == MsiInterruptState.NotConfigured, "null -> NotConfigured olmalıydı.");
+        Assert(MsiModeDiagnosticService.InterpretDevicePriority(3) == Strings.MsiPriorityHigh, "3 -> Yüksek öncelik olmalıydı.");
+        Assert(MsiModeDiagnosticService.CleanDeviceDisplayName(null, "@oem12.inf,%nvidia_dev.2803%;NVIDIA GeForce RTX 4070", "VEN_10DE") == "NVIDIA GeForce RTX 4070",
+            "INF öneki aygıt adından temizlenmeliydi.");
+
+        // 2. Statik kaynak denetimi: MSI Mode %100 salt-okunur, B5 dosyalarında OpenProcess ve çıplak async void yasak
+        string? dir = AppContext.BaseDirectory;
+        string? srcDir = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "TrueTick");
+            if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+            {
+                srcDir = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+
+        string msiSrc = File.ReadAllText(Path.Combine(srcDir!, "Services", "MsiModeDiagnosticService.cs"));
+        Assert(!msiSrc.Contains("SetValue", StringComparison.Ordinal)
+            && !msiSrc.Contains("CreateSubKey", StringComparison.Ordinal)
+            && !msiSrc.Contains("DeleteValue", StringComparison.Ordinal)
+            && !msiSrc.Contains("writable: true", StringComparison.Ordinal),
+            "MsiModeDiagnosticService tamamen salt-okunur olmalıdır; yazma çağrısı bulunamaz!");
+
+        string[] b5Files =
+        {
+            Path.Combine(srcDir!, "Services", "StartupAuditorService.cs"),
+            Path.Combine(srcDir!, "Services", "SystemHealthService.cs"),
+            Path.Combine(srcDir!, "Services", "MsiModeDiagnosticService.cs"),
+            Path.Combine(srcDir!, "Views", "MaintenanceView.xaml.cs")
+        };
+        foreach (string f in b5Files)
+        {
+            string text = File.ReadAllText(f);
+            Assert(!text.Contains("OpenProcess", StringComparison.Ordinal),
+                $"B5 dosyasında yasaklı OpenProcess bulundu: {f}");
+            Assert(!text.Contains("async void", StringComparison.Ordinal),
+                $"B5 dosyasında çıplak async void bulundu (SafeAsync kullanılmalı): {f}");
         }
     }
 

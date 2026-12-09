@@ -28,9 +28,11 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _recentAppliedTimer;
     private readonly List<string> _logLines = new();
     private readonly SemaphoreSlim _opLock = new(1, 1);
+    private readonly SystemHealthService _healthService = new();
 
     private string? _openDetailModuleId;
     private bool _hasScannedGames;
+    private bool _hasScannedMaintenance;
 
     public MainWindow()
     {
@@ -109,6 +111,19 @@ public partial class MainWindow : Window
         MaintenanceViewControl.RevertModuleRequested += moduleId =>
             SafeAsync.Run("MainWindow.RevertMaintenance", () => RevertSingleModuleAsync(moduleId), OnAsyncError, Dispatcher);
         MaintenanceViewControl.ModuleInfoRequested += PopulateDetailModal;
+        MaintenanceViewControl.RefreshStartupRequested += () =>
+            SafeAsync.Run("MainWindow.RefreshStartup", () => ScanStartupAuditAsync(showToast: true), OnAsyncError, Dispatcher);
+        MaintenanceViewControl.ToggleStartupEntryRequested += (entry, enable) =>
+            SafeAsync.Run("MainWindow.ToggleStartup", () => ToggleStartupEntryAsync(entry, enable), OnAsyncError, Dispatcher);
+        MaintenanceViewControl.RunHealthQuickCheckRequested += () =>
+            SafeAsync.Run("MainWindow.HealthQuickCheck", RunHealthQuickCheckAsync, OnAsyncError, Dispatcher);
+        MaintenanceViewControl.RunHealthDeepVerifyRequested += () =>
+            SafeAsync.Run("MainWindow.HealthDeepVerify", RunHealthDeepVerifyAsync, OnAsyncError, Dispatcher);
+        MaintenanceViewControl.CancelHealthVerifyRequested += CancelHealthVerifyOnly;
+        MaintenanceViewControl.RunHealthRepairRequested += () =>
+            SafeAsync.Run("MainWindow.HealthRepair", RunHealthRepairAsync, OnAsyncError, Dispatcher);
+        MaintenanceViewControl.RefreshMsiRequested += () =>
+            SafeAsync.Run("MainWindow.RefreshMsi", () => ScanMsiDiagnosticsAsync(showToast: true), OnAsyncError, Dispatcher);
 
         BackupsViewControl.BindSession(_session);
         BackupsViewControl.RestoreSelectedRequested += selected =>
@@ -210,6 +225,9 @@ public partial class MainWindow : Window
 
         if (index == 2 && !_hasScannedGames)
             SafeAsync.Run("MainWindow.InitialGameScan", () => ScanInstalledGamesAsync(showToast: false), OnAsyncError, Dispatcher);
+
+        if (index == 3 && !_hasScannedMaintenance)
+            SafeAsync.Run("MainWindow.InitialMaintenanceScan", InitialMaintenanceScanAsync, OnAsyncError, Dispatcher);
 
         if (index == 4)
             BackupsViewControl.RefreshBackups();
@@ -910,6 +928,195 @@ public partial class MainWindow : Window
             if (_session.LastReadinessReport is not null)
                 await RunGameReadinessCheckAsync();
         }, "Oyun GPU geri alma doğrulaması");
+    }
+
+    // ---- B5 Bakım Sekmesi İşlemleri (Başlangıç Denetçisi, Sistem Sağlığı, Salt-Okunur MSI Mode) ----
+
+    private async Task InitialMaintenanceScanAsync()
+    {
+        _hasScannedMaintenance = true;
+        await ScanStartupAuditAsync(showToast: false);
+        await ScanMsiDiagnosticsAsync(showToast: false);
+    }
+
+    private async Task ScanStartupAuditAsync(bool showToast)
+    {
+        _session.SetScanningStartup(true);
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            var snapshot = await Task.Run(StartupAuditorService.ScanAll);
+            sw.Stop();
+            _session.UpdateStartupAudit(snapshot);
+            AppendLog($"Başlangıç denetimi tamamlandı ({sw.ElapsedMilliseconds} ms) • {snapshot.StartupEntries.Count} başlangıç girdisi, {snapshot.ScheduledTasks.Count} zamanlanmış görev (salt-okunur).");
+            if (showToast)
+                ShowToast(Strings.StartupSummaryCountFormat(
+                    snapshot.StartupEntries.Count(e => e.IsEnabled),
+                    snapshot.StartupEntries.Count));
+        }
+        finally
+        {
+            _session.SetScanningStartup(false);
+        }
+    }
+
+    private async Task ToggleStartupEntryAsync(StartupEntry entry, bool enable)
+    {
+        await RunExclusiveMutationAsync("__startup_toggle__", isRevert: false, async () =>
+        {
+            var res = await Task.Run(() => StartupAuditorService.SetEntryEnabled(
+                entry,
+                enable,
+                _session.BackupManager,
+                OptimizationEngine.IsAdministrator(),
+                _session.Elevation.IsCrossAccountElevation));
+            AppendLog($"Başlangıç [{entry.Name}]: {res.Message}");
+            HandleOperationFeedback(res);
+            await ScanStartupAuditAsync(showToast: false);
+        }, "Başlangıç denetimi doğrulaması");
+    }
+
+    private async Task ScanMsiDiagnosticsAsync(bool showToast)
+    {
+        _session.SetScanningMsi(true);
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            var devices = await Task.Run(MsiModeDiagnosticService.ReadPciMsiDiagnostics);
+            sw.Stop();
+            _session.UpdateMsiDiagnostics(devices);
+            int enabled = devices.Count(d => d.MsiState == MsiInterruptState.MsiEnabled);
+            AppendLog($"MSI Mode salt-okunur taraması tamamlandı ({sw.ElapsedMilliseconds} ms) • {enabled}/{devices.Count} aygıtta MSI etkin.");
+            if (showToast)
+                ShowToast(Strings.MsiSummaryCountFormat(enabled, devices.Count));
+        }
+        finally
+        {
+            _session.SetScanningMsi(false);
+        }
+    }
+
+    private async Task RunHealthQuickCheckAsync()
+    {
+        if (!await _opLock.WaitAsync(0))
+        {
+            ShowToast(Strings.BusyOperationToast, isError: false);
+            return;
+        }
+
+        try
+        {
+            var res = await Task.Run(() => _healthService.RunQuickCheckAsync(
+                OptimizationEngine.IsAdministrator(),
+                p => _session.SetHealthProgress(p)));
+
+            _session.SetHealthResult(res);
+            AppendLog($"Sistem Sağlığı (Hızlı Kontrol): {res.Summary}");
+            if (res.RequiresElevation)
+                ShowToast(res.Summary + Strings.ElevationHintSuffix, isError: false, isWarning: true);
+            else if (res.Verdict == SystemHealthVerdict.Healthy)
+                ShowToast(res.Summary, isError: false);
+            else
+                ShowToast(res.Summary, isError: res.Verdict == SystemHealthVerdict.Failed, isWarning: res.Verdict == SystemHealthVerdict.CorruptionDetected);
+        }
+        finally
+        {
+            _opLock.Release();
+        }
+    }
+
+    private async Task RunHealthDeepVerifyAsync()
+    {
+        bool confirmed = ThemedDialog.ShowConfirm(
+            this,
+            Strings.HealthDeepVerifyConfirmTitle,
+            Strings.HealthDeepVerifyConfirmBody,
+            confirmText: Strings.HealthDeepVerifyConfirmButton,
+            cancelText: Strings.RestartCancelButton);
+        if (!confirmed)
+            return;
+
+        if (!await _opLock.WaitAsync(0))
+        {
+            ShowToast(Strings.BusyOperationToast, isError: false);
+            return;
+        }
+
+        try
+        {
+            var res = await Task.Run(() => _healthService.RunDeepVerifyAsync(
+                OptimizationEngine.IsAdministrator(),
+                p => _session.SetHealthProgress(p)));
+
+            _session.SetHealthResult(res);
+            AppendLog($"Sistem Sağlığı (Derin Doğrulama): {res.Summary}");
+            if (res.RequiresElevation)
+                ShowToast(res.Summary + Strings.ElevationHintSuffix, isError: false, isWarning: true);
+            else if (res.Verdict == SystemHealthVerdict.Healthy)
+                ShowToast(res.Summary, isError: false);
+            else if (res.Verdict is SystemHealthVerdict.Cancelled or SystemHealthVerdict.CorruptionDetected)
+                ShowToast(res.Summary, isError: false, isWarning: true);
+            else
+                ShowToast(res.Summary, isError: true);
+        }
+        finally
+        {
+            _opLock.Release();
+        }
+    }
+
+    private void CancelHealthVerifyOnly()
+    {
+        if (_healthService.TryCancelVerifyOnly())
+            AppendLog("Sistem Sağlığı: sfc /verifyonly iptal talebi gönderildi.");
+    }
+
+    private async Task RunHealthRepairAsync()
+    {
+        if (!_session.CanOfferHealthRepair)
+        {
+            ShowToast(Strings.HealthRepairRequiresCorruption, isError: false, isWarning: true);
+            return;
+        }
+
+        bool confirmed = ThemedDialog.ShowConfirm(
+            this,
+            Strings.HealthRepairConfirmTitle,
+            Strings.HealthRepairConfirmBody,
+            confirmText: Strings.HealthRepairConfirmButton,
+            cancelText: Strings.RestartCancelButton);
+        if (!confirmed)
+            return;
+
+        if (!await _opLock.WaitAsync(0))
+        {
+            ShowToast(Strings.BusyOperationToast, isError: false);
+            return;
+        }
+
+        try
+        {
+            var res = await Task.Run(() => _healthService.RunRepairAsync(
+                OptimizationEngine.IsAdministrator(),
+                _session.CanOfferHealthRepair,
+                _session.BackupManager,
+                p => _session.SetHealthProgress(p)));
+
+            _session.SetHealthResult(res);
+            if (!string.IsNullOrWhiteSpace(res.RestorePointNote))
+                AppendLog($"  [Geri Yükleme Noktası] {res.RestorePointNote}");
+            AppendLog($"Sistem Sağlığı (Onarım): {res.Summary}");
+            if (res.RequiresElevation)
+                ShowToast(res.Summary + Strings.ElevationHintSuffix, isError: false, isWarning: true);
+            else if (res.Verdict == SystemHealthVerdict.Repaired)
+                ShowToast(res.Summary, isError: false);
+            else
+                ShowToast(res.Summary, isError: true);
+        }
+        finally
+        {
+            _opLock.Release();
+        }
     }
 
     private void TryLaunchUri(string uri, string logMsg)

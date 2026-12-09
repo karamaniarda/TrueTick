@@ -471,7 +471,8 @@ public sealed class BackupManager
         ["broken_tweak_repair"] = "Bozuk Eski Ayar Onarıcı",
         ["safe_temp_cleanup"] = "Güvenli Geçici Dosya Temizliği",
         ["display_refresh_rate"] = "Ekran Yenileme Hızı",
-        ["game_gpu_preference"] = "Oyun GPU Tercihi"
+        ["game_gpu_preference"] = "Oyun GPU Tercihi",
+        ["startup_auditor"] = "Başlangıç Denetçisi"
     };
 
     internal static string BuildReadableModulesSummary(OptimizationBackup data)

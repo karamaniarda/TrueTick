@@ -89,6 +89,32 @@ public sealed record InstalledGameCardView(
     Visibility RemoveManualVisibility
 );
 
+public sealed record StartupEntryRowView(
+    string Id,
+    string Name,
+    string SourceLabel,
+    string CommandDisplay,
+    string StateLabel,
+    Brush StateForeground,
+    Brush LeftStripeBrush,
+    Visibility CriticalBadgeVisibility,
+    string CriticalReasonToolTip,
+    string ActionButtonText,
+    bool CanToggle,
+    string ActionToolTip,
+    bool TargetEnable
+);
+
+public sealed record MsiDeviceRowView(
+    string DeviceName,
+    string Category,
+    string MsiStatusLabel,
+    Brush StatusForeground,
+    Brush StatusBackground,
+    string PriorityLabel,
+    string PnpInstancePath
+);
+
 internal static class ViewPresentationHelper
 {
     public static List<ModuleCardView> BuildModuleCardViews(

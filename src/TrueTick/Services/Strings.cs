@@ -207,11 +207,84 @@ public static class Strings
     public const string ReadinessDefenderScanning = "Aktif Defender tarama işlemi sürüyor; tarama bitince disk/CPU yükü düşer.";
     public const string ReadinessDefenderIdle = "Aktif tam/hızlı tarama süreci görünmüyor.";
 
-    // Bakım Sekmesi
+    // Bakım Sekmesi (B5 — Başlangıç Denetçisi, Sistem Sağlığı, Salt-Okunur MSI Mode & Bakım Araçları)
     public const string MaintenanceTitle = "Bakım";
-    public const string MaintenanceSubtitle = "Eski bozuk ayar onarımı ve oyun önbelleklerine dokunmayan güvenli geçici dosya temizliği.";
+    public const string MaintenanceSubtitle = "Başlangıç denetimi, 2 kademeli sistem sağlığı, salt-okunur MSI Mode teşhisi ve güvenli bakım araçları.";
+    public const string MaintenanceSubTabStartup = "Başlangıç Denetçisi";
+    public const string MaintenanceSubTabHealth = "Sistem Sağlığı";
+    public const string MaintenanceSubTabMsi = "MSI Mode";
+    public const string MaintenanceSubTabTools = "Bakım Araçları";
     public const string MaintenanceSectionTitle = "Bakım Modülleri";
     public const string MaintenanceEmpty = "Bakım modülü bulunamadı.";
+
+    // Başlangıç Denetçisi (B5)
+    public const string StartupBackupTitle = "Başlangıç Denetçisi";
+    public const string StartupAppsHeader = "Başlangıç Uygulamaları";
+    public const string StartupTasksHeader = "Zamanlanmış Görevler";
+    public const string StartupTasksReadOnlyBadge = "Salt-Okunur";
+    public const string StartupRefreshButton = "Yenile";
+    public const string StartupScanningButton = "Taranıyor...";
+    public const string StartupEmpty = "Başlangıç girdisi bulunamadı.";
+    public const string StartupTasksEmpty = "Listelenecek üçüncü parti zamanlanmış görev bulunamadı.";
+    public const string StartupCriticalBadge = "Kritik";
+    public const string StartupStateEnabled = "Etkin";
+    public const string StartupStateDisabled = "Devre Dışı";
+    public const string StartupDisableButton = "Kapat";
+    public const string StartupEnableButton = "Aç";
+    public const string StartupSourceHkcuRun = "HKCU Run";
+    public const string StartupSourceHklmRun = "HKLM Run";
+    public const string StartupSourceHklmRun32 = "HKLM Run32";
+    public const string StartupSourceUserFolder = "Kullanıcı Klasörü";
+    public const string StartupSourceCommonFolder = "Ortak Klasör";
+    public const string StartupFooterNote = "Kapatma/açma işlemleri StartupApproved bayrağı üzerinden atomik yedekle yapılır; ses/GPU sürücüleri, güvenlik ve OEM bileşenleri korunur.";
+
+    // Sistem Sağlığı (B5 — DISM / SFC)
+    public const string HealthTitle = "Sistem Sağlığı";
+    public const string HealthSubtitle = "Önce salt-okunur kontrol yap; onarım yalnızca bozulma tespit edilirse ayrı onayla açılır.";
+    public const string HealthQuickCheckTitle = "1. Hızlı Kontrol";
+    public const string HealthQuickCheckDesc = "Bileşen deposu bütünlük bayrağını salt-okunur denetler (birkaç saniye sürer).";
+    public const string HealthQuickCheckButton = "Hızlı Kontrol";
+    public const string HealthDeepVerifyTitle = "2. Derin Doğrulama";
+    public const string HealthDeepVerifyDesc = "Sistem dosyalarını salt-okunur tarar; canlı ilerleme gösterir ve istendiğinde iptal edilebilir.";
+    public const string HealthDeepVerifyButton = "Derin Doğrulama";
+    public const string HealthCancelVerifyButton = "Doğrulamayı İptal Et";
+    public const string HealthRepairTitle = "3. Bozulma Onarımı";
+    public const string HealthRepairDesc = "Önce geri yükleme noktası denenir, ardından bileşen deposu ve sistem dosyaları onarılır. Onarım başladıktan sonra yarıda kesilemez.";
+    public const string HealthRepairButton = "Sistemi Onar";
+    public const string HealthRepairLockedHint = "Yalnızca bozulma tespit edildiğinde etkinleşir.";
+    public const string HealthAdminRequired = "Sistem sağlığı denetimi için Yönetici yetkisi gerekir.";
+    public const string HealthQuickCheckRunning = "Hızlı bileşen deposu kontrolü çalışıyor...";
+    public const string HealthQuickCheckHealthy = "Bileşen deposunda bozulma algılanmadı.";
+    public const string HealthQuickCheckCorrupt = "Bileşen deposunda onarılabilir bozulma tespit edildi.";
+    public const string HealthDeepVerifyConfirmTitle = "TrueTick — Derin Doğrulama Onayı";
+    public const string HealthDeepVerifyConfirmBody = "Salt-okunur sistem dosyası doğrulaması başlatılacak. İşlem birkaç dakika sürebilir ve istediğiniz zaman iptal edebilirsiniz.\n\nDevam edilsin mi?";
+    public const string HealthDeepVerifyConfirmButton = "Doğrulamayı Başlat";
+    public const string HealthDeepVerifyHealthy = "Sistem dosyalarında bütünlük ihlali bulunmadı.";
+    public const string HealthDeepVerifyCorrupt = "Sistem dosyalarında bütünlük bozulması tespit edildi — onarım açıldı.";
+    public const string HealthDeepVerifyCancelled = "Salt-okunur doğrulama kullanıcı tarafından iptal edildi.";
+    public const string HealthRepairConfirmTitle = "TrueTick — Sistem Onarım Onayı";
+    public const string HealthRepairConfirmBody = "Onarım başlamadan önce Windows Sistem Geri Yükleme Noktası oluşturulması denenecek, ardından bileşen deposu ve sistem dosyaları onarılacak.\n\nGüvenlik nedeniyle onarım başladıktan sonra yarıda kesilemez (iptal kilitlidir). Başlatılsın mı?";
+    public const string HealthRepairConfirmButton = "Onarımı Başlat";
+    public const string HealthRepairRequiresCorruption = "Onarım yalnızca doğrulama sırasında bozulma tespit edilirse çalıştırılabilir.";
+    public const string HealthRepairRestorePointLabel = "TrueTick Sistem Sağlığı Onarımı";
+    public const string HealthRepairRestorePointStep = "Geri yükleme noktası oluşturulması deneniyor...";
+    public const string HealthRepairCompleted = "Sistem dosyası ve bileşen deposu onarımı tamamlandı.";
+    public const string HealthIdleStatus = "Henüz kontrol çalıştırılmadı. Önce Hızlı Kontrol ile başlayabilirsin.";
+    public const string HealthCancelLockedNotice = "Onarım aşamasında sistem kararlılığı için iptal kilitlidir.";
+
+    // Salt-Okunur MSI Mode Teşhisi (B5)
+    public const string MsiTitle = "MSI Mode Teşhisi";
+    public const string MsiReadOnlyBadge = "Yalnızca Salt-Okunur";
+    public const string MsiSubtitle = "Ekran kartı, ağ, ses, depolama ve USB denetleyicilerinin kesme modu durumunu kayıt defterine dokunmadan gösterir.";
+    public const string MsiRefreshButton = "Yenile";
+    public const string MsiEmpty = "Uyumlu PCIe kesme kaydı bulunamadı.";
+    public const string MsiStateEnabled = "MSI Etkin";
+    public const string MsiStateLineBased = "Klasik (Line-Based)";
+    public const string MsiStateUnknown = "Tanımsız";
+    public const string MsiPriorityLow = "Düşük";
+    public const string MsiPriorityNormal = "Normal";
+    public const string MsiPriorityHigh = "Yüksek";
+    public const string MsiPriorityDefault = "Varsayılan";
 
     // Yedekler Sekmesi
     public const string BackupsTitle = "Yedekler & Geri Al";
@@ -351,6 +424,37 @@ public static class Strings
 
     public static string GameExeConfirmedFormat(string gameTitle, string exeName) =>
         $"{gameTitle} ana dosyası doğrulandı: {exeName}";
+
+    // B5 Biçimlendiriciler
+    public static string StartupCriticalProtectedMessage(string name, string reason) =>
+        $"'{name}' kritik sistem/sürücü bileşeni ({reason}) olduğu için korunur ve kapatılamaz.";
+
+    public static string StartupAdminRequiredMessage(string name) =>
+        $"'{name}' makine düzeyi başlangıç girdisini değiştirmek için Yönetici yetkisi gerekir.";
+
+    public static string StartupToggleSuccessFormat(string name, string stateText) =>
+        $"{name} başlangıç durumu güncellendi ve yedeklendi: {stateText}.";
+
+    public static string StartupSummaryCountFormat(int enabledCount, int totalCount) =>
+        $"{enabledCount} etkin / {totalCount} toplam";
+
+    public static string HealthDeepVerifyRunningFormat(int percent) =>
+        $"Salt-okunur sistem dosyası doğrulaması sürüyor... %{percent}";
+
+    public static string HealthRepairDismStepFormat(int percent) =>
+        $"Adım 1/2 — Bileşen deposu onarılıyor (iptal kilitli)... %{percent}";
+
+    public static string HealthRepairSfcStepFormat(int percent) =>
+        $"Adım 2/2 — Sistem dosyaları onarılıyor (iptal kilitli)... %{percent}";
+
+    public static string HealthCommandFailedFormat(int exitCode) =>
+        $"Kontrol komutu hata koduyla sonlandı (kod={exitCode}).";
+
+    public static string HealthRepairPartialOrFailedFormat(int dismCode, int sfcCode) =>
+        $"Onarım tamamlandı ancak uyarı/hata kodu döndü (DISM={dismCode}, SFC={sfcCode}).";
+
+    public static string MsiSummaryCountFormat(int msiEnabledCount, int totalCount) =>
+        $"{msiEnabledCount}/{totalCount} aygıtta MSI etkin";
 
     /// <summary>
     /// Birim testlerinin doğrulayacağı temel metin anahtarları sözlüğü.

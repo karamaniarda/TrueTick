@@ -54,7 +54,7 @@
                                        FontSize="10"
                                        Foreground="{StaticResource StatusWarnFg}"
                                        TextTrimming="CharacterEllipsis"
-                                       Margin="0,4,0,0"/>
+                                       Margin="0,3,0,0"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -113,47 +113,548 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Başlık -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,10">
-            <TextBlock Text="{x:Static svc:Strings.MaintenanceTitle}"
-                       FontSize="17"
-                       FontWeight="SemiBold"
-                       Foreground="{StaticResource TextPrimary}"/>
-            <TextBlock Text="{x:Static svc:Strings.MaintenanceSubtitle}"
-                       FontSize="11.5"
-                       Foreground="{StaticResource TextSecondary}"
-                       Margin="0,2,0,0"/>
-        </StackPanel>
-
-        <!-- Bölüm Başlığı -->
-        <TextBlock x:Name="TxtMaintSection"
-                   Grid.Row="1"
-                   Text="{x:Static svc:Strings.MaintenanceSectionTitle}"
-                   FontSize="13"
-                   FontWeight="SemiBold"
-                   Foreground="{StaticResource TextSecondary}"
-                   Margin="2,0,0,8"/>
-
-        <!-- Bakım Kartları (Kendi içinde dikey kaydırma: Auto) -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
-                <TextBlock x:Name="TxtMaintEmpty"
-                           Text="{x:Static svc:Strings.MaintenanceEmpty}"
-                           FontSize="13"
-                           Foreground="{StaticResource TextMuted}"
-                           Visibility="Collapsed"
-                           Margin="2,6,0,0"/>
-
-                <ItemsControl x:Name="LstMaintenanceModules"
-                              ItemTemplate="{StaticResource MaintModuleCardTemplate}"
-                              Margin="0,0,-8,0">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <UniformGrid Columns="2" VerticalAlignment="Top"/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
+        <!-- Üst Başlık + Alt Sekme Hapları -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="BtnSubTabStartup"
+                        Content="{x:Static svc:Strings.MaintenanceSubTabStartup}"
+                        Style="{StaticResource TierPillButtonStyle}"
+                        Click="BtnSubTabStartup_Click"/>
+                <Button x:Name="BtnSubTabHealth"
+                        Content="{x:Static svc:Strings.MaintenanceSubTabHealth}"
+                        Style="{StaticResource TierPillButtonStyle}"
+                        Click="BtnSubTabHealth_Click"/>
+                <Button x:Name="BtnSubTabMsi"
+                        Content="{x:Static svc:Strings.MaintenanceSubTabMsi}"
+                        Style="{StaticResource TierPillButtonStyle}"
+                        Click="BtnSubTabMsi_Click"/>
+                <Button x:Name="BtnSubTabTools"
+                        Content="{x:Static svc:Strings.MaintenanceSubTabTools}"
+                        Style="{StaticResource TierPillButtonStyle}"
+                        Margin="0"
+                        Click="BtnSubTabTools_Click"/>
             </StackPanel>
-        </ScrollViewer>
+
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock Text="{x:Static svc:Strings.MaintenanceTitle}"
+                           FontSize="17"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimary}"/>
+                <TextBlock Text="{x:Static svc:Strings.MaintenanceSubtitle}"
+                           FontSize="11.5"
+                           Foreground="{StaticResource TextSecondary}"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,1,0,0"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- ================= ALT SEKME 1: BAŞLANGIÇ DENETÇİSİ ================= -->
+        <Grid x:Name="PanelStartup" Grid.Row="2" Visibility="Visible">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.45*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="1*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Sol: StartupApproved Yedekli Başlangıç Uygulamaları -->
+                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="10,8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <Button x:Name="BtnRefreshStartup"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource StandardButtonStyle}"
+                                    Padding="9,3"
+                                    FontSize="11.5"
+                                    Click="BtnRefreshStartup_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                    <TextBlock x:Name="TxtRefreshStartupLabel" Text="{x:Static svc:Strings.StartupRefreshButton}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Static svc:Strings.StartupAppsHeader}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtStartupCount"
+                                           Text=""
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource TextMuted}"
+                                           Margin="8,0,0,0"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Grid Grid.Row="1">
+                            <TextBlock x:Name="TxtStartupEmpty"
+                                       Text="{x:Static svc:Strings.StartupEmpty}"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource TextMuted}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Visibility="Visible"/>
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl x:Name="LstStartupEntries" Visibility="Collapsed">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource BgSurfaceSubtle}"
+                                                    BorderBrush="{StaticResource BorderSubtle}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="5"
+                                                    ClipToBounds="True"
+                                                    Margin="0,0,0,4">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="2"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" Background="{Binding LeftStripeBrush}"/>
+                                                    <DockPanel Grid.Column="1" Margin="8,5,8,5">
+                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                            <TextBlock Text="{Binding StateLabel}"
+                                                                       FontSize="10"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{Binding StateForeground}"
+                                                                       VerticalAlignment="Center"
+                                                                       Margin="0,0,7,0"/>
+                                                            <Button Content="{Binding ActionButtonText}"
+                                                                    IsEnabled="{Binding CanToggle}"
+                                                                    ToolTip="{Binding ActionToolTip}"
+                                                                    Tag="{Binding}"
+                                                                    Style="{StaticResource StandardButtonStyle}"
+                                                                    Padding="8,2"
+                                                                    FontSize="10"
+                                                                    Click="BtnToggleStartup_Click"/>
+                                                        </StackPanel>
+
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Name}"
+                                                                           FontSize="11.5"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{StaticResource TextPrimary}"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           MaxWidth="210"
+                                                                           VerticalAlignment="Center"/>
+                                                                <Border Visibility="{Binding CriticalBadgeVisibility}"
+                                                                        ToolTip="{Binding CriticalReasonToolTip}"
+                                                                        Background="{StaticResource StatusWarnBg}"
+                                                                        BorderBrush="{StaticResource StatusWarnBorder}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="3"
+                                                                        Padding="5,1"
+                                                                        Margin="6,0,0,0"
+                                                                        VerticalAlignment="Center">
+                                                                    <TextBlock Text="{x:Static svc:Strings.StartupCriticalBadge}"
+                                                                               FontSize="10"
+                                                                               FontWeight="SemiBold"
+                                                                               Foreground="{StaticResource StatusWarnFg}"/>
+                                                                </Border>
+                                                                <TextBlock Text="{Binding SourceLabel}"
+                                                                           FontSize="10"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           Margin="6,0,0,0"
+                                                                           VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding CommandDisplay}"
+                                                                       ToolTip="{Binding CommandDisplay}"
+                                                                       FontFamily="{StaticResource MonoFont}"
+                                                                       FontSize="10"
+                                                                       Foreground="{StaticResource TextMuted}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       Margin="0,1,0,0"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- Sağ: Salt-Okunur Zamanlanmış Görevler -->
+                <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="10,8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <Border DockPanel.Dock="Right"
+                                    Background="{StaticResource StatusNeutralBg}"
+                                    BorderBrush="{StaticResource BorderSubtle}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{x:Static svc:Strings.StartupTasksReadOnlyBadge}"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </Border>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Static svc:Strings.StartupTasksHeader}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtTasksCount"
+                                           Text=""
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource TextMuted}"
+                                           Margin="6,0,0,0"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Grid Grid.Row="1">
+                            <TextBlock x:Name="TxtTasksEmpty"
+                                       Text="{x:Static svc:Strings.StartupTasksEmpty}"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource TextMuted}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Visibility="Visible"/>
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl x:Name="LstScheduledTasks" Visibility="Collapsed">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource BgSurfaceSubtle}"
+                                                    BorderBrush="{StaticResource BorderSubtle}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="5"
+                                                    Padding="8,5"
+                                                    Margin="0,0,0,4">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right"
+                                                                   Text="{Binding Status}"
+                                                                   FontSize="10"
+                                                                   Foreground="{StaticResource TextMuted}"
+                                                                   Margin="6,0,0,0"
+                                                                   VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding TaskName}"
+                                                                   ToolTip="{Binding TaskPath}"
+                                                                   FontSize="11.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource TextPrimary}"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding CommandSummary}"
+                                                               ToolTip="{Binding CommandSummary}"
+                                                               FontFamily="{StaticResource MonoFont}"
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource TextMuted}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Border Grid.Row="1"
+                    Background="{StaticResource BgSurfaceSubtle}"
+                    BorderBrush="{StaticResource BorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="5"
+                    Padding="9,5"
+                    Margin="0,7,0,0">
+                <TextBlock Text="{x:Static svc:Strings.StartupFooterNote}"
+                           FontSize="11.5"
+                           Foreground="{StaticResource TextMuted}"
+                           TextTrimming="CharacterEllipsis"/>
+            </Border>
+        </Grid>
+
+        <!-- ================= ALT SEKME 2: SİSTEM SAĞLIĞI (DISM / SFC) ================= -->
+        <Grid x:Name="PanelHealth" Grid.Row="2" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- 3 Kademe Kartları -->
+            <UniformGrid Grid.Row="0" Columns="3" Margin="0,0,-8,8">
+                <!-- Kademe 1: Hızlı Kontrol -->
+                <Border Style="{StaticResource CardBorderStyle}" Padding="11,9" Margin="0,0,8,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0">
+                            <TextBlock Text="{x:Static svc:Strings.HealthQuickCheckTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{x:Static svc:Strings.HealthQuickCheckDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                        </StackPanel>
+                        <Button x:Name="BtnHealthQuickCheck"
+                                Grid.Row="1"
+                                Content="{x:Static svc:Strings.HealthQuickCheckButton}"
+                                Style="{StaticResource AccentButtonStyle}"
+                                FontSize="11.5"
+                                Padding="10,5"
+                                Click="BtnHealthQuickCheck_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- Kademe 2: Derin Doğrulama (sfc /verifyonly — İptal AKTİF) -->
+                <Border Style="{StaticResource CardBorderStyle}" Padding="11,9" Margin="0,0,8,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0">
+                            <TextBlock Text="{x:Static svc:Strings.HealthDeepVerifyTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{x:Static svc:Strings.HealthDeepVerifyDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                        </StackPanel>
+                        <Button x:Name="BtnHealthDeepVerify"
+                                Grid.Row="1"
+                                Content="{x:Static svc:Strings.HealthDeepVerifyButton}"
+                                Style="{StaticResource StandardButtonStyle}"
+                                FontSize="11.5"
+                                Padding="10,5"
+                                Click="BtnHealthDeepVerify_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- Kademe 3: Koşullu Onarım (DISM /RestoreHealth -> sfc /scannow — İptal KİLİTLİ) -->
+                <Border x:Name="BorderHealthRepairCard" Style="{StaticResource CardBorderStyle}" Padding="11,9" Margin="0,0,8,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0">
+                            <TextBlock Text="{x:Static svc:Strings.HealthRepairTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{x:Static svc:Strings.HealthRepairDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtHealthRepairLockedHint"
+                                   Grid.Row="1"
+                                   Text="{x:Static svc:Strings.HealthRepairLockedHint}"
+                                   FontSize="10"
+                                   Foreground="{StaticResource TextMuted}"
+                                   Margin="0,0,0,5"/>
+                        <Button x:Name="BtnHealthRepair"
+                                Grid.Row="2"
+                                Content="{x:Static svc:Strings.HealthRepairButton}"
+                                Style="{StaticResource AccentButtonStyle}"
+                                FontSize="11.5"
+                                Padding="10,5"
+                                IsEnabled="False"
+                                Click="BtnHealthRepair_Click"/>
+                    </Grid>
+                </Border>
+            </UniformGrid>
+
+            <!-- Canlı İlerleme & Sadece /verifyonly İptal Şeridi -->
+            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="11,8" Margin="0,0,0,8">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <Button x:Name="BtnHealthCancelVerify"
+                                DockPanel.Dock="Right"
+                                Content="{x:Static svc:Strings.HealthCancelVerifyButton}"
+                                Style="{StaticResource StandardButtonStyle}"
+                                Padding="10,3"
+                                FontSize="11.5"
+                                Foreground="{StaticResource StatusWarnFg}"
+                                Visibility="Collapsed"
+                                IsEnabled="False"
+                                Click="BtnHealthCancelVerify_Click"/>
+                        <TextBlock x:Name="TxtHealthStatusLine"
+                                   Text="{x:Static svc:Strings.HealthIdleStatus}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimary}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <ProgressBar x:Name="PbHealthProgress"
+                                 Style="{StaticResource FluentProgressBarStyle}"
+                                 Minimum="0" Maximum="100" Value="0"/>
+                    <TextBlock x:Name="TxtHealthRestorePointNote"
+                               Visibility="Collapsed"
+                               FontSize="10"
+                               Foreground="{StaticResource TextMuted}"
+                               Margin="0,5,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Komut Çıktısı (Yalnızca taşma olduğunda kayar) -->
+            <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10,8">
+                <TextBox x:Name="TxtHealthOutput"
+                         IsReadOnly="True"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto"
+                         HorizontalScrollBarVisibility="Disabled"
+                         Background="{StaticResource BgBase}"
+                         Foreground="{StaticResource TextSecondary}"
+                         BorderThickness="0"
+                         FontFamily="{StaticResource MonoFont}"
+                         FontSize="11.5"
+                         Padding="8"/>
+            </Border>
+        </Grid>
+
+        <!-- ================= ALT SEKME 3: SALT-OKUNUR MSI MODE TEŞHİSİ ================= -->
+        <Border x:Name="PanelMsi" Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10,8" Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="0,0,0,7">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="{StaticResource StatusNeutralBg}"
+                                BorderBrush="{StaticResource BorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="7,2"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{x:Static svc:Strings.MsiReadOnlyBadge}"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextSecondary}"/>
+                        </Border>
+                        <Button x:Name="BtnRefreshMsi"
+                                Style="{StaticResource StandardButtonStyle}"
+                                Padding="9,3"
+                                FontSize="11.5"
+                                Click="BtnRefreshMsi_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                <TextBlock Text="{x:Static svc:Strings.MsiRefreshButton}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Static svc:Strings.MsiTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock x:Name="TxtMsiSummary" Text="" FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Text="{x:Static svc:Strings.MsiSubtitle}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <Grid Grid.Row="1">
+                    <TextBlock x:Name="TxtMsiEmpty"
+                               Text="{x:Static svc:Strings.MsiEmpty}"
+                               FontSize="11.5"
+                               Foreground="{StaticResource TextMuted}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Visibility="Visible"/>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="LstMsiDevices" Visibility="Collapsed">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource BgSurfaceSubtle}"
+                                            BorderBrush="{StaticResource BorderSubtle}"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="10,6"
+                                            Margin="0,0,0,4">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="92"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="135"/>
+                                                <ColumnDefinition Width="90"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Category}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0">
+                                                <TextBlock Text="{Binding DeviceName}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding PnpInstancePath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <Border Grid.Column="2"
+                                                    Background="{Binding StatusBackground}"
+                                                    BorderBrush="{StaticResource BorderSubtle}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="7,2"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding MsiStatusLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding StatusForeground}"/>
+                                            </Border>
+                                            <TextBlock Grid.Column="3" Text="{Binding PriorityLabel}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- ================= ALT SEKME 4: BAKIM ARAÇLARI (MEVCUT MODÜLLER) ================= -->
+        <Grid x:Name="PanelTools" Grid.Row="2" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock x:Name="TxtMaintSection"
+                       Grid.Row="0"
+                       Text="{x:Static svc:Strings.MaintenanceSectionTitle}"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource TextSecondary}"
+                       Margin="2,0,0,6"/>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock x:Name="TxtMaintEmpty"
+                               Text="{x:Static svc:Strings.MaintenanceEmpty}"
+                               FontSize="13"
+                               Foreground="{StaticResource TextMuted}"
+                               Visibility="Collapsed"
+                               Margin="2,6,0,0"/>
+
+                    <ItemsControl x:Name="LstMaintenanceModules"
+                                  ItemTemplate="{StaticResource MaintModuleCardTemplate}"
+                                  Margin="0,0,-8,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" VerticalAlignment="Top"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
     </Grid>
 </UserControl>
