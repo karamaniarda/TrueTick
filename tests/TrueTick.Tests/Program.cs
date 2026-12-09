@@ -62,6 +62,9 @@ internal static class Program
         RunTest("32. Güvenli yeniden başlatma komutu (/t 5 alt sınırı ve /a iptal)", Test32_SafeRestartCommandBuilder);
         RunTest("33. 4 durumlu StateLabel sözlüğü ve başlıklarda yasaklı jargon yokluğu", Test33_FourStateVocabularyAndTitleJargonGuard);
         RunTest("34. Tema hijyeni (sabit hex = 0, MessageBox = 0, 5 kademeli FontSize)", Test34_ThemeHygieneAndFontScaleGuard);
+        RunTest("35. AppSession durum güncelleme, katman sıralama ve Changed olayı", Test35_AppSessionStateAndChangedEvent);
+        RunTest("36. SafeAsync izole hata günlüğü, callback ve iptal yönetimi", Test36_SafeAsyncErrorLoggingAndCancellation);
+        RunTest("37. Strings merkezi Türkçe metin tablosu bütünlüğü", Test37_StringsCoreKeysIntegrity);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -1274,6 +1277,111 @@ internal static class Program
                     $"5 kademeli ölçek dışı FontSize='{sz}' bulundu: {xamlFile}");
             }
         }
+    }
+
+    private static void Test35_AppSessionStateAndChangedEvent()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test35_{Guid.NewGuid():N}");
+        try
+        {
+            var bm = new BackupManager(tempDir);
+            var session = new AppSession(bm);
+            int changedCount = 0;
+            session.Changed += (_, _) => changedCount++;
+
+            var hw = CreateMockHardware(isHetero: true, efficiencyClassCount: 2);
+            var mods = session.Engine.InspectAll(hw);
+            session.UpdateSnapshot(hw, mods, recomputeSortOrder: true);
+
+            Assert(changedCount == 1, $"UpdateSnapshot Changed olayını 1 kez tetiklemeliydi; gerçek={changedCount}");
+            Assert(ReferenceEquals(session.Hardware, hw), "AppSession.Hardware güncellenmeliydi.");
+            Assert(session.Modules.Count == mods.Count && session.ModuleMap.Count == mods.Count,
+                "AppSession.Modules ve ModuleMap eşleşmeliydi.");
+            Assert(session.TryGetModule(OptimizationEngine.ModSafeTempCleanup, out var tempMod) && tempMod is not null,
+                "TryGetModule bakım modülünü bulmalıydı.");
+            Assert(session.GetOrderedModulesForTier(ModuleTier.Maintenance).Count == 2,
+                "Maintenance katmanında 2 modül bekleniyordu.");
+
+            session.SetPendingReboot(true);
+            Assert(session.PendingReboot && changedCount == 2, "SetPendingReboot(true) durumu ve Changed olayını güncellemeliydi.");
+
+            session.SetPendingReboot(true);
+            Assert(changedCount == 2, "Aynı PendingReboot değeri tekrar Changed tetiklememeliydi.");
+
+            session.SetBusy("test_mod", isRevert: true);
+            Assert(session.BusyModuleId == "test_mod" && session.IsBusyRevert && changedCount == 3,
+                "SetBusy durumu ve Changed olayını güncellemeliydi.");
+
+            session.SetBusy(null);
+            Assert(session.BusyModuleId is null && !session.IsBusyRevert && changedCount == 4,
+                "SetBusy(null) meşguliyet durumunu temizlemeliydi.");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test36_SafeAsyncErrorLoggingAndCancellation()
+    {
+        string prevLogDir = DiagnosticLog.OverrideDirectory ?? string.Empty;
+        string tempLogDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test36_{Guid.NewGuid():N}");
+        try
+        {
+            DiagnosticLog.OverrideDirectory = tempLogDir;
+
+            Exception? captured = null;
+            bool okResult = SafeAsync.RunCoreAsync(
+                "Test36.Success",
+                () => Task.CompletedTask,
+                ex => captured = ex).GetAwaiter().GetResult();
+            Assert(okResult && captured is null, "Başarılı SafeAsync true dönmeli ve onError tetiklememeliydi.");
+
+            bool cancelResult = SafeAsync.RunCoreAsync(
+                "Test36.Cancel",
+                () => throw new OperationCanceledException("İptal testi"),
+                ex => captured = ex).GetAwaiter().GetResult();
+            Assert(cancelResult && captured is null, "OperationCanceledException sessizce kapanmalıydı.");
+            Assert(!File.Exists(DiagnosticLog.CurrentLogPath), "İptal durumunda hata günlüğü oluşturulmamalıydı.");
+
+            bool failResult = SafeAsync.RunCoreAsync(
+                "Test36.Boom",
+                () => throw new InvalidOperationException("Beklenmeyen test hatası"),
+                ex => captured = ex).GetAwaiter().GetResult();
+            Assert(!failResult, "Beklenmeyen istisnada SafeAsync false dönmeliydi.");
+            Assert(captured is InvalidOperationException && captured.Message.Contains("Beklenmeyen test hatası", StringComparison.Ordinal),
+                "SafeAsync onError callback'ini çağırmalıydı.");
+            Assert(File.Exists(DiagnosticLog.CurrentLogPath), "Beklenmeyen istisna DiagnosticLog dosyasına yazılmalıydı.");
+            string logText = File.ReadAllText(DiagnosticLog.CurrentLogPath);
+            Assert(logText.Contains("[ERROR]", StringComparison.Ordinal) && logText.Contains("Test36.Boom", StringComparison.Ordinal),
+                "DiagnosticLog kaydı [ERROR] ve Test36.Boom içermeliydi.");
+        }
+        finally
+        {
+            DiagnosticLog.OverrideDirectory = string.IsNullOrEmpty(prevLogDir) ? null : prevLogDir;
+            try { if (Directory.Exists(tempLogDir)) Directory.Delete(tempLogDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test37_StringsCoreKeysIntegrity()
+    {
+        var entries = Strings.GetCoreEntries();
+        Assert(entries.Count >= 20, $"Strings temel sözlüğü en az 20 anahtar içermeliydi; gerçek={entries.Count}");
+        foreach (var kv in entries)
+        {
+            Assert(!string.IsNullOrWhiteSpace(kv.Value), $"Strings.{kv.Key} boş veya null olamaz.");
+        }
+
+        Assert(Strings.TabOverview == "Özet"
+            && Strings.TabOptimizations == "Optimizasyon"
+            && Strings.TabGame == "Oyun"
+            && Strings.TabMaintenance == "Bakım"
+            && Strings.TabBackups == "Yedekler",
+            "5 üst sekme adı anayasayla birebir eşleşmeliydi.");
+        Assert(Strings.StatusLogFormat(7) == "Günlük (7)", "StatusLogFormat çıktısı hatalı.");
+        Assert(Strings.BaselineProgressFormat(8, 10) == "Güvenli Temel: 8 / 10 Hazır", "BaselineProgressFormat çıktısı hatalı.");
+        Assert(!string.IsNullOrWhiteSpace(Strings.BackupsPreviewHeaderFormat("Test", 3)), "BackupsPreviewHeaderFormat boş olmamalı.");
+        Assert(!string.IsNullOrWhiteSpace(Strings.UnexpectedErrorToastFormat("deneme")), "UnexpectedErrorToastFormat boş olmamalı.");
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

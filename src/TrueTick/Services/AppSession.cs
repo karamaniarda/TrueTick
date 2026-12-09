@@ -1,0 +1,139 @@
+namespace TrueTick.Services;
+
+/// <summary>
+/// Sekmeler arasında paylaşılan ince oturum katmanı.
+/// MainWindow'a bağımlı değildir; doğrudan birim testleriyle doğrulanabilir.
+/// </summary>
+public sealed class AppSession
+{
+    private readonly Dictionary<ModuleTier, List<string>> _cachedTierOrder = new();
+    private Dictionary<string, OptimizationModuleStatus> _moduleMap = new(StringComparer.OrdinalIgnoreCase);
+
+    public AppSession()
+        : this(new BackupManager())
+    {
+    }
+
+    public AppSession(BackupManager backupManager, OptimizationEngine? engine = null)
+    {
+        BackupManager = backupManager ?? throw new ArgumentNullException(nameof(backupManager));
+        Engine = engine ?? new OptimizationEngine(BackupManager);
+    }
+
+    public BackupManager BackupManager { get; }
+    public OptimizationEngine Engine { get; }
+
+    public HardwareSnapshot? Hardware { get; private set; }
+    public IReadOnlyList<OptimizationModuleStatus> Modules { get; private set; } = Array.Empty<OptimizationModuleStatus>();
+    public IReadOnlyDictionary<string, OptimizationModuleStatus> ModuleMap => _moduleMap;
+    public IReadOnlyList<string> LastProofLines { get; private set; } = Array.Empty<string>();
+
+    public bool IsScanning { get; private set; }
+    public bool PendingReboot { get; private set; }
+    public string? BusyModuleId { get; private set; }
+    public bool IsBusyRevert { get; private set; }
+    public string? RecentlyAppliedModuleId { get; private set; }
+    public bool RecentlyAppliedBulk { get; private set; }
+
+    public event EventHandler? Changed;
+
+    public void UpdateSnapshot(
+        HardwareSnapshot hardware,
+        IReadOnlyList<OptimizationModuleStatus> modules,
+        bool recomputeSortOrder = true)
+    {
+        Hardware = hardware ?? throw new ArgumentNullException(nameof(hardware));
+        Modules = modules ?? throw new ArgumentNullException(nameof(modules));
+
+        var map = new Dictionary<string, OptimizationModuleStatus>(Modules.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var m in Modules)
+            map[m.Id] = m;
+        _moduleMap = map;
+
+        if (recomputeSortOrder || _cachedTierOrder.Count == 0)
+            RebuildCachedTierOrder(Modules);
+
+        RaiseChanged();
+    }
+
+    public bool TryGetModule(string moduleId, out OptimizationModuleStatus? status)
+    {
+        if (string.IsNullOrWhiteSpace(moduleId))
+        {
+            status = null;
+            return false;
+        }
+        return _moduleMap.TryGetValue(moduleId, out status);
+    }
+
+    public List<OptimizationModuleStatus> GetOrderedModulesForTier(ModuleTier tier)
+    {
+        var tierMods = Modules.Where(m => m.Tier == tier).ToList();
+        if (_cachedTierOrder.TryGetValue(tier, out var orderList) && orderList.Count > 0)
+        {
+            var rankMap = new Dictionary<string, int>(orderList.Count, StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < orderList.Count; i++)
+                rankMap[orderList[i]] = i;
+
+            return tierMods
+                .OrderBy(m => rankMap.TryGetValue(m.Id, out int r) ? r : int.MaxValue)
+                .ToList();
+        }
+
+        return OptimizationEngine.OrderTierModulesForScan(tierMods);
+    }
+
+    public (int Ready, int Total) GetSafeBaselineProgress() =>
+        OptimizationEngine.CalculateSafeBaselineProgress(Modules);
+
+    public List<OptimizationModuleStatus> GetDriftedModules() =>
+        Modules.Where(m => m.IsDrifted && m.Tier != ModuleTier.Maintenance).ToList();
+
+    public void SetScanning(bool isScanning)
+    {
+        if (IsScanning == isScanning)
+            return;
+        IsScanning = isScanning;
+        RaiseChanged();
+    }
+
+    public void SetBusy(string? busyModuleId, bool isRevert = false)
+    {
+        BusyModuleId = busyModuleId;
+        IsBusyRevert = isRevert;
+        RaiseChanged();
+    }
+
+    public void SetPendingReboot(bool pendingReboot)
+    {
+        if (PendingReboot == pendingReboot)
+            return;
+        PendingReboot = pendingReboot;
+        RaiseChanged();
+    }
+
+    public void SetRecentApplied(string? moduleId, bool isBulk)
+    {
+        RecentlyAppliedModuleId = moduleId;
+        RecentlyAppliedBulk = isBulk;
+        RaiseChanged();
+    }
+
+    public void SetLastProofLines(IReadOnlyList<string>? proofLines)
+    {
+        LastProofLines = proofLines ?? Array.Empty<string>();
+        RaiseChanged();
+    }
+
+    private void RebuildCachedTierOrder(IReadOnlyList<OptimizationModuleStatus> mods)
+    {
+        _cachedTierOrder.Clear();
+        foreach (var tier in new[] { ModuleTier.Recommended, ModuleTier.Optional, ModuleTier.Maintenance })
+        {
+            var ordered = OptimizationEngine.OrderTierModulesForScan(mods.Where(m => m.Tier == tier));
+            _cachedTierOrder[tier] = ordered.Select(m => m.Id).ToList();
+        }
+    }
+
+    private void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
+}
