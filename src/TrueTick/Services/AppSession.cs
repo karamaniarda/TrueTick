@@ -28,6 +28,11 @@ public sealed class AppSession
     public IReadOnlyList<OptimizationModuleStatus> Modules { get; private set; } = Array.Empty<OptimizationModuleStatus>();
     public IReadOnlyDictionary<string, OptimizationModuleStatus> ModuleMap => _moduleMap;
     public OverviewBriefing? Briefing { get; private set; }
+    public IReadOnlyList<InstalledGameEntry> InstalledGames { get; private set; } = Array.Empty<InstalledGameEntry>();
+    public string? SelectedGameId { get; private set; }
+    public GameReadinessReport? LastReadinessReport { get; private set; }
+    public bool IsScanningGames { get; private set; }
+    public bool IsCheckingReadiness { get; private set; }
     public IReadOnlyList<string> LastProofLines { get; private set; } = Array.Empty<string>();
 
     public bool IsScanning { get; private set; }
@@ -128,6 +133,66 @@ public sealed class AppSession
     public void SetLastProofLines(IReadOnlyList<string>? proofLines)
     {
         LastProofLines = proofLines ?? Array.Empty<string>();
+        RaiseChanged();
+    }
+
+    public InstalledGameEntry? GetSelectedGame()
+    {
+        if (InstalledGames.Count == 0)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(SelectedGameId))
+        {
+            var found = InstalledGames.FirstOrDefault(g =>
+                string.Equals(g.Id, SelectedGameId, StringComparison.OrdinalIgnoreCase));
+            if (found is not null)
+                return found;
+        }
+
+        return InstalledGames[0];
+    }
+
+    public void UpdateInstalledGames(IReadOnlyList<InstalledGameEntry> games, string? preferredSelectedId = null)
+    {
+        InstalledGames = games ?? Array.Empty<InstalledGameEntry>();
+        if (!string.IsNullOrWhiteSpace(preferredSelectedId)
+            && InstalledGames.Any(g => string.Equals(g.Id, preferredSelectedId, StringComparison.OrdinalIgnoreCase)))
+        {
+            SelectedGameId = preferredSelectedId;
+        }
+        else if (string.IsNullOrWhiteSpace(SelectedGameId)
+            || !InstalledGames.Any(g => string.Equals(g.Id, SelectedGameId, StringComparison.OrdinalIgnoreCase)))
+        {
+            SelectedGameId = InstalledGames.Count > 0 ? InstalledGames[0].Id : null;
+        }
+        RaiseChanged();
+    }
+
+    public void SelectGame(string? gameId)
+    {
+        if (string.Equals(SelectedGameId, gameId, StringComparison.OrdinalIgnoreCase))
+            return;
+        SelectedGameId = gameId;
+        RaiseChanged();
+    }
+
+    public void SetReadinessReport(GameReadinessReport? report)
+    {
+        LastReadinessReport = report;
+        RaiseChanged();
+    }
+
+    public void SetScanningGames(bool scanning)
+    {
+        if (IsScanningGames == scanning) return;
+        IsScanningGames = scanning;
+        RaiseChanged();
+    }
+
+    public void SetCheckingReadiness(bool checking)
+    {
+        if (IsCheckingReadiness == checking) return;
+        IsCheckingReadiness = checking;
         RaiseChanged();
     }
 

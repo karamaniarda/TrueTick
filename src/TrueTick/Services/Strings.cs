@@ -146,17 +146,66 @@ public static class Strings
     public const string CardDrifted = "• Sürüklendi";
     public const string CardInfoToolTip = "Ne değiştirir, kişisel ayarlara etkisi ve teknik detaylar";
 
-    // Oyun Sekmesi (B2 İskelet — B4/B6 için hazır)
+    // Oyun Sekmesi (B4 — Oyuna Hazır mı?, Kurulu Oyunlar, Hibrit GPU Tercihi & Overlay Dedektörü)
     public const string GameTitle = "Oyun";
     public const string GameSubtitle = "Oyuna hazırlık kontrolü, kurulu oyun GPU tercihi ve ölçüm laboratuvarı bu sekmede yer alır.";
     public const string GameReadinessTitle = "Oyuna Hazır mı?";
-    public const string GameReadinessDesc = "Şarj durumu, ekran yenileme hızı, oyun GPU tercihi, açık arayüz katmanları ve arka plan yüklerinin salt-okunur kontrolü.";
-    public const string GameLibraryTitle = "Kurulu Oyunlar & GPU Tercihi";
-    public const string GameLibraryDesc = "Yerel Steam, Epic, Riot, EA ve Battle.net taraması ile hibrit sistemlerde oyun bazlı yüksek performanslı GPU tercihi.";
+    public const string GameReadinessDesc = "Şarj/güç, ekran yenileme hızı, oyun GPU tercihi, açık arayüz katmanları, bulut eşitleme, güncelleme ve tarama kontrolü.";
+    public const string GameReadinessCheckButton = "Şimdi Kontrol Et";
+    public const string GameReadinessCheckingButton = "Kontrol Ediliyor...";
+    public const string GameReadinessIdleHint = "Kontrol yalnızca düğmeye bastığında (~200 ms, salt-okunur) çalışır; arka planda süreç izlemez.";
+    public const string GameReadinessBadgeReady = "Oyuna Hazır";
+    public const string GameReadinessBadgeAttention = "Dikkat Gerektiriyor";
+    public const string GameLibraryTitle = "Kurulu Oyunlar";
+    public const string GameLibraryHybridTitle = "Kurulu Oyunlar & GPU Tercihi";
+    public const string GameLibraryDesc = "Steam, Epic, Riot, EA ve Battle.net yerel taraması (ağ erişimi yok).";
+    public const string GameLibraryScanButton = "Oyunları Tara";
+    public const string GameLibraryScanningButton = "Taranıyor...";
+    public const string GameLibraryAddFolderButton = "Oyun Klasörü Ekle";
+    public const string GameLibraryAddManualButton = "Dosyayı elle seç";
+    public const string GameLibraryFolderPickerTitle = "Oyun klasörünü seç (ana dosya otomatik çözümlenir)";
+    public const string GameLibraryFolderNoExeToast = "Seçilen klasörde uygun oyun dosyası bulunamadı. 'Dosyayı elle seç' ile doğrudan .exe gösterebilirsin.";
+    public const string GameLibraryEmpty = "Kurulu oyun bulunamadı. 'Oyunları Tara', 'Oyun Klasörü Ekle' veya 'Dosyayı elle seç' ile oyun ekleyebilirsin.";
+    public const string GameStoreManualLabel = "Elle";
+    public const string GameExeMissingLabel = "Ana dosya bulunamadı";
+    public const string GameExeConfirmPrompt = "Ana dosya doğru mu?";
+    public const string GameExeConfirmYesButton = "Doğru";
+    public const string GameExeChangeButton = "Değiştir (.exe)";
+    public const string GameSelectForReadinessLabel = "Seçili";
+    public const string GameSelectButton = "Seç";
+    public const string GameRemoveManualButton = "Kaldır";
+    public const string GameGpuBackupTitle = "Oyun GPU Tercihi";
+    public const string GameGpuHybridOnlyNote = "GPU tercihi yalnızca çift GPU (hibrit) sistemlerde gösterilir ve uygulanır.";
+    public const string GameGpuSingleGpuNote = "Tek ekran kartlı sistem — oyun bazlı GPU yönlendirmesi gerekmez.";
+    public const string GameGpuAssignButton = "Yüksek Performans GPU";
+    public const string GameGpuAssignedBadge = "✓ Yüksek Performans";
+    public const string GameGpuDefaultBadge = "Varsayılan";
+    public const string GameExeRequiredForGpu = "GPU tercihi atamak için oyunun ana .exe dosyası doğrulanmalıdır.";
     public const string GameLabTitle = "Oyun Laboratuvarı";
     public const string GameLabDesc = "Yalnızca TrueTick açıkken çalışan fare yoklama hızı testi, anlık zamanlayıcı çözünürlüğü ve yerel ağ geçidi gecikme ölçümü.";
     public const string GameSectionSoonBadge = "Yakında";
-    public const string GameZeroBackgroundNote = "Tüm kontroller yalnızca TrueTick açıkken ve sıfır arka plan servisiyle çalışır.";
+    public const string GameZeroBackgroundNote = "Tüm kontroller yalnızca TrueTick açıkken ve sıfır arka plan servisiyle çalışır; hiçbir üçüncü parti süreç sonlandırılmaz.";
+
+    // Oyuna Hazır mı? 7 Kontrol Başlığı & Durumları
+    public const string ReadinessCheckPowerTitle = "Şarj & Güç Durumu";
+    public const string ReadinessCheckHzTitle = "Panel Yenileme Hızı";
+    public const string ReadinessCheckGpuTitle = "Seçili Oyun GPU Tercihi";
+    public const string ReadinessCheckOverlayTitle = "Katman Destekli Uygulamalar";
+    public const string ReadinessCheckCloudTitle = "Bulut Senkronizasyonu";
+    public const string ReadinessCheckUpdateTitle = "Windows Update";
+    public const string ReadinessCheckDefenderTitle = "Windows Defender";
+
+    public const string ReadinessPowerOnBattery = "Cihaz pilde çalışıyor; tam performans ve yenileme hızı için prize takmanız önerilir.";
+    public const string ReadinessPowerEfficiencyLock = "Prizde verimlilik kilidi aktif; işlemci tepkisini kısıtlayabilir.";
+    public const string ReadinessHzUnavailable = "Ekran yenileme hızı okunamadı.";
+    public const string ReadinessGpuSingleOk = "Tek ekran kartlı sistem; doğrudan harici GPU kullanılıyor.";
+    public const string ReadinessGpuNoGameSelected = "Kontrol için aşağıdaki listeden bir oyun seçebilirsin.";
+    public const string ReadinessOverlayNone = "Katman destekli açık uygulama tespit edilmedi.";
+    public const string ReadinessCloudNone = "Aktif bulut eşitleme uygulaması tespit edilmedi.";
+    public const string ReadinessUpdateActive = "Arka planda Windows güncelleme işçisi etkin; rekabetçi maç öncesi bitmesi beklenebilir.";
+    public const string ReadinessUpdateIdle = "Aktif Windows güncelleme kurulumu görünmüyor.";
+    public const string ReadinessDefenderScanning = "Aktif Defender tarama işlemi sürüyor; tarama bitince disk/CPU yükü düşer.";
+    public const string ReadinessDefenderIdle = "Aktif tam/hızlı tarama süreci görünmüyor.";
 
     // Bakım Sekmesi
     public const string MaintenanceTitle = "Bakım";
@@ -254,6 +303,54 @@ public static class Strings
 
     public static string HzCancelledRevertedFormat(int previousHz) =>
         $"İşlem iptal edildi; ekran {previousHz} Hz moduna geri döndürüldü.";
+
+    public static string ReadinessPowerOkFormat(string schemeName) =>
+        $"Prizde • Güç planı: {schemeName}";
+
+    public static string ReadinessHzOkFormat(int currentHz) =>
+        $"Panel en yüksek hızında çalışıyor ({currentHz} Hz).";
+
+    public static string ReadinessHzUnderclockedFormat(int currentHz, int maxHz) =>
+        $"Ekran şu an {currentHz} Hz; {maxHz} Hz destekliyor (15 sn onaylı düzeltme hazır).";
+
+    public static string ReadinessHzBatteryFormat(int currentHz, int maxHz) =>
+        $"Pilde {currentHz} Hz (maks. {maxHz} Hz) — pilde otomatik Hz değişikliği gösterilmez.";
+
+    public static string ReadinessGpuAssignedFormat(string gameTitle) =>
+        $"{gameTitle} için Yüksek Performans GPU tercihi etkin.";
+
+    public static string ReadinessGpuNotAssignedFormat(string gameTitle) =>
+        $"{gameTitle} için henüz Yüksek Performans GPU tercihi atanmamış.";
+
+    public static string ReadinessGpuExeMissingFormat(string gameTitle) =>
+        $"{gameTitle} için ana .exe dosyası henüz doğrulanmadı.";
+
+    public static string ReadinessOverlayDetectedFormat(int count, string names) =>
+        $"{count} katman destekli açık uygulama: {names} (katman özelliği açık olmayabilir).";
+
+    public static string ReadinessCloudActiveFormat(string names) =>
+        $"Çalışıyor: {names} (maç sırasında duraklatılabilir).";
+
+    public static string ReadinessSummaryFormat(int okCount, int totalCount, long elapsedMs) =>
+        $"{okCount}/{totalCount} kriter uygun • {elapsedMs} ms (salt-okunur)";
+
+    public static string GameLibraryCountFormat(int count) =>
+        count == 0 ? "Kurulu oyun yok" : $"{count} oyun bulundu";
+
+    public static string GameGpuAlreadyHighPerfFormat(string gameTitle) =>
+        $"{gameTitle} zaten Yüksek Performans GPU olarak ayarlı.";
+
+    public static string GameGpuAppliedFormat(string gameTitle) =>
+        $"{gameTitle} Yüksek Performans GPU olarak ayarlandı ve yedeklendi.";
+
+    public static string GameGpuRevertedFormat(string gameTitle) =>
+        $"{gameTitle} GPU tercihi Windows varsayılanına döndürüldü.";
+
+    public static string GameManualAddedFormat(string gameTitle) =>
+        $"{gameTitle} oyun listesine eklendi.";
+
+    public static string GameExeConfirmedFormat(string gameTitle, string exeName) =>
+        $"{gameTitle} ana dosyası doğrulandı: {exeName}";
 
     /// <summary>
     /// Birim testlerinin doğrulayacağı temel metin anahtarları sözlüğü.

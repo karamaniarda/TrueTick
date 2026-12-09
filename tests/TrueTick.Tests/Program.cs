@@ -69,6 +69,10 @@ internal static class Program
         RunTest("39. Farklı-hesap HKCU kilidi ve --elevating --caller-sid / oturum SID koruması", Test39_CrossAccountElevationAndHkcuLock);
         RunTest("40. AdvisorEngine 3 öncelikli eylem sınırı, pilde Hz engeli ve Caution/NotNeeded ayrımı", Test40_AdvisorEngineBriefingAndCautionNotNeededSeparation);
         RunTest("41. 15 sn geri sayımlı tek tık Hz düzeltme (CDS_TEST, onay+yedek, iptal ve timeout otomatik geri dönüş)", Test41_DisplayRefreshConfirmationAndAutoRevert);
+        RunTest("42. Küratörlü ~25 rekabetçi oyun bilinen-exe tablosu ve bilinmeyen oyun sezgisel fallback teyidi", Test42_KnownGameCatalogAndHeuristicFallback);
+        RunTest("43. Steam/Epic/Riot yerel manifest ayrıştırıcıları ve izole elle .exe ekleme/onaylama", Test43_LocalStoreManifestParsersAndManualGames);
+        RunTest("44. Hibrit oyun GPU tercihi (jeton korunumu, atomik yedek, tek GPU engeli, farklı-hesap kilidi)", Test44_HybridGameGpuPreferenceAndGuards);
+        RunTest("45. Oyuna Hazır mı? 7 kriterli salt-okunur kontrol, overlay dedektörü ve Process.Kill/OpenProcess yasağı", Test45_GameReadinessAndOverlayDetector);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -1733,6 +1737,389 @@ internal static class Program
         finally
         {
             try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test42_KnownGameCatalogAndHeuristicFallback()
+    {
+        // 1. Küratörlü tablo en az 25 benzersiz rekabetçi oyun içermeli
+        Assert(KnownGameCatalog.CompetitiveGames.Count >= 25,
+            $"Bilinen oyun tablosu en az 25 oyun içermeliydi; gerçek={KnownGameCatalog.CompetitiveGames.Count}");
+        var uniqueIds = KnownGameCatalog.CompetitiveGames.Select(g => g.CanonicalId).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        Assert(uniqueIds == KnownGameCatalog.CompetitiveGames.Count, "Tüm bilinen oyun CanonicalId değerleri benzersiz olmalıydı.");
+        foreach (var g in KnownGameCatalog.CompetitiveGames)
+        {
+            Assert(!string.IsNullOrWhiteSpace(g.DisplayName) && g.ExeFileNames.Count > 0,
+                $"Geçersiz katalog girdisi: {g.CanonicalId}");
+        }
+
+        // 2. Steam AppID ile kesin eşleşme (CS2) -> doğrulandı, teyit gerekmez
+        string cs2Exe = @"C:\Games\CS2\game\bin\win64\cs2.exe";
+        var cs2Match = KnownGameCatalog.ResolveExecutable(
+            gameName: "Counter-Strike 2",
+            installDir: @"C:\Games\CS2",
+            steamAppId: "730",
+            fileExists: p => string.Equals(Path.GetFullPath(p), Path.GetFullPath(cs2Exe), StringComparison.OrdinalIgnoreCase),
+            enumerateExes: _ => Array.Empty<string>());
+        Assert(cs2Match.IsVerifiedByCatalog && !cs2Match.NeedsUserConfirmation
+            && string.Equals(cs2Match.ExecutablePath, cs2Exe, StringComparison.OrdinalIgnoreCase),
+            "CS2 bilinen tablo ile kesin eşleşmeli ve teyit gerektirmemeliydi.");
+
+        // 3. Riot / Epic / Battle.net bilinen isim eşleşmeleri
+        string valExe = @"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe";
+        var valMatch = KnownGameCatalog.ResolveExecutable(
+            gameName: "VALORANT",
+            installDir: @"C:\Riot Games\VALORANT",
+            fileExists: p => string.Equals(Path.GetFullPath(p), Path.GetFullPath(valExe), StringComparison.OrdinalIgnoreCase),
+            enumerateExes: _ => Array.Empty<string>());
+        Assert(valMatch.IsVerifiedByCatalog && !valMatch.NeedsUserConfirmation, "VALORANT bilinen tablodan doğrulanmalıydı.");
+
+        string owExe = @"D:\Games\Overwatch\_retail_\Overwatch.exe";
+        var owMatch = KnownGameCatalog.ResolveExecutable(
+            gameName: "Overwatch 2",
+            installDir: @"D:\Games\Overwatch",
+            fileExists: p => string.Equals(Path.GetFullPath(p), Path.GetFullPath(owExe), StringComparison.OrdinalIgnoreCase),
+            enumerateExes: _ => Array.Empty<string>());
+        Assert(owMatch.IsVerifiedByCatalog && !owMatch.NeedsUserConfirmation, "Overwatch 2 bilinen tablodan doğrulanmalıydı.");
+
+        // 4. Bilinmeyen oyun sezgisel seçimi -> yardımcı/crash/uninstall exe'lerini dışla, ana exe'yi seç ve teyit iste
+        var unknownExes = new[]
+        {
+            @"D:\Games\Hades II\unins000.exe",
+            @"D:\Games\Hades II\UnityCrashHandler64.exe",
+            @"D:\Games\Hades II\vcredist_x64.exe",
+            @"D:\Games\Hades II\Hades2.exe"
+        };
+        var hadesMatch = KnownGameCatalog.ResolveExecutable(
+            gameName: "Hades II",
+            installDir: @"D:\Games\Hades II",
+            fileExists: _ => false,
+            enumerateExes: _ => unknownExes,
+            getFileSize: p => p.EndsWith("Hades2.exe", StringComparison.OrdinalIgnoreCase) ? 45_000_000 : 1_000_000);
+        Assert(!hadesMatch.IsVerifiedByCatalog && hadesMatch.NeedsUserConfirmation
+            && hadesMatch.ExecutablePath is not null
+            && hadesMatch.ExecutablePath.EndsWith("Hades2.exe", StringComparison.OrdinalIgnoreCase),
+            $"Bilinmeyen oyun sezgisel olarak Hades2.exe seçip teyit istemeliydi; gerçek={hadesMatch.ExecutablePath}");
+
+        // 5. Unreal Engine shipping ikilisi kök stub, launcher ve anti-cheat kurulumuna baskın gelmeli
+        var ueExes = new[]
+        {
+            @"D:\Games\SampleUE\SampleUE.exe",
+            @"D:\Games\SampleUE\SampleUELauncher.exe",
+            @"D:\Games\SampleUE\EasyAntiCheat_EOS_Setup.exe",
+            @"D:\Games\SampleUE\SampleUE\Binaries\Win64\SampleUE-Win64-Shipping.exe"
+        };
+        var ueMatch = KnownGameCatalog.ResolveExecutable(
+            gameName: "SampleUE",
+            installDir: @"D:\Games\SampleUE",
+            fileExists: _ => false,
+            enumerateExes: _ => ueExes,
+            getFileSize: p => p.EndsWith("SampleUE.exe", StringComparison.OrdinalIgnoreCase) ? 120_000_000 : 10_000_000,
+            directoryExists: _ => false);
+        Assert(ueMatch.NeedsUserConfirmation
+            && ueMatch.ExecutablePath is not null
+            && ueMatch.ExecutablePath.EndsWith("SampleUE-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase),
+            $"UE shipping ikilisi seçilmeliydi; gerçek={ueMatch.ExecutablePath}");
+
+        // 6. Unity (<Ad>_Data klasörüyle eşleşen <Ad>.exe) diğer anlamlı exe'lerden öncelikli olmalı
+        var unityExes = new[]
+        {
+            @"D:\Games\HollowArena\UnityCrashHandler64.exe",
+            @"D:\Games\HollowArena\ModToolAux.exe",
+            @"D:\Games\HollowArena\HollowArena.exe"
+        };
+        var unityMatch = KnownGameCatalog.ResolveExecutable(
+            gameName: "Hollow Arena",
+            installDir: @"D:\Games\HollowArena",
+            fileExists: _ => false,
+            enumerateExes: _ => unityExes,
+            getFileSize: p => p.EndsWith("ModToolAux.exe", StringComparison.OrdinalIgnoreCase) ? 25_000_000 : 800_000,
+            directoryExists: d => string.Equals(Path.GetFullPath(d), Path.GetFullPath(@"D:\Games\HollowArena\HollowArena_Data"), StringComparison.OrdinalIgnoreCase));
+        Assert(unityMatch.NeedsUserConfirmation
+            && unityMatch.ExecutablePath is not null
+            && unityMatch.ExecutablePath.EndsWith("HollowArena.exe", StringComparison.OrdinalIgnoreCase),
+            $"Unity _Data eşleşmeli ana exe seçilmeliydi; gerçek={unityMatch.ExecutablePath}");
+
+        // 7. Genel oyun: yardımcı/anti-cheat hariç en büyük anlamlı .exe seçilmeli
+        var generalExes = new[]
+        {
+            @"D:\Games\SpaceDrift\SmallTool.exe",
+            @"D:\Games\SpaceDrift\EAAntiCheat.Installer.exe",
+            @"D:\Games\SpaceDrift\SpaceDriftClient.exe"
+        };
+        var genMatch = KnownGameCatalog.ResolveExecutable(
+            gameName: "Space Drift",
+            installDir: @"D:\Games\SpaceDrift",
+            fileExists: _ => false,
+            enumerateExes: _ => generalExes,
+            getFileSize: p => p.EndsWith("SpaceDriftClient.exe", StringComparison.OrdinalIgnoreCase) ? 60_000_000 : 2_000_000,
+            directoryExists: _ => false);
+        Assert(genMatch.ExecutablePath is not null
+            && genMatch.ExecutablePath.EndsWith("SpaceDriftClient.exe", StringComparison.OrdinalIgnoreCase),
+            $"Genel en büyük anlamlı .exe seçilmeliydi; gerçek={genMatch.ExecutablePath}");
+    }
+
+    private static void Test43_LocalStoreManifestParsersAndManualGames()
+    {
+        // 1. Steam libraryfolders.vdf ayrıştırma
+        const string sampleVdf = """
+            "libraryfolders"
+            {
+                "0" { "path" "C:\\Program Files (x86)\\Steam" }
+                "1" { "path" "D:\\SteamLibrary" }
+            }
+            """;
+        var steamLibs = GameLibraryScanner.ParseSteamLibraryPaths(sampleVdf, @"C:\Program Files (x86)\Steam");
+        Assert(steamLibs.Count == 2 && steamLibs.Contains(@"D:\SteamLibrary", StringComparer.OrdinalIgnoreCase),
+            $"2 Steam kütüphanesi bekleniyordu; gerçek={steamLibs.Count}");
+
+        // 2. Steam appmanifest_*.acf ayrıştırma + Steamworks Redist dışlama
+        const string cs2Acf = """
+            "AppState"
+            {
+                "appid" "730"
+                "name" "Counter-Strike 2"
+                "installdir" "Counter-Strike Global Offensive"
+            }
+            """;
+        var parsedCs2 = GameLibraryScanner.ParseSteamAppManifest(cs2Acf);
+        Assert(parsedCs2 is not null && parsedCs2.Value.AppId == "730" && parsedCs2.Value.Name == "Counter-Strike 2",
+            "CS2 ACF manifesti doğru ayrıştırılmalıydı.");
+
+        const string redistAcf = """
+            "AppState" { "appid" "228980" "name" "Steamworks Common Redistributables" "installdir" "Steamworks Shared" }
+            """;
+        Assert(GameLibraryScanner.ParseSteamAppManifest(redistAcf) is null,
+            "Steamworks Common Redistributables (228980) oyun listesinden filtrelenmeliydi.");
+
+        // 3. Epic *.item JSON ayrıştırma + Unreal Engine paketini dışlama
+        const string epicGameJson = """
+            {
+                "AppName": "Fortnite",
+                "DisplayName": "Fortnite",
+                "InstallLocation": "D:/Epic/Fortnite",
+                "LaunchExecutable": "FortniteGame/Binaries/Win64/FortniteClient-Win64-Shipping.exe",
+                "AppCategories": ["games", "public"]
+            }
+            """;
+        var parsedEpic = GameLibraryScanner.ParseEpicManifestJson(epicGameJson);
+        Assert(parsedEpic is not null && parsedEpic.Value.DisplayName == "Fortnite"
+            && parsedEpic.Value.InstallLocation == @"D:\Epic\Fortnite",
+            "Epic Fortnite manifesti ayrıştırılmalıydı.");
+
+        const string epicEngineJson = """
+            {
+                "AppName": "UE_5.4",
+                "DisplayName": "Unreal Engine 5.4",
+                "InstallLocation": "C:/Epic/UE_5.4",
+                "AppCategories": ["engines"]
+            }
+            """;
+        Assert(GameLibraryScanner.ParseEpicManifestJson(epicEngineJson) is null,
+            "Unreal Engine girdisi Epic oyun listesinden hariç tutulmalıydı.");
+
+        // 4. Riot product_settings.yaml ayrıştırma
+        const string riotYaml = "product_install_full_path: \"C:/Riot Games/VALORANT/live\"";
+        var riotHits = GameLibraryScanner.ParseRiotProductYaml(riotYaml, "valorant.live.product_settings.yaml");
+        Assert(riotHits.Count == 1 && riotHits[0].DisplayName == "VALORANT",
+            "Riot YAML ayrıştırıcısı VALORANT dizinini okumalıydı.");
+
+        // 5. İzole elle .exe ekleme, teyit ve kaldırma (%LOCALAPPDATA%\TrueTick'e dokunmadan)
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTick_Test43_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            string cfgPath = Path.Combine(tempRoot, "games_config.json");
+            string fakeExe = Path.Combine(tempRoot, "MyArenaGame.exe");
+            File.WriteAllText(fakeExe, "stub");
+
+            var added = GameLibraryScanner.AddManualGame(fakeExe, "My Arena Game", cfgPath);
+            Assert(added.Store == GameStoreSource.Manual && !added.NeedsExecutableConfirmation,
+                "Elle eklenen oyun teyit istememeliydi.");
+
+            GameLibraryScanner.ConfirmGameExecutable("steam:999999", fakeExe, cfgPath);
+            var loadedCfg = GameLibraryScanner.LoadUserConfig(cfgPath);
+            Assert(loadedCfg.ManualGames.Count == 1 && loadedCfg.ConfirmedExeOverrides.ContainsKey("steam:999999"),
+                "Manual oyun ve exe teyit kaydı JSON dosyasına kalıcı yazılmalıydı.");
+
+            Assert(GameLibraryScanner.RemoveManualGame(added.Id, cfgPath), "Elle eklenen oyun kaldırılabilmeliydi.");
+            Assert(GameLibraryScanner.LoadUserConfig(cfgPath).ManualGames.Count == 0, "Kaldırma sonrası liste boş olmalıydı.");
+
+            // 6. Klasör seçerek otomatik oyun .exe çözümleme (Unity _Data + boş klasör)
+            string unityFolder = Path.Combine(tempRoot, "StarlightRunner");
+            Directory.CreateDirectory(Path.Combine(unityFolder, "StarlightRunner_Data"));
+            File.WriteAllBytes(Path.Combine(unityFolder, "StarlightRunner.exe"), new byte[1024]);
+            File.WriteAllBytes(Path.Combine(unityFolder, "UnityCrashHandler64.exe"), new byte[8192]);
+            var folderAdded = GameLibraryScanner.AddManualGameFromFolder(unityFolder, configPathOverride: cfgPath);
+            Assert(folderAdded is not null
+                && folderAdded.ExecutablePath is not null
+                && folderAdded.ExecutablePath.EndsWith("StarlightRunner.exe", StringComparison.OrdinalIgnoreCase),
+                $"Klasörden otomatik Unity çözümlemesi başarısız: {folderAdded?.ExecutablePath}");
+
+            string emptyFolder = Path.Combine(tempRoot, "EmptyGameDir");
+            Directory.CreateDirectory(emptyFolder);
+            Assert(GameLibraryScanner.AddManualGameFromFolder(emptyFolder, configPathOverride: cfgPath) is null,
+                "Boş klasörde AddManualGameFromFolder null dönmeliydi.");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test44_HybridGameGpuPreferenceAndGuards()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTick_Test44_{Guid.NewGuid():N}");
+        string backupDir = Path.Combine(tempRoot, "Backups");
+        try
+        {
+            var bm = new BackupManager(backupDir);
+            string fakeExe = Path.Combine(tempRoot, "cs2.exe");
+            var store = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [fakeExe] = "AutoHDREnable=1;SwapEffectUpgradeEnable=0;"
+            };
+
+            // 1. Tek GPU sistemde reddedilmeli
+            var singleRes = GameLibraryScanner.ApplyHighPerformanceGpu(
+                "Counter-Strike 2", fakeExe, bm, isHybridGpu: false, isCrossAccountElevation: false,
+                readRawOverride: k => store.TryGetValue(k, out var v) ? v : null,
+                writeRawOverride: (k, v) => store[k] = v);
+            Assert(!singleRes.Success, "Tek GPU sistemde oyun GPU tercihi uygulanmamalıydı.");
+
+            // 2. Farklı yönetici hesabında HKCU kilitli olmalı
+            var crossRes = GameLibraryScanner.ApplyHighPerformanceGpu(
+                "Counter-Strike 2", fakeExe, bm, isHybridGpu: true, isCrossAccountElevation: true,
+                readRawOverride: k => store.TryGetValue(k, out var v) ? v : null,
+                writeRawOverride: (k, v) => store[k] = v);
+            Assert(!crossRes.Success && !crossRes.RequiresElevation, "Farklı yönetici hesabında HKCU oyun GPU yazımı kilitlenmeliydi.");
+
+            var crossRev = GameLibraryScanner.RevertGameGpuPreference(
+                "Counter-Strike 2", fakeExe, isCrossAccountElevation: true,
+                readRawOverride: k => store.TryGetValue(k, out var v) ? v : null,
+                writeOrDeleteOverride: (k, v) => { if (v is null) store.Remove(k); else store[k] = v; });
+            Assert(!crossRev.Success, "Farklı yönetici hesabında HKCU oyun GPU geri alma kilitlenmeliydi.");
+
+            // 3. Hibrit sistemde kardeş bayrakları koruyarak GpuPreference=2 yaz + atomik yedek al
+            var okRes = GameLibraryScanner.ApplyHighPerformanceGpu(
+                "Counter-Strike 2", fakeExe, bm, isHybridGpu: true, isCrossAccountElevation: false,
+                readRawOverride: k => store.TryGetValue(k, out var v) ? v : null,
+                writeRawOverride: (k, v) => store[k] = v);
+            Assert(okRes.Success && !string.IsNullOrWhiteSpace(okRes.BackupFilePath) && File.Exists(okRes.BackupFilePath),
+                "Hibrit sistemde oyun GPU tercihi uygulanıp yedeklenmeliydi.");
+            Assert(UserGpuPreferencesHelper.GetGpuPreference(store[fakeExe]) == 2
+                && store[fakeExe].Contains("AutoHDREnable=1;", StringComparison.Ordinal)
+                && store[fakeExe].Contains("SwapEffectUpgradeEnable=0;", StringComparison.Ordinal),
+                $"Kardeş bayraklar korunarak GpuPreference=2 eklenmeliydi; gerçek='{store[fakeExe]}'");
+
+            // 4. Geri alma yalnızca GpuPreference jetonunu kaldırıp kardeş bayrakları korumalı
+            var revRes = GameLibraryScanner.RevertGameGpuPreference(
+                "Counter-Strike 2", fakeExe, isCrossAccountElevation: false,
+                readRawOverride: k => store.TryGetValue(k, out var v) ? v : null,
+                writeOrDeleteOverride: (k, v) => { if (v is null) store.Remove(k); else store[k] = v; });
+            Assert(revRes.Success
+                && UserGpuPreferencesHelper.GetGpuPreference(store[fakeExe]) is null
+                && store[fakeExe].Contains("AutoHDREnable=1;", StringComparison.Ordinal),
+                $"Geri alma sonrası kardeş bayraklar korunmalıydı; gerçek='{store[fakeExe]}'");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test45_GameReadinessAndOverlayDetector()
+    {
+        // 1. Overlay dedektörü tekilleştirme + MsMpEng (normal gerçek zamanlı koruma) yanlış alarm vermemeli
+        var procs = new[] { "Discord", "DiscordCanary", "NVIDIA Overlay", "nvsphelper64", "RTSS", "OneDrive", "TiWorker", "MsMpEng" };
+        var overlays = OverlayDetector.DetectOverlays(procs);
+        Assert(overlays.Count == 3, $"Discord + NVIDIA + RTSS = 3 benzersiz katman bekleniyordu; gerçek={overlays.Count}");
+        Assert(OverlayDetector.DetectCloudSyncApps(procs).Contains("OneDrive"), "OneDrive tespit edilmeliydi.");
+        Assert(OverlayDetector.IsWindowsUpdateActive(procs), "TiWorker etkin Windows Update olarak algılanmalıydı.");
+        Assert(!OverlayDetector.IsDefenderScanActive(procs), "MsMpEng tek başına aktif tarama uyarısı üretmemeliydi.");
+        Assert(OverlayDetector.IsDefenderScanActive(new[] { "MpCmdRun" }), "MpCmdRun aktif Defender taraması olarak algılanmalıydı.");
+
+        // 2. Temiz masaüstü -> 7/7 Ok, IsReady=true
+        var cleanDesktop = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
+        var cleanReport = GameReadinessService.Evaluate(cleanDesktop, selectedGame: null, runningProcessNames: new[] { "explorer", "MsMpEng" });
+        Assert(cleanReport.Items.Count == 7 && cleanReport.IsReady && cleanReport.OkCount == 7 && cleanReport.WarnCount == 0,
+            $"Temiz sistemde 7/7 hazır bekleniyordu; ok={cleanReport.OkCount}, warn={cleanReport.WarnCount}");
+
+        // 2b. 3+ katman destekli uygulama (Discord, RadeonSoftware, SteelSeriesGG) tek başına Warn üretmemeli, Info kalmalı ve IsReady=true olmalı
+        var overlayOnlyReport = GameReadinessService.Evaluate(
+            cleanDesktop,
+            selectedGame: null,
+            runningProcessNames: new[] { "Discord", "RadeonSoftware", "SteelSeriesGG", "RTSS" });
+        var overlayOnlyItem = overlayOnlyReport.Items.Single(i => i.Key == "overlays");
+        Assert(overlayOnlyItem.Status == ReadinessStatus.Info && overlayOnlyReport.IsReady && overlayOnlyReport.WarnCount == 0,
+            $"3+ katman destekli süreç Info kalmalı ve Warn üretmemeliydi; status={overlayOnlyItem.Status}, warn={overlayOnlyReport.WarnCount}");
+        Assert(overlayOnlyItem.Detail.Contains("katman destekli açık uygulama", StringComparison.OrdinalIgnoreCase),
+            $"Overlay detayı dürüst ifade içermeliydi; gerçek='{overlayOnlyItem.Detail}'");
+
+        // 3. Hibrit laptop (prizde, 60/144Hz, GPU atanmamış oyun, 3+ overlay, OneDrive, TiWorker, MpCmdRun)
+        var hybridLaptop = CreateMockHardware(isHetero: true, efficiencyClassCount: 2) with
+        {
+            IsLaptop = true,
+            IsOnBattery = false,
+            IsHybridGpu = true,
+            Displays = new[] { new DisplayDiagnostic(@"\\.\DISPLAY1", "Dahili Ekran", 1920, 1080, 60, 144, true, true, true) }
+        };
+        var gameUnassigned = new InstalledGameEntry(
+            "steam:730", "Counter-Strike 2", GameStoreSource.Steam, @"C:\Games\CS2",
+            @"C:\Games\CS2\game\bin\win64\cs2.exe", true, false, CurrentGpuPreference: null);
+
+        var dirtyReport = GameReadinessService.Evaluate(
+            hybridLaptop,
+            gameUnassigned,
+            new[] { "Discord", "RadeonSoftware", "SteelSeriesGG", "RTSS", "GameOverlayUI", "OneDrive", "TiWorker", "MpCmdRun" });
+
+        Assert(!dirtyReport.IsReady && dirtyReport.Items.Count == 7, "Sorunlu sistemde IsReady=false ve 7 kriter dönmeliydi.");
+        var hzItem = dirtyReport.Items.Single(i => i.Key == "display_hz");
+        var gpuItem = dirtyReport.Items.Single(i => i.Key == "game_gpu");
+        var overlayItem = dirtyReport.Items.Single(i => i.Key == "overlays");
+        var wuItem = dirtyReport.Items.Single(i => i.Key == "windows_update");
+        var defItem = dirtyReport.Items.Single(i => i.Key == "defender");
+        Assert(AdvisorEngine.TryParseFixHzActionKey(hzItem.ActionKey, out _), "Prizde düşük Hz için TrueTick 15 sn Hz aksiyonu sunulmalıydı.");
+        Assert(gpuItem.ActionKey == GameReadinessService.ActionFixSelectedGameGpu, "Hibrit sistemde oyun GPU aksiyonu sunulmalıydı.");
+        Assert(overlayItem.Status == ReadinessStatus.Info && overlayItem.ActionKey is null, "Overlay 5 süreçte bile Info kalmalı ve süreç öldürme aksiyonu ASLA sunulmamalıydı.");
+        Assert(wuItem.Status == ReadinessStatus.Warn, "Aktif Windows Update (TiWorker) Warn üretmeliydi.");
+        Assert(defItem.Status == ReadinessStatus.Warn && defItem.ActionKey is null, "Defender için kapatma aksiyonu ASLA sunulmamalıydı.");
+
+        // 4. Pilde çalışan laptopta Hz düzeltme aksiyonu GİZLENMELİ
+        var batteryLaptop = hybridLaptop with { IsOnBattery = true };
+        var batReport = GameReadinessService.Evaluate(batteryLaptop, gameUnassigned, Array.Empty<string>());
+        Assert(batReport.Items.Single(i => i.Key == "display_hz").ActionKey is null,
+            "Pilde çalışan laptopta Hz düzeltme düğmesi gösterilmemeliydi.");
+
+        // 5. B4 kaynak dosyalarında Process.Kill ve OpenProcess yasağı doğrulaması
+        string? dir = AppContext.BaseDirectory;
+        string? srcDir = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "TrueTick");
+            if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+            {
+                srcDir = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+        string[] b4Files =
+        {
+            Path.Combine(srcDir!, "Services", "KnownGameCatalog.cs"),
+            Path.Combine(srcDir!, "Services", "GameLibraryScanner.cs"),
+            Path.Combine(srcDir!, "Services", "OverlayDetector.cs"),
+            Path.Combine(srcDir!, "Services", "GameReadinessService.cs"),
+            Path.Combine(srcDir!, "Views", "GameView.xaml.cs")
+        };
+        foreach (string f in b4Files)
+        {
+            string text = File.ReadAllText(f);
+            Assert(!text.Contains("Process.Kill", StringComparison.Ordinal) && !text.Contains(".Kill(", StringComparison.Ordinal),
+                $"B4 dosyasında yasaklı süreç sonlandırma çağrısı: {f}");
+            Assert(!text.Contains("DllImport", StringComparison.Ordinal) || !text.Contains("OpenProcess", StringComparison.Ordinal),
+                $"B4 dosyasında yasaklı OpenProcess çağrısı: {f}");
         }
     }
 

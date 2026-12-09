@@ -59,6 +59,36 @@ public sealed record BackupRowView(
     string MetaText
 );
 
+public sealed record GameReadinessItemView(
+    string IconGlyph,
+    Brush StatusColor,
+    Brush LeftStripeBrush,
+    string Title,
+    string Detail,
+    string ActionLabel,
+    string ActionKey,
+    Visibility ActionVisibility
+);
+
+public sealed record InstalledGameCardView(
+    string Id,
+    string Title,
+    string StoreLabel,
+    string ExeDisplay,
+    bool IsSelected,
+    Brush CardBorderBrush,
+    Brush LeftStripeBrush,
+    Visibility SelectedBadgeVisibility,
+    Visibility SelectButtonVisibility,
+    Visibility ConfirmExePanelVisibility,
+    Visibility HybridGpuPanelVisibility,
+    Visibility GpuAssignButtonVisibility,
+    Visibility GpuAssignedPanelVisibility,
+    bool CanModifyGpu,
+    string GpuLockToolTip,
+    Visibility RemoveManualVisibility
+);
+
 internal static class ViewPresentationHelper
 {
     public static List<ModuleCardView> BuildModuleCardViews(

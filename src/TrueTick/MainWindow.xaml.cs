@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private readonly SemaphoreSlim _opLock = new(1, 1);
 
     private string? _openDetailModuleId;
+    private bool _hasScannedGames;
 
     public MainWindow()
     {
@@ -81,6 +82,26 @@ public partial class MainWindow : Window
             SafeAsync.Run("MainWindow.ImportProfile", ImportProfileAsync, OnAsyncError, Dispatcher);
 
         GameViewControl.BindSession(_session);
+        GameViewControl.CheckReadinessRequested += () =>
+            SafeAsync.Run("MainWindow.GameReadiness", RunGameReadinessCheckAsync, OnAsyncError, Dispatcher);
+        GameViewControl.ReadinessActionRequested += ExecuteReadinessAction;
+        GameViewControl.ScanGamesRequested += () =>
+            SafeAsync.Run("MainWindow.ScanGames", () => ScanInstalledGamesAsync(showToast: true), OnAsyncError, Dispatcher);
+        GameViewControl.AddGameFolderRequested += () =>
+            SafeAsync.Run("MainWindow.AddGameFolder", AddGameFolderAsync, OnAsyncError, Dispatcher);
+        GameViewControl.AddManualGameRequested += () =>
+            SafeAsync.Run("MainWindow.AddManualGame", AddManualGameAsync, OnAsyncError, Dispatcher);
+        GameViewControl.SelectGameRequested += gameId => _session.SelectGame(gameId);
+        GameViewControl.ConfirmGameExeRequested += gameId =>
+            SafeAsync.Run("MainWindow.ConfirmGameExe", () => ConfirmGameExeAsync(gameId), OnAsyncError, Dispatcher);
+        GameViewControl.ChangeGameExeRequested += gameId =>
+            SafeAsync.Run("MainWindow.ChangeGameExe", () => ChangeGameExeAsync(gameId), OnAsyncError, Dispatcher);
+        GameViewControl.AssignHighPerfGpuRequested += gameId =>
+            SafeAsync.Run("MainWindow.AssignGameGpu", () => AssignHighPerfGpuAsync(gameId), OnAsyncError, Dispatcher);
+        GameViewControl.RevertGameGpuRequested += gameId =>
+            SafeAsync.Run("MainWindow.RevertGameGpu", () => RevertGameGpuAsync(gameId), OnAsyncError, Dispatcher);
+        GameViewControl.RemoveManualGameRequested += gameId =>
+            SafeAsync.Run("MainWindow.RemoveManualGame", () => RemoveManualGameAsync(gameId), OnAsyncError, Dispatcher);
 
         MaintenanceViewControl.BindSession(_session);
         MaintenanceViewControl.ApplyModuleRequested += moduleId =>
@@ -186,6 +207,9 @@ public partial class MainWindow : Window
         ApplyTopTabStyle(BtnTabGame, index == 2);
         ApplyTopTabStyle(BtnTabMaintenance, index == 3);
         ApplyTopTabStyle(BtnTabBackups, index == 4);
+
+        if (index == 2 && !_hasScannedGames)
+            SafeAsync.Run("MainWindow.InitialGameScan", () => ScanInstalledGamesAsync(showToast: false), OnAsyncError, Dispatcher);
 
         if (index == 4)
             BackupsViewControl.RefreshBackups();
@@ -707,6 +731,185 @@ public partial class MainWindow : Window
                 ShowToast(result.Message, isError: true);
             }
         }, "Ekran yenileme hızı doğrulaması");
+    }
+
+    // ---- B4 Oyun Sekmesi İşlemleri ----
+
+    private void ExecuteReadinessAction(string? actionKey)
+    {
+        if (string.IsNullOrWhiteSpace(actionKey)) return;
+
+        if (string.Equals(actionKey, GameReadinessService.ActionFixSelectedGameGpu, StringComparison.OrdinalIgnoreCase))
+        {
+            var selected = _session.GetSelectedGame();
+            if (selected is not null)
+                SafeAsync.Run("MainWindow.ReadinessFixGameGpu", () => AssignHighPerfGpuAsync(selected.Id), OnAsyncError, Dispatcher);
+            return;
+        }
+
+        ExecuteFindingAction(actionKey);
+    }
+
+    private async Task RunGameReadinessCheckAsync()
+    {
+        var hw = _session.Hardware;
+        if (hw is null) return;
+
+        _session.SetCheckingReadiness(true);
+        try
+        {
+            var selected = _session.GetSelectedGame();
+            var report = await Task.Run(() => GameReadinessService.RunLiveCheck(hw, selected, _session.Elevation));
+            _session.SetReadinessReport(report);
+            AppendLog($"Oyuna Hazır mı? kontrolü tamamlandı ({report.ElapsedMs} ms) • {report.OkCount}/{report.Items.Count} uygun • {report.DetectedOverlays.Count} açık katman.");
+        }
+        finally
+        {
+            _session.SetCheckingReadiness(false);
+        }
+    }
+
+    private async Task ScanInstalledGamesAsync(bool showToast, string? preferredSelectedId = null)
+    {
+        _session.SetScanningGames(true);
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            var games = await Task.Run(() => GameLibraryScanner.ScanInstalledGames());
+            sw.Stop();
+            _hasScannedGames = true;
+            _session.UpdateInstalledGames(games, preferredSelectedId);
+            AppendLog($"Kurulu oyun taraması tamamlandı ({sw.ElapsedMilliseconds} ms) • {games.Count} oyun bulundu.");
+            if (showToast)
+                ShowToast(Strings.GameLibraryCountFormat(games.Count));
+        }
+        finally
+        {
+            _session.SetScanningGames(false);
+        }
+    }
+
+    private async Task AddGameFolderAsync()
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = Strings.GameLibraryFolderPickerTitle
+        };
+        if (dlg.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dlg.FolderName))
+            return;
+
+        var added = await Task.Run(() => GameLibraryScanner.AddManualGameFromFolder(dlg.FolderName));
+        if (added is null)
+        {
+            ShowToast(Strings.GameLibraryFolderNoExeToast, isError: false, isWarning: true);
+            return;
+        }
+
+        AppendLog($"Oyun klasöründen otomatik eklendi: {added.Title} ({added.ExecutableFileName})");
+        ShowToast(Strings.GameManualAddedFormat(added.Title));
+        await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: added.Id);
+    }
+
+    private async Task AddManualGameAsync()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = Strings.GameLibraryAddManualButton,
+            Filter = "Uygulama (*.exe)|*.exe"
+        };
+        if (dlg.ShowDialog(this) != true)
+            return;
+
+        var added = await Task.Run(() => GameLibraryScanner.AddManualGame(dlg.FileName));
+        AppendLog($"Elle oyun eklendi: {added.Title} ({added.ExecutableFileName})");
+        ShowToast(Strings.GameManualAddedFormat(added.Title));
+        await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: added.Id);
+    }
+
+    private async Task ConfirmGameExeAsync(string gameId)
+    {
+        var game = _session.InstalledGames.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
+        if (game is null || string.IsNullOrWhiteSpace(game.ExecutablePath))
+            return;
+
+        await Task.Run(() => GameLibraryScanner.ConfirmGameExecutable(game.Id, game.ExecutablePath));
+        AppendLog($"Oyun ana dosyası onaylandı: {game.Title} -> {game.ExecutableFileName}");
+        ShowToast(Strings.GameExeConfirmedFormat(game.Title, game.ExecutableFileName));
+        await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
+    }
+
+    private async Task ChangeGameExeAsync(string gameId)
+    {
+        var game = _session.InstalledGames.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
+        if (game is null) return;
+
+        var dlg = new OpenFileDialog
+        {
+            Title = $"{game.Title} — {Strings.GameExeChangeButton}",
+            Filter = "Uygulama (*.exe)|*.exe",
+            InitialDirectory = Directory.Exists(game.InstallDir) ? game.InstallDir : string.Empty
+        };
+        if (dlg.ShowDialog(this) != true)
+            return;
+
+        await Task.Run(() => GameLibraryScanner.ConfirmGameExecutable(game.Id, dlg.FileName));
+        string fileName = Path.GetFileName(dlg.FileName);
+        AppendLog($"Oyun ana dosyası güncellendi: {game.Title} -> {fileName}");
+        ShowToast(Strings.GameExeConfirmedFormat(game.Title, fileName));
+        await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
+    }
+
+    private async Task RemoveManualGameAsync(string gameId)
+    {
+        bool removed = await Task.Run(() => GameLibraryScanner.RemoveManualGame(gameId));
+        if (removed)
+        {
+            AppendLog($"Elle eklenen oyun kaldırıldı: {gameId}");
+            await ScanInstalledGamesAsync(showToast: false);
+        }
+    }
+
+    private async Task AssignHighPerfGpuAsync(string gameId)
+    {
+        var hw = _session.Hardware;
+        var game = _session.InstalledGames.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
+        if (hw is null || game is null || string.IsNullOrWhiteSpace(game.ExecutablePath))
+            return;
+
+        await RunExclusiveMutationAsync("__game_gpu__", isRevert: false, async () =>
+        {
+            var res = await Task.Run(() => GameLibraryScanner.ApplyHighPerformanceGpu(
+                game.Title,
+                game.ExecutablePath,
+                _session.BackupManager,
+                hw.IsHybridGpu,
+                _session.Elevation.IsCrossAccountElevation));
+            AppendLog($"Oyun GPU Tercihi [{game.Title}]: {res.Message}");
+            HandleOperationFeedback(res);
+            await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
+            if (_session.LastReadinessReport is not null)
+                await RunGameReadinessCheckAsync();
+        }, "Oyun GPU doğrulaması");
+    }
+
+    private async Task RevertGameGpuAsync(string gameId)
+    {
+        var game = _session.InstalledGames.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
+        if (game is null || string.IsNullOrWhiteSpace(game.ExecutablePath))
+            return;
+
+        await RunExclusiveMutationAsync("__game_gpu__", isRevert: true, async () =>
+        {
+            var res = await Task.Run(() => GameLibraryScanner.RevertGameGpuPreference(
+                game.Title,
+                game.ExecutablePath,
+                _session.Elevation.IsCrossAccountElevation));
+            AppendLog($"Oyun GPU Geri Al [{game.Title}]: {res.Message}");
+            HandleOperationFeedback(res);
+            await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
+            if (_session.LastReadinessReport is not null)
+                await RunGameReadinessCheckAsync();
+        }, "Oyun GPU geri alma doğrulaması");
     }
 
     private void TryLaunchUri(string uri, string logMsg)

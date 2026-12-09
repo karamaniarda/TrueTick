@@ -10,7 +10,7 @@
                     CornerRadius="7"
                     Opacity="{Binding CardOpacity}"
                     ClipToBounds="True"
-                    Margin="0,0,8,7">
+                    Margin="0,0,8,5">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="2"/>
@@ -21,7 +21,7 @@
                             Background="{Binding LeftStripeBrush}"
                             CornerRadius="6,0,0,6"/>
 
-                    <Grid Grid.Column="1" Margin="10,8,10,8">
+                    <Grid Grid.Column="1" Margin="10,6,10,6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
