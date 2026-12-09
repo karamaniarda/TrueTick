@@ -69,6 +69,7 @@ public static class GameLibraryScanner
     {
         "228980", // Steamworks Common Redistributables
         "250820", // SteamVR
+        "431960", // Wallpaper Engine
         "1070560", // Steam Linux Runtime
         "1391110", // Steam Linux Runtime - Soldier
         "1628350", // Steam Linux Runtime - Sniper
@@ -146,7 +147,7 @@ public static class GameLibraryScanner
         if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(installDir))
             return null;
 
-        if (SteamNonGameAppIds.Contains(appId))
+        if (SteamNonGameAppIds.Contains(appId) || KnownGameCatalog.IsNonGameUtility(name, appId))
             return null;
 
         return (appId, name, installDir);
@@ -354,6 +355,8 @@ public static class GameLibraryScanner
             string? manifestLaunchExe = null)
         {
             if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(installDir))
+                return;
+            if (KnownGameCatalog.IsNonGameUtility(title, steamAppId))
                 return;
             if (!Directory.Exists(installDir))
                 return;

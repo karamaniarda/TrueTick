@@ -41,6 +41,13 @@ public sealed class AppSession
     public SystemHealthResult? LastHealthResult { get; private set; }
     public bool CanOfferHealthRepair { get; private set; }
     public bool IsHealthBusy => HealthProgress is not null && HealthProgress.Mode != SystemHealthOperationMode.Idle;
+    public MousePollingResult? LastMousePollingResult { get; private set; }
+    public bool IsMouseTesting { get; private set; }
+    public int MouseTestRemainingSeconds { get; private set; }
+    public TimerResolutionSnapshot? LastTimerResolution { get; private set; }
+    public GatewayPingResult? LastGatewayPingResult { get; private set; }
+    public bool IsPingingGateway { get; private set; }
+    public ReBarStatus? LastReBarStatus { get; private set; }
     public IReadOnlyList<string> LastProofLines { get; private set; } = Array.Empty<string>();
 
     public bool IsScanning { get; private set; }
@@ -244,6 +251,47 @@ public sealed class AppSession
         else if (result.Verdict is SystemHealthVerdict.Healthy or SystemHealthVerdict.Repaired)
             CanOfferHealthRepair = false;
         HealthProgress = null;
+        RaiseChanged();
+    }
+
+    public void SetMouseTesting(bool active, int remainingSeconds = 0)
+    {
+        IsMouseTesting = active;
+        MouseTestRemainingSeconds = remainingSeconds;
+        RaiseChanged();
+    }
+
+    public void SetMousePollingResult(MousePollingResult result)
+    {
+        LastMousePollingResult = result;
+        IsMouseTesting = false;
+        MouseTestRemainingSeconds = 0;
+        RaiseChanged();
+    }
+
+    public void SetTimerResolution(TimerResolutionSnapshot snapshot)
+    {
+        LastTimerResolution = snapshot;
+        RaiseChanged();
+    }
+
+    public void SetPingingGateway(bool pinging)
+    {
+        if (IsPingingGateway == pinging) return;
+        IsPingingGateway = pinging;
+        RaiseChanged();
+    }
+
+    public void SetGatewayPingResult(GatewayPingResult result)
+    {
+        LastGatewayPingResult = result;
+        IsPingingGateway = false;
+        RaiseChanged();
+    }
+
+    public void SetReBarStatus(ReBarStatus status)
+    {
+        LastReBarStatus = status;
         RaiseChanged();
     }
 

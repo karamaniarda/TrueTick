@@ -196,6 +196,48 @@ public static class KnownGameCatalog
         "unitycrashhandler", "ue4prereq", "ueprereq", "javelin"
     };
 
+    // Doğrulanmış oyun-dışı Steam AppID'leri (uydurma AppID içermez)
+    private static readonly HashSet<string> NonGameSteamAppIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "431960",  // Wallpaper Engine
+        "228980",  // Steamworks Common Redistributables
+        "250820",  // SteamVR
+        "1070560", // Steam Linux Runtime
+        "1391110", // Steam Linux Runtime - Soldier
+        "1628350", // Steam Linux Runtime - Sniper
+        "1493710"  // Proton Experimental
+    };
+
+    // Normalize ad eşleşmesiyle otomatik oyun taramasından dışlanan yardımcı/araç yazılımları
+    private static readonly HashSet<string> NonGameUtilityNormalizedNames = new(StringComparer.Ordinal)
+    {
+        NormalizeKey("Wallpaper Engine"),
+        NormalizeKey("Steamworks Common Redistributables"),
+        NormalizeKey("Lossless Scaling"),
+        NormalizeKey("Soundpad"),
+        NormalizeKey("3DMark"),
+        NormalizeKey("SteamVR"),
+        NormalizeKey("OBS Studio"),
+        NormalizeKey("ShareX"),
+        NormalizeKey("Borderless Gaming"),
+        NormalizeKey("Blender"),
+        NormalizeKey("FPS Monitor"),
+        NormalizeKey("Crosshair X"),
+        NormalizeKey("TranslucentTB")
+    };
+
+    public static bool IsNonGameUtility(string? appName, string? steamAppId = null)
+    {
+        if (!string.IsNullOrWhiteSpace(steamAppId) && NonGameSteamAppIds.Contains(steamAppId.Trim()))
+            return true;
+
+        string norm = NormalizeKey(appName);
+        if (string.IsNullOrEmpty(norm))
+            return false;
+
+        return NonGameUtilityNormalizedNames.Contains(norm);
+    }
+
     public static string NormalizeKey(string? input)
     {
         if (string.IsNullOrWhiteSpace(input))

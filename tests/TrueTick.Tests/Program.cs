@@ -76,6 +76,9 @@ internal static class Program
         RunTest("46. Başlangıç Denetçisi (StartupApproved yedekli kapat/aç, Kritik koruma, HKCU kilidi, salt-okunur Zamanlanmış Görevler)", Test46_StartupAuditorAndCriticalGuards);
         RunTest("47. Sistem Sağlığı (DISM/SFC 2 kademe, yalnızca /verifyonly iptal aktif, onarımda iptal kilitli + geri yükleme noktası)", Test47_SystemHealthAndVerifyOnlyCancelGuard);
         RunTest("48. Salt-okunur MSI Mode teşhisi ve B5 güvenlik / async void / yazma yasağı denetimi", Test48_MsiModeReadOnlyAndB5SafetyGuards);
+        RunTest("49. Oyun-dışı Steam araçları (Wallpaper Engine 431960 vb.) tarama hariç tutma filtresi", Test49_NonGameSteamUtilitiesExcluded);
+        RunTest("50. B6 Oyun Laboratuvarı çekirdeği (fare polling/jitter, timer çözünürlüğü, yalnızca yerel modem pingi)", Test50_GameLabCoreAnalyzersAndLocalOnlyGuard);
+        RunTest("51. B6 Deterministik kanıt (ReBAR/HPET/TRIM), karşılama geçişi, kapanış hatırlatma ve mikro animasyon koruması", Test51_DeterministicProofWelcomeAndMotionGuards);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -1445,6 +1448,10 @@ internal static class Program
             aiSvcStart: null,
             allowNewsAndInterests: 1);
         Assert(!policyEnabled, "AllowNewsAndInterests=1 iken modül Optimal sayılmamalıydı.");
+        // 4. TaskbarDa=0 ile zaten Optimal olan sistemde AllowNewsAndInterests hedef metni dürüstçe Korunur göstermeli
+        string preservedTarget = Win11AiWidgetsBrakeModule.FormatAllowNewsTarget(allowNewsAndInterests: null, taskbarDa: 0);
+        Assert(preservedTarget == Strings.WidgetsPreservedByTaskbarDa,
+            $"TaskbarDa=0 ile kapalı sistemde AllowNewsAndInterests hedefi '{Strings.WidgetsPreservedByTaskbarDa}' olmalıydı; gerçek='{preservedTarget}'");
     }
 
     private static void Test39_CrossAccountElevationAndHkcuLock()
@@ -2421,6 +2428,190 @@ internal static class Program
                 $"B5 dosyasında yasaklı OpenProcess bulundu: {f}");
             Assert(!text.Contains("async void", StringComparison.Ordinal),
                 $"B5 dosyasında çıplak async void bulundu (SafeAsync kullanılmalı): {f}");
+        }
+    }
+
+    private static void Test49_NonGameSteamUtilitiesExcluded()
+    {
+        // 1. Wallpaper Engine (431960) hem AppID hem ad üzerinden dışlanmalı
+        const string wallpaperAcf = """
+            "AppState"
+            {
+                "appid" "431960"
+                "name" "Wallpaper Engine"
+                "installdir" "wallpaper_engine"
+            }
+            """;
+        Assert(GameLibraryScanner.ParseSteamAppManifest(wallpaperAcf) is null,
+            "Wallpaper Engine (431960) otomatik oyun taramasından hariç tutulmalıydı.");
+        Assert(KnownGameCatalog.IsNonGameUtility("Wallpaper Engine", "431960"),
+            "IsNonGameUtility Wallpaper Engine için true dönmeliydi.");
+
+        // 2. Normalize ad eşleşmesiyle dışlanan tüm oyun-dışı araçlar
+        string[] excludedTools =
+        {
+            "Wallpaper Engine",
+            "Steamworks Common Redistributables",
+            "Lossless Scaling",
+            "Soundpad",
+            "3DMark",
+            "SteamVR",
+            "OBS Studio",
+            "ShareX",
+            "Borderless Gaming",
+            "Blender",
+            "FPS Monitor",
+            "Crosshair X",
+            "TranslucentTB"
+        };
+        foreach (string tool in excludedTools)
+        {
+            Assert(KnownGameCatalog.IsNonGameUtility(tool), $"Oyun-dışı araç dışlanmalıydı: {tool}");
+            string acf = $"\"AppState\" {{ \"appid\" \"999999\" \"name\" \"{tool}\" \"installdir\" \"{tool}\" }}";
+            Assert(GameLibraryScanner.ParseSteamAppManifest(acf) is null,
+                $"Steam manifest ayrıştırıcısı '{tool}' aracını oyun listesinden dışlamalıydı.");
+        }
+
+        // 3. Gerçek oyunlar etkilenmemeli
+        Assert(!KnownGameCatalog.IsNonGameUtility("Counter-Strike 2", "730"), "CS2 yanlışlıkla dışlanmamalıydı.");
+        Assert(!KnownGameCatalog.IsNonGameUtility("Hades II", "1145350"), "Hades II yanlışlıkla dışlanmamalıydı.");
+    }
+
+    private static void Test50_GameLabCoreAnalyzersAndLocalOnlyGuard()
+    {
+        // 1. Sentetik 1000 Hz fare zaman damgaları (arada 200 ms duraklama filtrelenmeli)
+        var timestamps = new List<double>();
+        double t = 0;
+        for (int i = 0; i < 120; i++)
+        {
+            t += (i == 60) ? 200_000.0 : (1000.0 + (i % 2 == 0 ? 40.0 : -40.0)); // ~1.00 ms ±0.04 ms
+            timestamps.Add(t);
+        }
+        var mouseRes = GameLabService.AnalyzeMousePollingTimestampsUs(timestamps, 5.0);
+        Assert(mouseRes.EstimatedStandardHz == 1000 && mouseRes.MeasuredHz >= 950 && mouseRes.MeasuredHz <= 1050,
+            $"1000 Hz sentetik akış ~1000 Hz ölçülmeliydi; gerçek={mouseRes.MeasuredHz} (std={mouseRes.EstimatedStandardHz})");
+        Assert(mouseRes.JitterMs >= 0 && mouseRes.JitterMs < 0.2,
+            $"Sentetik düşük jitter 0..0.2 ms aralığında olmalıydı; gerçek={mouseRes.JitterMs}");
+
+        // 2. Timer çözünürlüğü 100-ns -> ms dönüşümü
+        var timer = TimerResolutionSnapshot.From100Ns(156250, 5000, 10000);
+        Assert(timer.IsSupported && timer.MinMs == 15.625 && timer.MaxMs == 0.5 && timer.CurrentMs == 1.0,
+            $"Timer dönüşümü hatalı: cur={timer.CurrentMs}, max={timer.MaxMs}, min={timer.MinMs}");
+
+        // 3. Yalnızca yerel ağ geçidi (modem) doğrulaması — dış sunucu adresleri kesinlikle reddedilmeli
+        Assert(GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("192.168.1.1")), "192.168.1.1 kabul edilmeliydi.");
+        Assert(GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("10.0.0.1")), "10.0.0.1 kabul edilmeliydi.");
+        Assert(GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("172.16.0.1")), "172.16.0.1 kabul edilmeliydi.");
+        Assert(!GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("8.8.8.8")), "Dış sunucu 8.8.8.8 reddedilmeliydi.");
+        Assert(!GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("1.1.1.1")), "Dış sunucu 1.1.1.1 reddedilmeliydi.");
+        Assert(!GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("0.0.0.0")), "0.0.0.0 reddedilmeliydi.");
+
+        var blockedExt = GameLabService.RunLocalGatewayPingAsync(
+            sampleCount: 3,
+            gatewayOverride: System.Net.IPAddress.Parse("8.8.8.8")).GetAwaiter().GetResult();
+        Assert(!blockedExt.Success && !string.IsNullOrWhiteSpace(blockedExt.ErrorMessage),
+            "Dış sunucu IP'si ile ping testi engellenmeliydi.");
+
+        var pingAnalysis = GameLabService.AnalyzeGatewayPingSamples("192.168.1.1", new double?[] { 1.0, 2.0, 1.5, null, 1.5 });
+        Assert(pingAnalysis.Success && pingAnalysis.SentCount == 5 && pingAnalysis.ReceivedCount == 4
+            && pingAnalysis.LossPercent == 20.0 && pingAnalysis.MinMs == 1.0 && pingAnalysis.MaxMs == 2.0 && pingAnalysis.JitterMs > 0,
+            $"Gateway ping analizi hatalı: avg={pingAnalysis.AverageMs}, loss={pingAnalysis.LossPercent}, jitter={pingAnalysis.JitterMs}");
+    }
+
+    private static void Test51_DeterministicProofWelcomeAndMotionGuards()
+    {
+        // 1. ReBAR ve deterministik kanıt metrikleri (anlık boşta RAM / süreç sayısı YOK)
+        var rebarOn = ProofSnapshotService.EvaluateReBarStatus(8192);
+        var rebarOff = ProofSnapshotService.EvaluateReBarStatus(256);
+        var rebarUnknown = ProofSnapshotService.EvaluateReBarStatus(null);
+        Assert(rebarOn.State == ReBarState.Enabled && rebarOn.DisplayLabel.Contains("8 GB", StringComparison.Ordinal),
+            $"8192 MB BAR Açık (8 GB BAR) olmalıydı; gerçek='{rebarOn.DisplayLabel}'");
+        Assert(rebarOff.State == ReBarState.Disabled, "256 MB BAR Kapalı olmalıydı.");
+        Assert(rebarUnknown.State == ReBarState.Unknown, "Null BAR Bilinmiyor olmalıydı.");
+
+        var hw = CreateMockHardware(isHetero: true, efficiencyClassCount: 2);
+        var timer = TimerResolutionSnapshot.From100Ns(156250, 5000, 10000);
+        var metrics = ProofSnapshotService.BuildDeterministicMetrics(hw, (8, 10), timer, rebarOn);
+        var keys = metrics.Select(m => m.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert(keys.Contains("rebar") && keys.Contains("hpet") && keys.Contains("trim") && keys.Contains("timer"),
+            "Deterministik kanıt ReBAR, HPET, TRIM ve Timer içermeliydi.");
+        Assert(!metrics.Any(m => m.Label.Contains("RAM", StringComparison.OrdinalIgnoreCase)
+            || m.Label.Contains("Süreç", StringComparison.OrdinalIgnoreCase)),
+            "Deterministik kanıt anlık oynayan boşta RAM veya süreç sayısı içermemeliydi.");
+
+        // 1b. Markdown teşhis raporu ReBAR ve Timer bilgisini içermeli
+        string mdReport = new OptimizationEngine(new BackupManager(Path.Combine(Path.GetTempPath(), $"TrueTick_Test51Md_{Guid.NewGuid():N}")))
+            .BuildDiagnosticMarkdownReport(hw, Array.Empty<OptimizationModuleStatus>());
+        Assert(mdReport.Contains("ReBAR:", StringComparison.Ordinal) && mdReport.Contains("Timer:", StringComparison.Ordinal),
+            "Markdown teşhis raporu ReBAR ve Timer çözünürlüğü bilgisini içermeliydi.");
+
+        // 2. Karşılama ekranı: yalnızca ilk açılış ve Major.Minor geçişinde (v1.1 -> v1.2)
+        Assert(WelcomeStateService.ShouldShowWelcome(null, "1.2.0-dev"), "İlk açılışta karşılama gösterilmeliydi.");
+        Assert(WelcomeStateService.ShouldShowWelcome("1.1.1", "1.2.0-dev"), "v1.1 -> v1.2 geçişinde karşılama gösterilmeliydi.");
+        Assert(!WelcomeStateService.ShouldShowWelcome("1.2.0-dev", "1.2.0-dev"), "Aynı sürümde tekrar gösterilmemeliydi.");
+        Assert(!WelcomeStateService.ShouldShowWelcome("1.2.0-dev", "1.2.0"), "1.2.0-dev -> 1.2.0 aynı minör sürümde tekrar gösterilmemeliydi.");
+
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTick_Test51_{Guid.NewGuid():N}");
+        try
+        {
+            string stateFile = Path.Combine(tempRoot, "app_state.json");
+            WelcomeStateService.MarkWelcomeShown("1.2.0-dev", stateFile);
+            var loaded = WelcomeStateService.LoadState(stateFile);
+            Assert(loaded.LastWelcomeVersion == "1.2.0-dev"
+                && !WelcomeStateService.ShouldShowWelcome(loaded.LastWelcomeVersion, "1.2.0-dev"),
+                "Kaydedilen karşılama sürümü tekrar açılışta engellenmeliydi.");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+
+        // 3. Mikro animasyon süre/mesafe ve ClientAreaAnimation koruması + bekleyen yeniden başlatma kapanış kuralı
+        Assert(!UiMotionHelper.ShouldAnimate(false) && UiMotionHelper.ShouldAnimate(true),
+            "UiMotionHelper sistem animasyon bayrağına uymalıydı.");
+        int tabMs = UiMotionHelper.TabTransitionDurationMs;
+        double tabOffsetY = UiMotionHelper.TabTransitionOffsetY;
+        Assert(tabMs is >= 120 and <= 160,
+            $"Sekme geçiş süresi 120–160 ms aralığında olmalıydı; gerçek={tabMs}");
+        Assert(tabOffsetY is >= 6.0 and <= 8.0,
+            $"Sekme geçiş Y kayması 6–8 px aralığında olmalıydı; gerçek={tabOffsetY}");
+        Assert(TrueTick.MainWindow.ShouldPromptPendingRebootOnClose(pendingReboot: true, alreadyAcknowledged: false),
+            "Bekleyen yeniden başlatmada kapanış hatırlatması aktif olmalıydı.");
+        Assert(!TrueTick.MainWindow.ShouldPromptPendingRebootOnClose(pendingReboot: false, alreadyAcknowledged: false),
+            "Bekleyen yeniden başlatma yoksa hatırlatma çıkmamalıydı.");
+
+        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.2.0-dev korunuyor
+        Assert(AppInfo.Version == "1.2.0-dev", $"Sürüm henüz 1.2.0-dev olarak korunmalıydı; gerçek={AppInfo.Version}");
+        string? dir = AppContext.BaseDirectory;
+        string? srcDir = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "TrueTick");
+            if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+            {
+                srcDir = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+
+        string motionSrc = File.ReadAllText(Path.Combine(srcDir!, "Services", "UiMotionHelper.cs"));
+        Assert(!motionSrc.Contains("MarginProperty", StringComparison.Ordinal) && !motionSrc.Contains("ThicknessAnimation", StringComparison.Ordinal),
+            "UiMotionHelper Margin/boyut animasyonu kullanmamalıydı.");
+
+        string[] b6Files =
+        {
+            Path.Combine(srcDir!, "Services", "GameLabService.cs"),
+            Path.Combine(srcDir!, "Services", "ProofSnapshotService.cs"),
+            Path.Combine(srcDir!, "Services", "WelcomeStateService.cs"),
+            Path.Combine(srcDir!, "Services", "UiMotionHelper.cs")
+        };
+        foreach (string f in b6Files)
+        {
+            string text = File.ReadAllText(f);
+            Assert(!text.Contains("OpenProcess", StringComparison.Ordinal), $"B6 dosyasında yasaklı OpenProcess: {f}");
+            Assert(!text.Contains("async void", StringComparison.Ordinal), $"B6 dosyasında yasaklı async void: {f}");
         }
     }
 

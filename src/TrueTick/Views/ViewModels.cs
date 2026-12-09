@@ -115,6 +115,12 @@ public sealed record MsiDeviceRowView(
     string PnpInstancePath
 );
 
+public sealed record DeterministicProofRowView(
+    string Label,
+    string Value,
+    Brush ValueForeground
+);
+
 internal static class ViewPresentationHelper
 {
     public static List<ModuleCardView> BuildModuleCardViews(

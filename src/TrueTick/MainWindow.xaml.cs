@@ -29,6 +29,14 @@ public partial class MainWindow : Window
     private readonly List<string> _logLines = new();
     private readonly SemaphoreSlim _opLock = new(1, 1);
     private readonly SystemHealthService _healthService = new();
+    private readonly List<double> _mouseTestTimestampsUs = new();
+    private DispatcherTimer? _mouseTestTimer;
+    private HwndSource? _hwndSource;
+    private bool _mouseRawInputHooked;
+    private bool _mouseRawInputActive;
+    private int _mouseTestRemaining;
+    private int _activeTabIndex = -1;
+    private bool _pendingRebootCloseAcknowledged;
 
     private string? _openDetailModuleId;
     private bool _hasScannedGames;
@@ -60,6 +68,7 @@ public partial class MainWindow : Window
 
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
+        Closing += OnWindowClosing;
     }
 
     private void BindViews()
@@ -104,6 +113,10 @@ public partial class MainWindow : Window
             SafeAsync.Run("MainWindow.RevertGameGpu", () => RevertGameGpuAsync(gameId), OnAsyncError, Dispatcher);
         GameViewControl.RemoveManualGameRequested += gameId =>
             SafeAsync.Run("MainWindow.RemoveManualGame", () => RemoveManualGameAsync(gameId), OnAsyncError, Dispatcher);
+        GameViewControl.StartMousePollingTestRequested += StartMousePollingTest;
+        GameViewControl.MeasureTimerResolutionRequested += MeasureTimerResolution;
+        GameViewControl.MeasureGatewayPingRequested += () =>
+            SafeAsync.Run("MainWindow.MeasureGatewayPing", MeasureGatewayPingAsync, OnAsyncError, Dispatcher);
 
         MaintenanceViewControl.BindSession(_session);
         MaintenanceViewControl.ApplyModuleRequested += moduleId =>
@@ -159,6 +172,14 @@ public partial class MainWindow : Window
             AppendLog($"[UYARI] {Strings.CrossAccountHkcuLockReason}");
             ShowToast(Strings.CrossAccountHkcuLockReason, isError: false, isWarning: true);
         }
+
+        var welcomeState = WelcomeStateService.LoadState();
+        if (WelcomeStateService.ShouldShowWelcome(welcomeState.LastWelcomeVersion, AppInfo.Version))
+        {
+            WelcomeModalOverlay.Visibility = Visibility.Visible;
+            UiMotionHelper.AnimateFadeIn(WelcomeModalOverlay);
+        }
+
         SafeAsync.Run("MainWindow.OnLoaded", () => RunFullRefreshAsync("Başlangıç taraması"), OnAsyncError, Dispatcher);
     }
 
@@ -211,6 +232,12 @@ public partial class MainWindow : Window
 
     private void SelectTab(int index)
     {
+        bool changed = _activeTabIndex != index;
+        _activeTabIndex = index;
+
+        if (_mouseRawInputActive && index != 2)
+            StopMousePollingTest(finalizeResult: false);
+
         OverviewViewControl.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
         OptimizationsViewControl.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         GameViewControl.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
@@ -222,6 +249,19 @@ public partial class MainWindow : Window
         ApplyTopTabStyle(BtnTabGame, index == 2);
         ApplyTopTabStyle(BtnTabMaintenance, index == 3);
         ApplyTopTabStyle(BtnTabBackups, index == 4);
+
+        if (changed)
+        {
+            UIElement activeControl = index switch
+            {
+                0 => OverviewViewControl,
+                1 => OptimizationsViewControl,
+                2 => GameViewControl,
+                3 => MaintenanceViewControl,
+                _ => BackupsViewControl
+            };
+            UiMotionHelper.AnimateTabEntrance(activeControl);
+        }
 
         if (index == 2 && !_hasScannedGames)
             SafeAsync.Run("MainWindow.InitialGameScan", () => ScanInstalledGamesAsync(showToast: false), OnAsyncError, Dispatcher);
@@ -321,15 +361,20 @@ public partial class MainWindow : Window
 
         try
         {
-            var (hw, mods) = await Task.Run(() =>
+            var (hw, mods, rebar, timer) = await Task.Run(() =>
             {
                 var snap = HardwareProbe.Probe();
                 var inspected = _session.Engine.InspectAll(snap);
-                return (snap, inspected);
+                var rebarStatus = ProofSnapshotService.DetectPrimaryGpuReBar(snap);
+                var timerSnap = GameLabService.QueryTimerResolution();
+                return (snap, inspected, rebarStatus, timerSnap);
             });
             sw.Stop();
 
+            _session.SetReBarStatus(rebar);
+            _session.SetTimerResolution(timer);
             _session.UpdateSnapshot(hw, mods, recomputeSortOrder);
+            BtnShowProofLink.Visibility = Visibility.Visible;
             AppendLog($"{trigger} tamamlandı ({sw.ElapsedMilliseconds} ms) • {mods.Count} modül denetlendi.");
         }
         finally
@@ -387,6 +432,9 @@ public partial class MainWindow : Window
 
     internal static (string FileName, string Arguments) BuildAbortRestartCommand()
         => ("shutdown", "/a");
+
+    internal static bool ShouldPromptPendingRebootOnClose(bool pendingReboot, bool alreadyAcknowledged)
+        => pendingReboot && !alreadyAcknowledged;
 
     // ---- Module & Backup Operations ----
 
@@ -1119,6 +1167,172 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---- B6 Oyun Laboratuvarı, Deterministik Kanıt & Kapanış Hatırlatması ----
+
+    private void StartMousePollingTest()
+    {
+        if (_mouseRawInputActive) return;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+
+        if (!_mouseRawInputHooked)
+        {
+            _hwndSource = HwndSource.FromHwnd(hwnd);
+            _hwndSource?.AddHook(WndProcRawInput);
+            _mouseRawInputHooked = _hwndSource is not null;
+        }
+
+        if (!GameLabService.RegisterWindowMouseRawInput(hwnd))
+        {
+            ShowToast(Strings.LabMouseInsufficientSamples, isError: false, isWarning: true);
+            return;
+        }
+
+        _mouseTestTimestampsUs.Clear();
+        _mouseRawInputActive = true;
+        _mouseTestRemaining = GameLabService.MouseTestDurationSeconds;
+        _session.SetMouseTesting(true, _mouseTestRemaining);
+
+        _mouseTestTimer?.Stop();
+        _mouseTestTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _mouseTestTimer.Tick += (_, _) =>
+        {
+            _mouseTestRemaining--;
+            if (_mouseTestRemaining <= 0)
+            {
+                StopMousePollingTest(finalizeResult: true);
+            }
+            else
+            {
+                _session.SetMouseTesting(true, _mouseTestRemaining);
+            }
+        };
+        _mouseTestTimer.Start();
+        AppendLog("Oyun Laboratuvarı: 5 sn Raw Input (WM_INPUT) fare yoklama hızı testi başlatıldı.");
+    }
+
+    private void StopMousePollingTest(bool finalizeResult)
+    {
+        _mouseTestTimer?.Stop();
+        _mouseTestTimer = null;
+
+        if (_mouseRawInputActive)
+        {
+            _mouseRawInputActive = false;
+            GameLabService.UnregisterWindowMouseRawInput();
+        }
+
+        if (finalizeResult)
+        {
+            var res = GameLabService.AnalyzeMousePollingTimestampsUs(_mouseTestTimestampsUs, GameLabService.MouseTestDurationSeconds);
+            _session.SetMousePollingResult(res);
+            AppendLog($"Oyun Laboratuvarı (Fare): ~{res.MeasuredHz:0.#} Hz (≈{res.EstimatedStandardHz} Hz), Jitter ±{res.JitterMs:0.###} ms, {res.SampleCount} örnek.");
+        }
+        else
+        {
+            _session.SetMouseTesting(false, 0);
+        }
+    }
+
+    private IntPtr WndProcRawInput(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == GameLabService.WmInputMessage && _mouseRawInputActive && GameLabService.IsMouseRawInputHandle(lParam))
+        {
+            double us = Stopwatch.GetTimestamp() * 1_000_000.0 / Stopwatch.Frequency;
+            _mouseTestTimestampsUs.Add(us);
+        }
+        return IntPtr.Zero;
+    }
+
+    private void MeasureTimerResolution()
+    {
+        var snap = GameLabService.QueryTimerResolution();
+        _session.SetTimerResolution(snap);
+        AppendLog(snap.IsSupported
+            ? $"Oyun Laboratuvarı (Timer): Güncel {snap.CurrentMs:0.###} ms (En İnce {snap.MaxMs:0.###} ms / En Kaba {snap.MinMs:0.###} ms)."
+            : "Oyun Laboratuvarı (Timer): Zamanlayıcı çözünürlüğü okunamadı.");
+    }
+
+    private async Task MeasureGatewayPingAsync()
+    {
+        _session.SetPingingGateway(true);
+        try
+        {
+            var res = await Task.Run(() => GameLabService.RunLocalGatewayPingAsync(GameLabService.GatewayPingSampleCount));
+            _session.SetGatewayPingResult(res);
+            AppendLog(res.Success
+                ? $"Oyun Laboratuvarı (Modem {res.GatewayIp}): Ort {res.AverageMs:0.##} ms, Jitter ±{res.JitterMs:0.##} ms, Kayıp %{res.LossPercent:0.#}."
+                : $"Oyun Laboratuvarı (Modem): {res.ErrorMessage}");
+        }
+        finally
+        {
+            _session.SetPingingGateway(false);
+        }
+    }
+
+    private void PopulateProofModal()
+    {
+        var hw = _session.Hardware;
+        if (hw is not null)
+        {
+            var timer = GameLabService.QueryTimerResolution();
+            _session.SetTimerResolution(timer);
+            var rebar = _session.LastReBarStatus ?? ProofSnapshotService.DetectPrimaryGpuReBar(hw);
+            var metrics = ProofSnapshotService.BuildDeterministicMetrics(hw, _session.GetSafeBaselineProgress(), timer, rebar);
+
+            var okFg = (Brush)FindResource("StatusOkFg");
+            var warnFg = (Brush)FindResource("StatusWarnFg");
+            LstDeterministicProof.ItemsSource = metrics
+                .Select(m => new DeterministicProofRowView(m.Label, m.Value, m.IsHealthyTone ? okFg : warnFg))
+                .ToList();
+        }
+
+        bool hasApplied = _session.LastProofLines.Count > 0;
+        TxtProofTitle.Text = hasApplied
+            ? Strings.ProofModalTitleFormat(_session.LastProofLines.Count)
+            : Strings.ProofModalDefaultTitle;
+        TxtProofNoChanges.Visibility = hasApplied ? Visibility.Collapsed : Visibility.Visible;
+        LstProofLines.ItemsSource = _session.LastProofLines;
+    }
+
+    private void BtnWelcomeContinue_Click(object sender, RoutedEventArgs e)
+    {
+        WelcomeModalOverlay.Visibility = Visibility.Collapsed;
+        try
+        {
+            WelcomeStateService.MarkWelcomeShown(AppInfo.Version);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Warn("MainWindow.MarkWelcomeShown", ex);
+        }
+    }
+
+    private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        StopMousePollingTest(finalizeResult: false);
+        if (_mouseRawInputHooked && _hwndSource is not null)
+        {
+            _hwndSource.RemoveHook(WndProcRawInput);
+            _mouseRawInputHooked = false;
+        }
+
+        if (!ShouldPromptPendingRebootOnClose(_session.PendingReboot, _pendingRebootCloseAcknowledged))
+            return;
+
+        _pendingRebootCloseAcknowledged = true;
+        bool wantRestart = ThemedDialog.ShowConfirm(
+            this,
+            Strings.PendingRebootCloseTitle,
+            Strings.PendingRebootCloseBody,
+            confirmText: Strings.PendingRebootCloseRestartButton,
+            cancelText: Strings.PendingRebootCloseExitButton);
+
+        if (wantRestart)
+            TriggerSafeRestartSequence();
+    }
+
     private void TryLaunchUri(string uri, string logMsg)
     {
         if (uri is not ("ms-settings:display" or "ms-settings:storage" or "ms-settings:startupapps"))
@@ -1222,7 +1436,11 @@ public partial class MainWindow : Window
     private void BtnCloseLogModal_Click(object sender, RoutedEventArgs e) => LogModalOverlay.Visibility = Visibility.Collapsed;
     private void LogModalBackdrop_MouseDown(object sender, MouseButtonEventArgs e) => LogModalOverlay.Visibility = Visibility.Collapsed;
 
-    private void BtnShowProofLink_Click(object sender, RoutedEventArgs e) => ProofModalOverlay.Visibility = Visibility.Visible;
+    private void BtnShowProofLink_Click(object sender, RoutedEventArgs e)
+    {
+        PopulateProofModal();
+        ProofModalOverlay.Visibility = Visibility.Visible;
+    }
     private void BtnCloseProofModal_Click(object sender, RoutedEventArgs e) => ProofModalOverlay.Visibility = Visibility.Collapsed;
     private void ProofModalBackdrop_MouseDown(object sender, MouseButtonEventArgs e) => ProofModalOverlay.Visibility = Visibility.Collapsed;
 
@@ -1246,6 +1464,11 @@ public partial class MainWindow : Window
         if (!confirmed)
             return;
 
+        TriggerSafeRestartSequence();
+    }
+
+    private void TriggerSafeRestartSequence()
+    {
         try
         {
             var (fileName, arguments) = BuildSafeRestartCommand(5);

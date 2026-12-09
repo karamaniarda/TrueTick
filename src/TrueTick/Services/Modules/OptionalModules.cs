@@ -368,6 +368,11 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         return (optimal, shouldWriteAi, aiRow);
     }
 
+    internal static string FormatAllowNewsTarget(int? allowNewsAndInterests, int? taskbarDa) =>
+        (!allowNewsAndInterests.HasValue && taskbarDa == 0)
+            ? Strings.WidgetsPreservedByTaskbarDa
+            : "0 (Kapalı)";
+
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
         int? clickToDo = ModuleHelpers.ReadRegDword("HKLM", WindowsAiPolicyKey, "DisableClickToDo");
@@ -383,7 +388,7 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         {
             new("DisableClickToDo", clickToDo?.ToString() ?? "Varsayılan (0)", "1 (Kapalı)", $@"HKLM\{WindowsAiPolicyKey}"),
             new("DisableAIDataAnalysis (Recall)", aiData?.ToString() ?? "Varsayılan (0)", "1 (Kapalı)", $@"HKLM\{WindowsAiPolicyKey}"),
-            new("AllowNewsAndInterests (Widgets Politikası)", allowNews?.ToString() ?? "Varsayılan (1)", "0 (Kapalı)", $@"HKLM\{DshPolicyKey}"),
+            new("AllowNewsAndInterests (Widgets Politikası)", allowNews?.ToString() ?? "Varsayılan (1)", FormatAllowNewsTarget(allowNews, taskbarDa), $@"HKLM\{DshPolicyKey}"),
             new("TaskbarDa (En İyi Çaba)", taskbarDa?.ToString() ?? "Varsayılan (1)", allowNews == 0 ? "Makine politikasıyla kapalı" : "0 (En iyi çaba)", $@"HKCU\{ExplorerAdvKey}")
         };
         if (aiRow is not null)

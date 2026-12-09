@@ -5,415 +5,532 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Başlık -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,6">
-            <TextBlock Text="{x:Static svc:Strings.GameTitle}"
-                       FontSize="17"
-                       FontWeight="SemiBold"
-                       Foreground="{StaticResource TextPrimary}"/>
-            <TextBlock Text="{x:Static svc:Strings.GameSubtitle}"
-                       FontSize="11.5"
-                       Foreground="{StaticResource TextSecondary}"
-                       Margin="0,1,0,0"/>
-        </StackPanel>
-
-        <!-- ================= BÖLÜM 1: OYUNA HAZIR MI? ================= -->
-        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,0,7">
-            <StackPanel>
-                <DockPanel Margin="0,0,0,6">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border x:Name="BadgeReadinessStatus"
-                                Visibility="Collapsed"
-                                Background="{StaticResource StatusOkBg}"
-                                BorderBrush="{StaticResource AccentSubtleBorder}"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Padding="8,2"
-                                Margin="0,0,8,0"
-                                VerticalAlignment="Center">
-                            <TextBlock x:Name="TxtReadinessBadge"
-                                       Text=""
-                                       FontSize="11.5"
-                                       FontWeight="SemiBold"
-                                       Foreground="{StaticResource StatusOkFg}"/>
-                        </Border>
-
-                        <Button x:Name="BtnCheckReadiness"
-                                Style="{StaticResource AccentButtonStyle}"
-                                Padding="11,4"
-                                FontSize="11.5"
-                                Click="BtnCheckReadiness_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock x:Name="TxtCheckReadinessLabel" Text="{x:Static svc:Strings.GameReadinessCheckButton}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                        <TextBlock Text="{x:Static svc:Strings.GameReadinessTitle}"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimary}"/>
-                        <TextBlock x:Name="TxtReadinessSummary"
-                                   Text="{x:Static svc:Strings.GameReadinessDesc}"
-                                   FontSize="11.5"
-                                   Foreground="{StaticResource TextSecondary}"
-                                   TextTrimming="CharacterEllipsis"
-                                   Margin="0,1,0,0"/>
-                    </StackPanel>
-                </DockPanel>
-
-                <Border x:Name="BorderReadinessIdle"
-                        Background="{StaticResource BgSurfaceSubtle}"
-                        BorderBrush="{StaticResource BorderSubtle}"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Padding="9,5">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBlock Text="{x:Static svc:Strings.GameReadinessIdleHint}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Border>
-
-                <ItemsControl x:Name="LstReadinessItems" Visibility="Collapsed" Margin="0,0,-6,0">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <UniformGrid Columns="2" VerticalAlignment="Top"/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Background="{StaticResource BgSurfaceSubtle}"
-                                    BorderBrush="{StaticResource BorderSubtle}"
-                                    BorderThickness="1"
-                                    CornerRadius="5"
-                                    ClipToBounds="True"
-                                    Margin="0,0,6,4">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="2"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0" Background="{Binding LeftStripeBrush}"/>
-                                    <DockPanel Grid.Column="1" Margin="8,4,8,4">
-                                        <Button DockPanel.Dock="Right"
-                                                Content="{Binding ActionLabel}"
-                                                Tag="{Binding ActionKey}"
-                                                Visibility="{Binding ActionVisibility}"
-                                                Style="{StaticResource AccentButtonStyle}"
-                                                Padding="8,3"
-                                                FontSize="10"
-                                                Margin="6,0,0,0"
-                                                VerticalAlignment="Center"
-                                                Click="BtnReadinessAction_Click"/>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding IconGlyph}"
-                                                       FontFamily="{StaticResource IconFont}"
-                                                       FontSize="11.5"
-                                                       Foreground="{Binding StatusColor}"
-                                                       VerticalAlignment="Center"
-                                                       Margin="0,0,7,0"/>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="10" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+        <!-- Üst Başlık + Alt Bölüm Hapları (Hazırlık & Oyunlar / Oyun Laboratuvarı) -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,7">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="BtnSubTabReadiness"
+                        Content="{x:Static svc:Strings.GameSubTabReadiness}"
+                        Style="{StaticResource TierPillButtonStyle}"
+                        Click="BtnSubTabReadiness_Click"/>
+                <Button x:Name="BtnSubTabLab"
+                        Content="{x:Static svc:Strings.GameSubTabLab}"
+                        Style="{StaticResource TierPillButtonStyle}"
+                        Margin="0"
+                        Click="BtnSubTabLab_Click"/>
             </StackPanel>
-        </Border>
 
-        <!-- ================= BÖLÜM 2: KURULU OYUNLAR & HİBRİT GPU TERCİHİ ================= -->
-        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,0,7">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock Text="{x:Static svc:Strings.GameTitle}"
+                           FontSize="17"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimary}"/>
+                <TextBlock Text="{x:Static svc:Strings.GameSubtitle}"
+                           FontSize="11.5"
+                           Foreground="{StaticResource TextSecondary}"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,1,0,0"/>
+            </StackPanel>
+        </DockPanel>
 
-                <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="BtnAddGameFolder"
-                                Style="{StaticResource AccentButtonStyle}"
-                                Padding="9,4"
-                                FontSize="11.5"
-                                Margin="0,0,6,0"
-                                Click="BtnAddGameFolder_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE8F4;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <TextBlock Text="{x:Static svc:Strings.GameLibraryAddFolderButton}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
+        <!-- ================= ALT BÖLÜM 1: HAZIRLIK & KURULU OYUNLAR ================= -->
+        <Grid x:Name="PanelReadinessAndGames" Grid.Row="1" Visibility="Visible">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-                        <Button x:Name="BtnAddManualGame"
-                                Style="{StaticResource StandardButtonStyle}"
-                                Padding="8,4"
-                                FontSize="11.5"
-                                Foreground="{StaticResource TextSecondary}"
-                                Margin="0,0,6,0"
-                                Click="BtnAddManualGame_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <TextBlock Text="{x:Static svc:Strings.GameLibraryAddManualButton}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
+            <!-- OYUNA HAZIR MI? -->
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,0,7">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="BadgeReadinessStatus"
+                                    Visibility="Collapsed"
+                                    Background="{StaticResource StatusOkBg}"
+                                    BorderBrush="{StaticResource AccentSubtleBorder}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="8,2"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtReadinessBadge"
+                                           Text=""
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource StatusOkFg}"/>
+                            </Border>
 
-                        <Button x:Name="BtnScanGames"
-                                Style="{StaticResource StandardButtonStyle}"
-                                Padding="9,4"
-                                FontSize="11.5"
-                                Click="BtnScanGames_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtScanGamesLabel" Text="{x:Static svc:Strings.GameLibraryScanButton}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
+                            <Button x:Name="BtnCheckReadiness"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Padding="11,4"
+                                    FontSize="11.5"
+                                    Click="BtnCheckReadiness_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock x:Name="TxtCheckReadinessLabel" Text="{x:Static svc:Strings.GameReadinessCheckButton}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
 
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock x:Name="TxtGameLibraryTitle"
-                                       Text="{x:Static svc:Strings.GameLibraryTitle}"
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <TextBlock Text="{x:Static svc:Strings.GameReadinessTitle}"
                                        FontSize="13"
                                        FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextPrimary}"
-                                       VerticalAlignment="Center"/>
-                            <TextBlock x:Name="TxtGameCountMeta"
-                                       Text=""
+                                       Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock x:Name="TxtReadinessSummary"
+                                       Text="{x:Static svc:Strings.GameReadinessDesc}"
                                        FontSize="11.5"
-                                       Foreground="{StaticResource TextMuted}"
-                                       Margin="8,0,0,0"
-                                       VerticalAlignment="Center"/>
+                                       Foreground="{StaticResource TextSecondary}"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,1,0,0"/>
                         </StackPanel>
-                        <TextBlock x:Name="TxtGameLibraryDesc"
-                                   Text="{x:Static svc:Strings.GameLibraryDesc}"
-                                   FontSize="11.5"
-                                   Foreground="{StaticResource TextSecondary}"
-                                   TextTrimming="CharacterEllipsis"
-                                   Margin="0,1,0,0"/>
-                    </StackPanel>
-                </DockPanel>
+                    </DockPanel>
 
-                <TextBlock x:Name="TxtSingleGpuNote"
-                           Grid.Row="1"
-                           Visibility="Collapsed"
-                           Text="{x:Static svc:Strings.GameGpuSingleGpuNote}"
-                           FontSize="11.5"
-                           Foreground="{StaticResource TextMuted}"
-                           Margin="0,0,0,5"/>
+                    <Border x:Name="BorderReadinessIdle"
+                            Background="{StaticResource BgSurfaceSubtle}"
+                            BorderBrush="{StaticResource BorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="9,5">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="{x:Static svc:Strings.GameReadinessIdleHint}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
 
-                <Grid Grid.Row="2">
-                    <TextBlock x:Name="TxtGamesEmpty"
-                               Visibility="Visible"
-                               Text="{x:Static svc:Strings.GameLibraryEmpty}"
+                    <ItemsControl x:Name="LstReadinessItems" Visibility="Collapsed" Margin="0,0,-6,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" VerticalAlignment="Top"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource BgSurfaceSubtle}"
+                                        BorderBrush="{StaticResource BorderSubtle}"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        ClipToBounds="True"
+                                        Margin="0,0,6,4">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Background="{Binding LeftStripeBrush}"/>
+                                        <DockPanel Grid.Column="1" Margin="8,4,8,4">
+                                            <Button DockPanel.Dock="Right"
+                                                    Content="{Binding ActionLabel}"
+                                                    Tag="{Binding ActionKey}"
+                                                    Visibility="{Binding ActionVisibility}"
+                                                    Style="{StaticResource AccentButtonStyle}"
+                                                    Padding="8,3"
+                                                    FontSize="10"
+                                                    Margin="6,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    Click="BtnReadinessAction_Click"/>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding IconGlyph}"
+                                                           FontFamily="{StaticResource IconFont}"
+                                                           FontSize="11.5"
+                                                           Foreground="{Binding StatusColor}"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,7,0"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                                    <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="10" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- KURULU OYUNLAR & HİBRİT GPU TERCİHİ -->
+            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,0,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnAddGameFolder"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Padding="9,4"
+                                    FontSize="11.5"
+                                    Margin="0,0,6,0"
+                                    Click="BtnAddGameFolder_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8F4;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                    <TextBlock Text="{x:Static svc:Strings.GameLibraryAddFolderButton}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="BtnAddManualGame"
+                                    Style="{StaticResource StandardButtonStyle}"
+                                    Padding="8,4"
+                                    FontSize="11.5"
+                                    Foreground="{StaticResource TextSecondary}"
+                                    Margin="0,0,6,0"
+                                    Click="BtnAddManualGame_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="{x:Static svc:Strings.GameLibraryAddManualButton}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="BtnScanGames"
+                                    Style="{StaticResource StandardButtonStyle}"
+                                    Padding="9,4"
+                                    FontSize="11.5"
+                                    Click="BtnScanGames_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                    <TextBlock x:Name="TxtScanGamesLabel" Text="{x:Static svc:Strings.GameLibraryScanButton}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtGameLibraryTitle"
+                                           Text="{x:Static svc:Strings.GameLibraryTitle}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtGameCountMeta"
+                                           Text=""
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource TextMuted}"
+                                           Margin="8,0,0,0"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="TxtGameLibraryDesc"
+                                       Text="{x:Static svc:Strings.GameLibraryDesc}"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <TextBlock x:Name="TxtSingleGpuNote"
+                               Grid.Row="1"
+                               Visibility="Collapsed"
+                               Text="{x:Static svc:Strings.GameGpuSingleGpuNote}"
                                FontSize="11.5"
                                Foreground="{StaticResource TextMuted}"
-                               VerticalAlignment="Center"
-                               HorizontalAlignment="Center"
-                               TextWrapping="Wrap"/>
+                               Margin="0,0,0,5"/>
 
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl x:Name="LstInstalledGames" Visibility="Collapsed">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="{StaticResource BgSurfaceSubtle}"
-                                            BorderBrush="{Binding CardBorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="6"
-                                            ClipToBounds="True"
-                                            Margin="0,0,0,5">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="2"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Background="{Binding LeftStripeBrush}"/>
-                                            <StackPanel Grid.Column="1" Margin="9,6,9,6">
-                                                <DockPanel>
-                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                                        <Border Visibility="{Binding SelectedBadgeVisibility}"
-                                                                Background="{StaticResource AccentSubtleBg}"
-                                                                BorderBrush="{StaticResource AccentSubtleBorder}"
-                                                                BorderThickness="1"
-                                                                CornerRadius="4"
-                                                                Padding="7,2"
-                                                                Margin="0,0,6,0"
-                                                                VerticalAlignment="Center">
-                                                            <TextBlock Text="{x:Static svc:Strings.GameSelectForReadinessLabel}"
-                                                                       FontSize="10"
-                                                                       FontWeight="SemiBold"
-                                                                       Foreground="{StaticResource AccentBrush}"/>
-                                                        </Border>
+                    <Grid Grid.Row="2">
+                        <TextBlock x:Name="TxtGamesEmpty"
+                                   Visibility="Visible"
+                                   Text="{x:Static svc:Strings.GameLibraryEmpty}"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextMuted}"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Center"
+                                   TextWrapping="Wrap"/>
 
-                                                        <Button Content="{x:Static svc:Strings.GameSelectButton}"
-                                                                Visibility="{Binding SelectButtonVisibility}"
-                                                                Tag="{Binding Id}"
-                                                                Style="{StaticResource StandardButtonStyle}"
-                                                                Padding="8,3"
-                                                                FontSize="10"
-                                                                Margin="0,0,6,0"
-                                                                Click="BtnSelectGame_Click"/>
-
-                                                        <StackPanel Orientation="Horizontal"
-                                                                    Visibility="{Binding HybridGpuPanelVisibility}"
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="LstInstalledGames" Visibility="Collapsed">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource BgSurfaceSubtle}"
+                                                BorderBrush="{Binding CardBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                ClipToBounds="True"
+                                                Margin="0,0,0,5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="2"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{Binding LeftStripeBrush}"/>
+                                                <StackPanel Grid.Column="1" Margin="9,6,9,6">
+                                                    <DockPanel>
+                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                            <Border Visibility="{Binding SelectedBadgeVisibility}"
+                                                                    Background="{StaticResource AccentSubtleBg}"
+                                                                    BorderBrush="{StaticResource AccentSubtleBorder}"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="4"
+                                                                    Padding="7,2"
+                                                                    Margin="0,0,6,0"
                                                                     VerticalAlignment="Center">
-                                                            <Button Content="{x:Static svc:Strings.GameGpuAssignButton}"
-                                                                    Visibility="{Binding GpuAssignButtonVisibility}"
-                                                                    IsEnabled="{Binding CanModifyGpu}"
-                                                                    ToolTip="{Binding GpuLockToolTip}"
+                                                                <TextBlock Text="{x:Static svc:Strings.GameSelectForReadinessLabel}"
+                                                                           FontSize="10"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{StaticResource AccentBrush}"/>
+                                                            </Border>
+
+                                                            <Button Content="{x:Static svc:Strings.GameSelectButton}"
+                                                                    Visibility="{Binding SelectButtonVisibility}"
                                                                     Tag="{Binding Id}"
-                                                                    Style="{StaticResource AccentButtonStyle}"
-                                                                    Padding="9,3"
+                                                                    Style="{StaticResource StandardButtonStyle}"
+                                                                    Padding="8,3"
                                                                     FontSize="10"
                                                                     Margin="0,0,6,0"
-                                                                    Click="BtnAssignHighPerfGpu_Click"/>
+                                                                    Click="BtnSelectGame_Click"/>
 
                                                             <StackPanel Orientation="Horizontal"
-                                                                        Visibility="{Binding GpuAssignedPanelVisibility}"
+                                                                        Visibility="{Binding HybridGpuPanelVisibility}"
                                                                         VerticalAlignment="Center">
-                                                                <TextBlock Text="{x:Static svc:Strings.GameGpuAssignedBadge}"
-                                                                           FontSize="11.5"
-                                                                           FontWeight="SemiBold"
-                                                                           Foreground="{StaticResource StatusOkFg}"
-                                                                           VerticalAlignment="Center"
-                                                                           Margin="0,0,6,0"/>
-                                                                <Button Content="{x:Static svc:Strings.CardRevert}"
+                                                                <Button Content="{x:Static svc:Strings.GameGpuAssignButton}"
+                                                                        Visibility="{Binding GpuAssignButtonVisibility}"
                                                                         IsEnabled="{Binding CanModifyGpu}"
                                                                         ToolTip="{Binding GpuLockToolTip}"
                                                                         Tag="{Binding Id}"
-                                                                        Style="{StaticResource StandardButtonStyle}"
-                                                                        Padding="8,3"
+                                                                        Style="{StaticResource AccentButtonStyle}"
+                                                                        Padding="9,3"
                                                                         FontSize="10"
                                                                         Margin="0,0,6,0"
-                                                                        Click="BtnRevertGameGpu_Click"/>
+                                                                        Click="BtnAssignHighPerfGpu_Click"/>
+
+                                                                <StackPanel Orientation="Horizontal"
+                                                                            Visibility="{Binding GpuAssignedPanelVisibility}"
+                                                                            VerticalAlignment="Center">
+                                                                    <TextBlock Text="{x:Static svc:Strings.GameGpuAssignedBadge}"
+                                                                               FontSize="11.5"
+                                                                               FontWeight="SemiBold"
+                                                                               Foreground="{StaticResource StatusOkFg}"
+                                                                               VerticalAlignment="Center"
+                                                                               Margin="0,0,6,0"/>
+                                                                    <Button Content="{x:Static svc:Strings.CardRevert}"
+                                                                            IsEnabled="{Binding CanModifyGpu}"
+                                                                            ToolTip="{Binding GpuLockToolTip}"
+                                                                            Tag="{Binding Id}"
+                                                                            Style="{StaticResource StandardButtonStyle}"
+                                                                            Padding="8,3"
+                                                                            FontSize="10"
+                                                                            Margin="0,0,6,0"
+                                                                            Click="BtnRevertGameGpu_Click"/>
+                                                                </StackPanel>
                                                             </StackPanel>
-                                                        </StackPanel>
 
-                                                        <Button Content="{x:Static svc:Strings.GameRemoveManualButton}"
-                                                                Visibility="{Binding RemoveManualVisibility}"
-                                                                Tag="{Binding Id}"
-                                                                Style="{StaticResource StandardButtonStyle}"
-                                                                Padding="8,3"
-                                                                FontSize="10"
-                                                                Foreground="{StaticResource TextSecondary}"
-                                                                Click="BtnRemoveManualGame_Click"/>
-                                                    </StackPanel>
-
-                                                    <StackPanel VerticalAlignment="Center">
-                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Title}"
-                                                                       FontSize="13"
-                                                                       FontWeight="SemiBold"
-                                                                       Foreground="{StaticResource TextPrimary}"
-                                                                       VerticalAlignment="Center"/>
-                                                            <Border Background="{StaticResource StatusNeutralBg}"
-                                                                    BorderBrush="{StaticResource BorderSubtle}"
-                                                                    BorderThickness="1"
-                                                                    CornerRadius="4"
-                                                                    Padding="6,1"
-                                                                    Margin="8,0,0,0"
-                                                                    VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding StoreLabel}"
-                                                                           FontSize="10"
-                                                                           Foreground="{StaticResource TextSecondary}"/>
-                                                            </Border>
-                                                        </StackPanel>
-                                                        <TextBlock Text="{Binding ExeDisplay}"
-                                                                   FontFamily="{StaticResource MonoFont}"
-                                                                   FontSize="10"
-                                                                   Foreground="{StaticResource TextMuted}"
-                                                                   TextTrimming="CharacterEllipsis"
-                                                                   Margin="0,1,0,0"/>
-                                                    </StackPanel>
-                                                </DockPanel>
-
-                                                <Border Visibility="{Binding ConfirmExePanelVisibility}"
-                                                        Background="{StaticResource StatusWarnBg}"
-                                                        BorderBrush="{StaticResource StatusWarnBorder}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="4"
-                                                        Padding="8,4"
-                                                        Margin="0,5,0,0">
-                                                    <DockPanel>
-                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <Button Content="{x:Static svc:Strings.GameExeConfirmYesButton}"
+                                                            <Button Content="{x:Static svc:Strings.GameRemoveManualButton}"
+                                                                    Visibility="{Binding RemoveManualVisibility}"
                                                                     Tag="{Binding Id}"
                                                                     Style="{StaticResource StandardButtonStyle}"
-                                                                    Padding="8,2"
+                                                                    Padding="8,3"
                                                                     FontSize="10"
-                                                                    Margin="0,0,5,0"
-                                                                    Click="BtnConfirmExe_Click"/>
-                                                            <Button Content="{x:Static svc:Strings.GameExeChangeButton}"
-                                                                    Tag="{Binding Id}"
-                                                                    Style="{StaticResource StandardButtonStyle}"
-                                                                    Padding="8,2"
-                                                                    FontSize="10"
-                                                                    Click="BtnChangeExe_Click"/>
+                                                                    Foreground="{StaticResource TextSecondary}"
+                                                                    Click="BtnRemoveManualGame_Click"/>
                                                         </StackPanel>
-                                                        <TextBlock Text="{x:Static svc:Strings.GameExeConfirmPrompt}"
-                                                                   FontSize="11.5"
-                                                                   FontWeight="SemiBold"
-                                                                   Foreground="{StaticResource StatusWarnFg}"
-                                                                   VerticalAlignment="Center"/>
+
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Title}"
+                                                                           FontSize="13"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{StaticResource TextPrimary}"
+                                                                           VerticalAlignment="Center"/>
+                                                                <Border Background="{StaticResource StatusNeutralBg}"
+                                                                        BorderBrush="{StaticResource BorderSubtle}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="4"
+                                                                        Padding="6,1"
+                                                                        Margin="8,0,0,0"
+                                                                        VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding StoreLabel}"
+                                                                               FontSize="10"
+                                                                               Foreground="{StaticResource TextSecondary}"/>
+                                                                </Border>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding ExeDisplay}"
+                                                                       FontFamily="{StaticResource MonoFont}"
+                                                                       FontSize="10"
+                                                                       Foreground="{StaticResource TextMuted}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       Margin="0,1,0,0"/>
+                                                        </StackPanel>
                                                     </DockPanel>
-                                                </Border>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Grid>
-            </Grid>
-        </Border>
 
-        <!-- ================= BÖLÜM 3: OYUN LABORATUVARI (B6 ALT BÖLÜMÜ) ================= -->
-        <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="10,6">
-            <DockPanel>
-                <Border DockPanel.Dock="Right"
-                        Background="{StaticResource StatusNeutralBg}"
-                        BorderBrush="{StaticResource BorderSubtle}"
-                        BorderThickness="1"
-                        CornerRadius="4"
-                        Padding="8,2"
-                        VerticalAlignment="Center">
-                    <TextBlock Text="{x:Static svc:Strings.GameSectionSoonBadge}"
-                               FontSize="10"
-                               FontWeight="SemiBold"
-                               Foreground="{StaticResource TextMuted}"/>
-                </Border>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock Text="&#xE9D9;"
-                               FontFamily="{StaticResource IconFont}"
-                               FontSize="15"
-                               Foreground="{StaticResource AccentBrush}"
-                               VerticalAlignment="Center"
-                               Margin="0,0,9,0"/>
-                    <StackPanel>
-                        <TextBlock Text="{x:Static svc:Strings.GameLabTitle}"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimary}"/>
-                        <TextBlock Text="{x:Static svc:Strings.GameLabDesc}"
+                                                    <Border Visibility="{Binding ConfirmExePanelVisibility}"
+                                                            Background="{StaticResource StatusWarnBg}"
+                                                            BorderBrush="{StaticResource StatusWarnBorder}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="4"
+                                                            Padding="8,4"
+                                                            Margin="0,5,0,0">
+                                                        <DockPanel>
+                                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <Button Content="{x:Static svc:Strings.GameExeConfirmYesButton}"
+                                                                        Tag="{Binding Id}"
+                                                                        Style="{StaticResource StandardButtonStyle}"
+                                                                        Padding="8,2"
+                                                                        FontSize="10"
+                                                                        Margin="0,0,5,0"
+                                                                        Click="BtnConfirmExe_Click"/>
+                                                                <Button Content="{x:Static svc:Strings.GameExeChangeButton}"
+                                                                        Tag="{Binding Id}"
+                                                                        Style="{StaticResource StandardButtonStyle}"
+                                                                        Padding="8,2"
+                                                                        FontSize="10"
+                                                                        Click="BtnChangeExe_Click"/>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{x:Static svc:Strings.GameExeConfirmPrompt}"
+                                                                       FontSize="11.5"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource StatusWarnFg}"
+                                                                       VerticalAlignment="Center"/>
+                                                        </DockPanel>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- Sıfır Arka Plan İlke Notu -->
+            <Border Grid.Row="2"
+                    Background="{StaticResource BgSurfaceSubtle}"
+                    BorderBrush="{StaticResource BorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="5"
+                    Padding="9,5">
+                <TextBlock Text="{x:Static svc:Strings.GameZeroBackgroundNote}"
+                           FontSize="11.5"
+                           Foreground="{StaticResource TextMuted}"
+                           TextTrimming="CharacterEllipsis"/>
+            </Border>
+        </Grid>
+
+        <!-- ================= ALT BÖLÜM 2: OYUN LABORATUVARI (B6) ================= -->
+        <Grid x:Name="PanelGameLab" Grid.Row="1" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 1. Fare Yoklama Hızı & Jitter (Raw Input WM_INPUT — 5 sn) -->
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,7">
+                        <Button x:Name="BtnStartMouseTest"
+                                DockPanel.Dock="Right"
+                                Content="{x:Static svc:Strings.LabMouseStartButton}"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Padding="12,5"
+                                FontSize="11.5"
+                                VerticalAlignment="Center"
+                                Click="BtnStartMouseTest_Click"/>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="{x:Static svc:Strings.LabMouseTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{x:Static svc:Strings.LabMouseDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Grid.Row="1" Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="10,7" VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtLabMouseResult"
+                                   Text="{x:Static svc:Strings.LabMouseIdleHint}"
+                                   FontFamily="{StaticResource MonoFont}"
                                    FontSize="11.5"
                                    Foreground="{StaticResource TextSecondary}"
-                                   TextTrimming="CharacterEllipsis"
-                                   Margin="0,1,0,0"/>
-                    </StackPanel>
-                </StackPanel>
-            </DockPanel>
-        </Border>
+                                   TextWrapping="Wrap"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- 2. Anlık Zamanlayıcı Çözünürlüğü (NtQueryTimerResolution) -->
+            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,7">
+                        <Button x:Name="BtnMeasureTimer"
+                                DockPanel.Dock="Right"
+                                Content="{x:Static svc:Strings.LabTimerMeasureButton}"
+                                Style="{StaticResource StandardButtonStyle}"
+                                Padding="12,5"
+                                FontSize="11.5"
+                                VerticalAlignment="Center"
+                                Click="BtnMeasureTimer_Click"/>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="{x:Static svc:Strings.LabTimerTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{x:Static svc:Strings.LabTimerDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Grid.Row="1" Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="10,7" VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtLabTimerResult"
+                                   Text="{x:Static svc:Strings.LabTimerIdleHint}"
+                                   FontFamily="{StaticResource MonoFont}"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   TextWrapping="Wrap"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- 3. Yerel Ağ Geçidi (Modem) Ping & Jitter -->
+            <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,7">
+                        <Button x:Name="BtnMeasureGateway"
+                                DockPanel.Dock="Right"
+                                Content="{x:Static svc:Strings.LabGatewayMeasureButton}"
+                                Style="{StaticResource StandardButtonStyle}"
+                                Padding="12,5"
+                                FontSize="11.5"
+                                VerticalAlignment="Center"
+                                Click="BtnMeasureGateway_Click"/>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="{x:Static svc:Strings.LabGatewayTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{x:Static svc:Strings.LabGatewayDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Grid.Row="1" Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="10,7" VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtLabGatewayResult"
+                                   Text="{x:Static svc:Strings.LabGatewayIdleHint}"
+                                   FontFamily="{StaticResource MonoFont}"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   TextWrapping="Wrap"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Laboratuvar İlke Notu -->
+            <Border Grid.Row="3"
+                    Background="{StaticResource BgSurfaceSubtle}"
+                    BorderBrush="{StaticResource BorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="5"
+                    Padding="9,5">
+                <TextBlock Text="{x:Static svc:Strings.LabFooterNote}"
+                           FontSize="11.5"
+                           Foreground="{StaticResource TextMuted}"
+                           TextTrimming="CharacterEllipsis"/>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>

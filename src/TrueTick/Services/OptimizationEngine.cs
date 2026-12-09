@@ -552,7 +552,12 @@ public sealed class OptimizationEngine
         sb.AppendLine($"- **Yetki Seviyesi:** {roleLabel}");
         sb.AppendLine($"- **Cihaz & Güç:** {hw.DeviceTypeLabel} • Plan: {hw.ActivePowerSchemeName} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}");
         sb.AppendLine($"- **İşletim Sistemi:** {hw.OsInfo.WindowsVersionLabel} • Çalışma Süresi: {hw.OsInfo.UptimeFormatted}");
-        sb.AppendLine($"- **Güvenlik & Depolama Bayrakları:** HVCI: {hw.HvciStatus} | BitLocker: {hw.BitLockerStatus} | TRIM: {(hw.IsTrimEnabled ? "Açık" : "Kapalı")} | Zorlanmış HPET: {(hw.IsHpetForced ? "Evet (Uyarı)" : "Hayır")}");
+        var rebar = ProofSnapshotService.DetectPrimaryGpuReBar(hw);
+        var timer = GameLabService.QueryTimerResolution();
+        string timerSummary = timer.IsSupported
+            ? $"{timer.CurrentMs:0.###} ms ({timer.MaxMs:0.###}–{timer.MinMs:0.###} ms)"
+            : Strings.ProofUnavailable;
+        sb.AppendLine($"- **Güvenlik & Depolama Bayrakları:** HVCI: {hw.HvciStatus} | BitLocker: {hw.BitLockerStatus} | TRIM: {(hw.IsTrimEnabled ? "Açık" : "Kapalı")} | Zorlanmış HPET: {(hw.IsHpetForced ? "Evet (Uyarı)" : "Hayır")} | ReBAR: {rebar.DisplayLabel} | Timer: {timerSummary}");
 
         string oemText = hw.OemSuites.Count > 0 ? string.Join(", ", hw.OemSuites) : "Yok";
         string audioText = hw.AudioSuites.Count > 0 ? string.Join(", ", hw.AudioSuites) : "Yok";

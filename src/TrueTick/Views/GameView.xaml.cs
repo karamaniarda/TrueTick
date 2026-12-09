@@ -20,10 +20,29 @@ public partial class GameView : UserControl
     public event Action<string>? AssignHighPerfGpuRequested;
     public event Action<string>? RevertGameGpuRequested;
     public event Action<string>? RemoveManualGameRequested;
+    public event Action? StartMousePollingTestRequested;
+    public event Action? MeasureTimerResolutionRequested;
+    public event Action? MeasureGatewayPingRequested;
 
     public GameView()
     {
         InitializeComponent();
+        SelectSubTab(0);
+    }
+
+    public void SelectSubTab(int index)
+    {
+        PanelReadinessAndGames.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PanelGameLab.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
+        ApplySubTabPillStyle(BtnSubTabReadiness, index == 0);
+        ApplySubTabPillStyle(BtnSubTabLab, index == 1);
+    }
+
+    private void ApplySubTabPillStyle(Button btn, bool active)
+    {
+        btn.Background = (Brush)FindResource(active ? "AccentSubtleBg" : "BgSurface");
+        btn.BorderBrush = (Brush)FindResource(active ? "AccentSubtleBorder" : "BorderSubtle");
+        btn.Foreground = (Brush)FindResource(active ? "AccentBrush" : "TextSecondary");
     }
 
     public void BindSession(AppSession session)
@@ -66,6 +85,82 @@ public partial class GameView : UserControl
 
         RenderReadinessSection();
         RenderGamesSection(busy);
+        RenderLabSection(busy);
+    }
+
+    private void RenderLabSection(bool busy)
+    {
+        if (_session is null) return;
+
+        var accentFg = (Brush)FindResource("AccentBrush");
+        var okFg = (Brush)FindResource("StatusOkFg");
+        var warnFg = (Brush)FindResource("StatusWarnFg");
+        var secondaryFg = (Brush)FindResource("TextSecondary");
+
+        BtnStartMouseTest.IsEnabled = !_session.IsMouseTesting && !busy;
+        if (_session.IsMouseTesting)
+        {
+            TxtLabMouseResult.Text = Strings.LabMouseCountdownFormat(_session.MouseTestRemainingSeconds);
+            TxtLabMouseResult.Foreground = accentFg;
+        }
+        else if (_session.LastMousePollingResult is { } mouseRes)
+        {
+            if (mouseRes.SampleCount >= 3 && mouseRes.MeasuredHz > 0)
+            {
+                TxtLabMouseResult.Text = Strings.LabMouseResultFormat(
+                    mouseRes.MeasuredHz, mouseRes.EstimatedStandardHz,
+                    mouseRes.AverageIntervalMs, mouseRes.JitterMs, mouseRes.SampleCount);
+                TxtLabMouseResult.Foreground = okFg;
+            }
+            else
+            {
+                TxtLabMouseResult.Text = Strings.LabMouseInsufficientSamples;
+                TxtLabMouseResult.Foreground = warnFg;
+            }
+        }
+        else
+        {
+            TxtLabMouseResult.Text = Strings.LabMouseIdleHint;
+            TxtLabMouseResult.Foreground = secondaryFg;
+        }
+
+        BtnMeasureTimer.IsEnabled = !busy;
+        if (_session.LastTimerResolution is { } timer)
+        {
+            TxtLabTimerResult.Text = timer.IsSupported
+                ? Strings.LabTimerResultFormat(timer.CurrentMs, timer.MaxMs, timer.MinMs)
+                : Strings.ProofUnavailable;
+            TxtLabTimerResult.Foreground = timer.IsSupported ? okFg : warnFg;
+        }
+        else
+        {
+            TxtLabTimerResult.Text = Strings.LabTimerIdleHint;
+            TxtLabTimerResult.Foreground = secondaryFg;
+        }
+
+        BtnMeasureGateway.IsEnabled = !_session.IsPingingGateway && !busy;
+        BtnMeasureGateway.Content = _session.IsPingingGateway
+            ? Strings.LabGatewayMeasuringButton
+            : Strings.LabGatewayMeasureButton;
+        if (_session.LastGatewayPingResult is { } ping)
+        {
+            if (ping.Success)
+            {
+                TxtLabGatewayResult.Text = Strings.LabGatewayResultFormat(
+                    ping.GatewayIp, ping.AverageMs, ping.MinMs, ping.MaxMs, ping.JitterMs, ping.LossPercent);
+                TxtLabGatewayResult.Foreground = ping.LossPercent == 0 ? okFg : warnFg;
+            }
+            else
+            {
+                TxtLabGatewayResult.Text = ping.ErrorMessage ?? Strings.LabGatewayNoResponse;
+                TxtLabGatewayResult.Foreground = warnFg;
+            }
+        }
+        else
+        {
+            TxtLabGatewayResult.Text = Strings.LabGatewayIdleHint;
+            TxtLabGatewayResult.Foreground = secondaryFg;
+        }
     }
 
     private void RenderReadinessSection()
@@ -246,4 +341,10 @@ public partial class GameView : UserControl
         if (sender is Button btn && btn.Tag is string id)
             RemoveManualGameRequested?.Invoke(id);
     }
+
+    private void BtnSubTabReadiness_Click(object sender, RoutedEventArgs e) => SelectSubTab(0);
+    private void BtnSubTabLab_Click(object sender, RoutedEventArgs e) => SelectSubTab(1);
+    private void BtnStartMouseTest_Click(object sender, RoutedEventArgs e) => StartMousePollingTestRequested?.Invoke();
+    private void BtnMeasureTimer_Click(object sender, RoutedEventArgs e) => MeasureTimerResolutionRequested?.Invoke();
+    private void BtnMeasureGateway_Click(object sender, RoutedEventArgs e) => MeasureGatewayPingRequested?.Invoke();
 }

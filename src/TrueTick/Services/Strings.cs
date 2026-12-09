@@ -183,8 +183,61 @@ public static class Strings
     public const string GameExeRequiredForGpu = "GPU tercihi atamak için oyunun ana .exe dosyası doğrulanmalıdır.";
     public const string GameLabTitle = "Oyun Laboratuvarı";
     public const string GameLabDesc = "Yalnızca TrueTick açıkken çalışan fare yoklama hızı testi, anlık zamanlayıcı çözünürlüğü ve yerel ağ geçidi gecikme ölçümü.";
-    public const string GameSectionSoonBadge = "Yakında";
+    public const string GameSubTabReadiness = "Hazırlık & Oyunlar";
+    public const string GameSubTabLab = "Oyun Laboratuvarı";
     public const string GameZeroBackgroundNote = "Tüm kontroller yalnızca TrueTick açıkken ve sıfır arka plan servisiyle çalışır; hiçbir üçüncü parti süreç sonlandırılmaz.";
+
+    // Oyun Laboratuvarı (B6)
+    public const string LabMouseTitle = "Fare Yoklama Hızı & Jitter (Raw Input)";
+    public const string LabMouseDesc = "Yalnızca TrueTick penceresi aktifken 5 saniye boyunca ham fare rapor aralıklarını ölçer; arka plan kancası kurmaz.";
+    public const string LabMouseStartButton = "5 sn Testi Başlat";
+    public const string LabMouseIdleHint = "Testi başlattıktan sonra 5 saniye boyunca fareyi pencere üzerinde daire çizerek hareket ettir.";
+    public const string LabTimerTitle = "Anlık Zamanlayıcı Çözünürlüğü";
+    public const string LabTimerDesc = "Sistem zamanlayıcı çözünürlüğünü (mevcut / en ince / en kaba) değiştirmeden salt-okunur okur.";
+    public const string LabTimerMeasureButton = "Şimdi Ölç";
+    public const string LabTimerIdleHint = "Mevcut Windows zamanlayıcı çözünürlüğünü okumak için düğmeye bas.";
+    public const string LabGatewayTitle = "Yerel Ağ Geçidi (Modem) Ping & Jitter";
+    public const string LabGatewayDesc = "Dış sunuculara çıkmadan yalnızca yerel varsayılan ağ geçidine 10 paketle iç ağ kararlılığını ölçer.";
+    public const string LabGatewayMeasureButton = "Modemi Ölç";
+    public const string LabGatewayMeasuringButton = "Ölçülüyor...";
+    public const string LabGatewayIdleHint = "Ev/yerel ağ gecikmesini ve paket dalgalanmasını (jitter) ölçmek için düğmeye bas.";
+    public const string LabGatewayNotFound = "Aktif yerel varsayılan ağ geçidi (modem) adresi bulunamadı.";
+    public const string LabGatewayNonLocalBlocked = "Yalnızca yerel özel ağ geçidi adresleri ölçülür; dış sunucu adresleri engellendi.";
+    public const string LabGatewayNoResponse = "Yerel ağ geçidi ICMP yanıtı vermedi.";
+    public const string LabFooterNote = "Ölçümler yalnızca bu pencere açıkken isteğinle çalışır; dış sunuculara ağ isteği yapılmaz ve hiçbir arka plan servisi bırakılmaz.";
+
+    // Deterministik Öncesi/Sonrası Kanıt Ekranı (B6)
+    public const string ProofDeterministicHeader = "Deterministik Sistem Kanıtı";
+    public const string ProofAppliedChangesHeader = "Son Uygulanan Değişiklikler";
+    public const string ProofNoAppliedChangesYet = "Bu oturumda henüz değişiklik uygulanmadı; yalnızca güncel deterministik sistem durumu gösteriliyor.";
+    public const string ProofMetricReBar = "Resizable BAR (ReBAR)";
+    public const string ProofMetricHpet = "HPET Zamanlayıcı";
+    public const string ProofMetricTrim = "SSD TRIM";
+    public const string ProofMetricTimer = "Zamanlayıcı Çözünürlüğü";
+    public const string ProofMetricDisplayHz = "Birincil Ekran Hz";
+    public const string ProofMetricPowerPlan = "Aktif Güç Planı";
+    public const string ProofMetricBaseline = "Güvenli Temel";
+    public const string ProofMetricSecurity = "Güvenlik Bayrakları";
+    public const string ProofReBarUnknown = "Okunamadı / Bilinmiyor";
+    public const string ProofHpetDefault = "Varsayılan (Zorlanmamış)";
+    public const string ProofHpetForced = "Zorlanmış (Uyarı)";
+    public const string ProofTrimEnabled = "Açık";
+    public const string ProofTrimDisabled = "Kapalı (Uyarı)";
+    public const string ProofUnavailable = "Okunamadı";
+    public const string WidgetsPreservedByTaskbarDa = "Korunur (TaskbarDa ile kapalı)";
+
+    // İlk Açılış / v1.1 -> v1.2 Karşılama Ekranı (B6 — 3 cümle, pazarlama dili yok)
+    public const string WelcomeTitle = "TrueTick — Çalışma İlkeleri";
+    public const string WelcomeSentence1 = "TrueTick arka planda servis veya süreç çalıştırmaz; yalnızca sen açtığında okur, uygular ve kapanır.";
+    public const string WelcomeSentence2 = "Her sistem değişikliğinden önce atomik yedek alınır; mevcut sıkı ayarların gevşetilmez ve tek tıkla geri alınabilir.";
+    public const string WelcomeSentence3 = "Anti-cheat veya çalışan üçüncü parti yazılımlara dokunmaz; yalnızca doğrulanmış Windows ve donanım yapılandırmasını yönetir.";
+    public const string WelcomeContinueButton = "Anladım, Devam Et";
+
+    // Bekleyen Yeniden Başlatma Kapanış Hatırlatma Kartı (B6)
+    public const string PendingRebootCloseTitle = "TrueTick — Yeniden Başlatma Hatırlatması";
+    public const string PendingRebootCloseBody = "Bu oturumda uygulanan bazı sistem ayarlarının tam etkinleşmesi için yeniden başlatma gerekiyor.\n\nŞimdi 5 saniye gecikmeli (iptal edilebilir) yeniden başlatma başlatabilir veya uygulamayı kapatıp daha sonra yeniden başlatabilirsin.";
+    public const string PendingRebootCloseRestartButton = "Yeniden Başlat (5 sn)";
+    public const string PendingRebootCloseExitButton = "Şimdilik Kapat";
 
     // Oyuna Hazır mı? 7 Kontrol Başlığı & Durumları
     public const string ReadinessCheckPowerTitle = "Şarj & Güç Durumu";
@@ -455,6 +508,28 @@ public static class Strings
 
     public static string MsiSummaryCountFormat(int msiEnabledCount, int totalCount) =>
         $"{msiEnabledCount}/{totalCount} aygıtta MSI etkin";
+
+    // B6 Biçimlendiriciler
+    public static string LabMouseCountdownFormat(int remainingSeconds) =>
+        $"Ölçülüyor... ({remainingSeconds} sn) — Fareyi hareket ettir";
+
+    public static string LabMouseResultFormat(double measuredHz, int stdHz, double avgMs, double jitterMs, int samples) =>
+        $"~{measuredHz:0.#} Hz (≈ {stdHz} Hz) • Ortalama: {avgMs:0.###} ms • Jitter: ±{jitterMs:0.###} ms • {samples} örnek";
+
+    public static string LabMouseInsufficientSamples =>
+        "Yeterli fare hareketi yakalanamadı; test sırasında fareyi pencere içinde hareket ettir.";
+
+    public static string LabTimerResultFormat(double currentMs, double maxMs, double minMs) =>
+        $"Güncel: {currentMs:0.###} ms • En İnce: {maxMs:0.###} ms • En Kaba: {minMs:0.###} ms";
+
+    public static string LabGatewayResultFormat(string ip, double avgMs, double minMs, double maxMs, double jitterMs, double lossPct) =>
+        $"Modem ({ip}) • Ort: {avgMs:0.##} ms (Min {minMs:0.##} / Maks {maxMs:0.##}) • Jitter: ±{jitterMs:0.##} ms • Kayıp: %{lossPct:0.#}";
+
+    public static string ProofReBarEnabledFormat(string barSizeText) =>
+        $"Açık ({barSizeText} BAR)";
+
+    public static string ProofReBarDisabledFormat(long barMb) =>
+        $"Kapalı ({barMb} MB BAR)";
 
     /// <summary>
     /// Birim testlerinin doğrulayacağı temel metin anahtarları sözlüğü.

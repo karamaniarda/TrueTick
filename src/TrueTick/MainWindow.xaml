@@ -493,14 +493,14 @@
                 </Border>
             </Grid>
 
-            <!-- ================= MODAL OVERLAY 3: ÖNCESİ -> SONRASI KANIT ================= -->
+            <!-- ================= MODAL OVERLAY 3: ÖNCESİ -> SONRASI KANIT (DETERMİNİSTİK) ================= -->
             <Grid x:Name="ProofModalOverlay"
                   Grid.Row="0" Grid.RowSpan="3"
                   Visibility="Collapsed"
                   Background="{StaticResource OverlayBackdrop}"
                   MouseLeftButtonDown="ProofModalBackdrop_MouseDown">
-                <Border Width="580"
-                        MaxHeight="390"
+                <Border Width="640"
+                        MaxHeight="480"
                         Background="{StaticResource BgSurface}"
                         BorderBrush="{StaticResource AccentSubtleBorder}"
                         BorderThickness="1"
@@ -522,19 +522,107 @@
                                 <TextBlock x:Name="TxtProofTitle" Text="{x:Static svc:Strings.ProofModalDefaultTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                             </StackPanel>
                         </DockPanel>
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl x:Name="LstProofLines">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="4" Padding="9,6" Margin="0,0,0,4">
-                                            <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <TextBlock Text="{x:Static svc:Strings.ProofDeterministicHeader}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           Margin="0,0,0,5"/>
+                                <ItemsControl x:Name="LstDeterministicProof" Margin="0,0,-6,10">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="2" VerticalAlignment="Top"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource BgSurfaceSubtle}"
+                                                    BorderBrush="{StaticResource BorderSubtle}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="9,6"
+                                                    Margin="0,0,6,5">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Label}" FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                                    <TextBlock Text="{Binding Value}" ToolTip="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding ValueForeground}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="{x:Static svc:Strings.ProofAppliedChangesHeader}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           Margin="0,0,0,5"/>
+                                <TextBlock x:Name="TxtProofNoChanges"
+                                           Text="{x:Static svc:Strings.ProofNoAppliedChangesYet}"
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource TextMuted}"
+                                           Visibility="Visible"
+                                           Margin="0,0,0,4"/>
+                                <ItemsControl x:Name="LstProofLines">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="4" Padding="9,6" Margin="0,0,0,4">
+                                                <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                         </ScrollViewer>
                         <Button Grid.Row="2" Content="{x:Static svc:Strings.ModalCloseButton}" Style="{StaticResource StandardButtonStyle}" HorizontalAlignment="Right" Margin="0,10,0,0" Click="BtnCloseProofModal_Click"/>
                     </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ================= MODAL OVERLAY 4: İLK AÇILIŞ / SÜRÜM GEÇİŞİ KARŞILAMA ================= -->
+            <Grid x:Name="WelcomeModalOverlay"
+                  Grid.Row="0" Grid.RowSpan="3"
+                  Visibility="Collapsed"
+                  Background="{StaticResource OverlayBackdrop}">
+                <Border Width="540"
+                        Background="{StaticResource BgSurface}"
+                        BorderBrush="{StaticResource AccentSubtleBorder}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="22,18"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
+                            <Image Source="pack://application:,,,/Assets/truetick-logo.png"
+                                   Width="26"
+                                   Height="26"
+                                   Margin="0,0,10,0"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <TextBlock Text="{x:Static svc:Strings.WelcomeTitle}"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimary}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <Border Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="11,8" Margin="0,0,0,7">
+                            <TextBlock Text="{x:Static svc:Strings.WelcomeSentence1}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                        </Border>
+                        <Border Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="11,8" Margin="0,0,0,7">
+                            <TextBlock Text="{x:Static svc:Strings.WelcomeSentence2}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                        </Border>
+                        <Border Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="11,8" Margin="0,0,0,14">
+                            <TextBlock Text="{x:Static svc:Strings.WelcomeSentence3}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                        </Border>
+
+                        <Button x:Name="BtnWelcomeContinue"
+                                Content="{x:Static svc:Strings.WelcomeContinueButton}"
+                                Style="{StaticResource AccentButtonStyle}"
+                                HorizontalAlignment="Right"
+                                Padding="16,6"
+                                Click="BtnWelcomeContinue_Click"/>
+                    </StackPanel>
                 </Border>
             </Grid>
         </Grid>
