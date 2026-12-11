@@ -76,12 +76,15 @@ public partial class GameView : UserControl
             ? Strings.GameReadinessCheckingButton
             : Strings.GameReadinessCheckButton;
 
+        bool crossAccount = _session.Elevation.IsCrossAccountElevation;
         BtnScanGames.IsEnabled = !_session.IsScanningGames && !busy;
         TxtScanGamesLabel.Text = _session.IsScanningGames
             ? Strings.GameLibraryScanningButton
             : Strings.GameLibraryScanButton;
-        BtnAddGameFolder.IsEnabled = !_session.IsScanningGames && !busy;
-        BtnAddManualGame.IsEnabled = !_session.IsScanningGames && !busy;
+        BtnAddGameFolder.IsEnabled = !_session.IsScanningGames && !busy && !crossAccount;
+        BtnAddManualGame.IsEnabled = !_session.IsScanningGames && !busy && !crossAccount;
+        BtnAddGameFolder.ToolTip = crossAccount ? Strings.CrossAccountGameConfigBlocked : null;
+        BtnAddManualGame.ToolTip = crossAccount ? Strings.CrossAccountGameConfigBlocked : null;
 
         RenderReadinessSection();
         RenderGamesSection(busy);
@@ -152,7 +155,7 @@ public partial class GameView : UserControl
             }
             else
             {
-                TxtLabGatewayResult.Text = ping.ErrorMessage ?? Strings.LabGatewayNoResponse;
+                TxtLabGatewayResult.Text = ping.GetLocalizedErrorMessage();
                 TxtLabGatewayResult.Foreground = warnFg;
             }
         }

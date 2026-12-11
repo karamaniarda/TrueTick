@@ -39,14 +39,15 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         base.OnStartup(e);
 
+        var (isElevating, _) = ElevationGuard.ParseCommandLineArgs(e.Args);
+        _ = ElevationGuard.InitializeFromArgs(e.Args);
+        _ = LocalizationService.InitializeFromDisk();
+
         if (e.Args is not null && e.Args.Length > 0 && TryHandleCli(e.Args, out int exitCode))
         {
             Shutdown(exitCode);
             return;
         }
-
-        var (isElevating, _) = ElevationGuard.ParseCommandLineArgs(e.Args);
-        _ = ElevationGuard.InitializeFromArgs(e.Args);
 
         if (!TryAcquireSingleInstanceMutex(isElevating))
         {
@@ -253,8 +254,8 @@ public partial class App : Application
 
             void ShowUiError() => ThemedDialog.ShowError(
                 Current?.MainWindow,
-                "TrueTick — Hata",
-                $"Beklenmedik bir hata oluştu.\n\nHata ayrıntısı kaydedildi:\n{logPath}");
+                Strings.AppErrorDialogTitle,
+                Strings.AppErrorDialogBodyFormat(logPath));
 
             if (dispatcher.CheckAccess())
                 ShowUiError();
@@ -280,8 +281,8 @@ public partial class App : Application
 
             void ShowCriticalError() => ThemedDialog.ShowError(
                 Current?.MainWindow,
-                "TrueTick — Kritik Hata",
-                $"Kritik bir uygulama hatası oluştu.\n\nHata ayrıntısı kaydedildi:\n{logPath}");
+                Strings.AppCriticalErrorDialogTitle,
+                Strings.AppCriticalErrorDialogBodyFormat(logPath));
 
             if (dispatcher.CheckAccess())
                 ShowCriticalError();

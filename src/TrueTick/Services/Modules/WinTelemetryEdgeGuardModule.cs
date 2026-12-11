@@ -83,7 +83,7 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
         OptimizationBackup? bundleBackup = null,
         List<string>? proofLines = null)
     {
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         int targetTelemetry = GetSkuSafeTelemetryLevel(ReadWindowsEditionId());
         int? currentTelemetry = ModuleHelpers.ReadRegDword("HKLM", DataCollectionKey, "AllowTelemetry");
@@ -115,24 +115,29 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
             string telemetryProof = shouldWriteTelemetry
                 ? $"AllowTelemetry={effectiveTelemetry}"
-                : $"AllowTelemetry={effectiveTelemetry} (korundu)";
-            proofLines?.Add($"Telemetri & Edge: {telemetryProof}, DODownloadMode=0, Edge StartupBoost/Bg=0");
-            return new OperationResult(true, "Windows telemetri, P2P teslimat ve Edge arka plan freni uygulandı.", BackupFilePath: savedPath);
+                : ModuleHelpers.T($"AllowTelemetry={effectiveTelemetry} (korundu)", $"AllowTelemetry={effectiveTelemetry} (preserved)");
+            proofLines?.Add(ModuleHelpers.T(
+                $"Telemetri & Edge: {telemetryProof}, DODownloadMode=0, Edge StartupBoost/Bg=0",
+                $"Telemetry & Edge: {telemetryProof}, DODownloadMode=0, Edge StartupBoost/Bg=0"));
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("Windows telemetri, P2P teslimat ve Edge arka plan freni uygulandı.", "Windows telemetry, P2P delivery, and Edge background brake applied."),
+                BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)
         {
-            return new OperationResult(false, "Erişim engellendi. Yönetici olarak yeniden başlatın.", RequiresElevation: true);
+            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Uygulama hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"));
         }
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         try
         {
@@ -140,11 +145,13 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
             ModuleHelpers.DeleteRegValue("HKLM", DeliveryOptKey, "DODownloadMode");
             ModuleHelpers.DeleteRegValue("HKLM", EdgePolicyKey, "StartupBoostEnabled");
             ModuleHelpers.DeleteRegValue("HKLM", EdgePolicyKey, "BackgroundModeEnabled");
-            return new OperationResult(true, "Telemetri, P2P ve Edge politika kayıtları temizlendi (Windows 11 varsayılanı).");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("Telemetri, P2P ve Edge politika kayıtları temizlendi (Windows 11 varsayılanı).", "Telemetry, P2P, and Edge policy entries removed (Windows 11 default)."));
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Geri alma hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
         }
     }
 }

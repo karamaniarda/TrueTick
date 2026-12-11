@@ -79,6 +79,15 @@ internal static class Program
         RunTest("49. Oyun-dışı Steam araçları (Wallpaper Engine 431960 vb.) tarama hariç tutma filtresi", Test49_NonGameSteamUtilitiesExcluded);
         RunTest("50. B6 Oyun Laboratuvarı çekirdeği (fare polling/jitter, timer çözünürlüğü, yalnızca yerel modem pingi)", Test50_GameLabCoreAnalyzersAndLocalOnlyGuard);
         RunTest("51. B6 Deterministik kanıt (ReBAR/HPET/TRIM), karşılama geçişi, kapanış hatırlatma ve mikro animasyon koruması", Test51_DeterministicProofWelcomeAndMotionGuards);
+        RunTest("52. Kalıcı TR/EN dil durumu (varsayılan tr, atomik kaydet/yükle, bozuk dosyada fallback, Loc bildirimi)", Test52_LocalizationPersistenceAndFallback);
+        RunTest("53. TR/EN Strings tam kapsamı, XAML canlı Loc bağlama doğrulaması, 20 modül EN çevirisi ve EN Markdown raporu", Test53_BilingualStringsCompletenessAndXamlBindings);
+        RunTest("54. Sistem Sağlığı: \\r akışı + UTF-16LE sfc çözümleme ve TR/EN zaman damgalı aşama günlüğü", Test54_SystemHealthCarriageReturnUtf16AndStageLog);
+        RunTest("55. Kritik korumalar: onarım kapanış engeli, /verifyonly iptali, SafeTempCleanup & GameLibrary farklı-hesap kilidi ve Win11Ai ActiveElevation", Test55_CriticalCloseAndCrossAccountGuards);
+        RunTest("56. Zenginleştirilmiş Markdown raporu: ezilmeyen ilk öneriler, birikimli uygulanan/geri alınanlar, 60 satır sınırı ve gizlilik maskesi (TR/EN)", Test56_EnrichedMarkdownReportHistoryAndPrivacy);
+        RunTest("57. Genişletilmiş EN çeviri bütünlüğü (BitLocker, topoloji, bulgular, güç katmanı, servis, MSI, başlangıç, yedekler)", Test57_ExtendedEnglishLocalizationIntegrity);
+        RunTest("58. Denetim düzeltmeleri: farklı-hesap revert + JsonFileEntries, EN IsHkcuLocked uyarısı, CP857 OEM ve paket yedek çevirisi", Test58_AuditFixesCrossAccountRevertEnConflictAndOemCodePage);
+        RunTest("59. Genişletilmiş gizlilik maskelemesi: SID (<SID>), 8.3 kısa DOS yolları ve farklı-hesap etkileşimli kullanıcı", Test59_ExtendedPrivacyMaskingSidShortDosAndCrossAccountUser);
+        RunTest("60. Anonim kronolojik rapor adı (TT_YYMMDD_HHmm_LXXXX.md) ve yüksek bilgi verimli TR/EN tablo raporu", Test60_AnonymousReportFileNameAndHighEfficiencyTables);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -2580,8 +2589,8 @@ internal static class Program
         Assert(!TrueTick.MainWindow.ShouldPromptPendingRebootOnClose(pendingReboot: false, alreadyAcknowledged: false),
             "Bekleyen yeniden başlatma yoksa hatırlatma çıkmamalıydı.");
 
-        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.2.0-dev korunuyor
-        Assert(AppInfo.Version == "1.2.0-dev", $"Sürüm henüz 1.2.0-dev olarak korunmalıydı; gerçek={AppInfo.Version}");
+        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.2.0
+        Assert(AppInfo.Version == "1.2.0", $"Sürüm 1.2.0 olmalıydı; gerçek={AppInfo.Version}");
         string? dir = AppContext.BaseDirectory;
         string? srcDir = null;
         for (int i = 0; i < 10 && dir is not null; i++)
@@ -2612,6 +2621,643 @@ internal static class Program
             string text = File.ReadAllText(f);
             Assert(!text.Contains("OpenProcess", StringComparison.Ordinal), $"B6 dosyasında yasaklı OpenProcess: {f}");
             Assert(!text.Contains("async void", StringComparison.Ordinal), $"B6 dosyasında yasaklı async void: {f}");
+        }
+    }
+
+    private static void Test52_LocalizationPersistenceAndFallback()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTick_Test52_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            string prefPath = Path.Combine(tempRoot, "language.json");
+
+            // 1. Dosya yokken varsayılan tr
+            Assert(LocalizationService.LoadSavedLanguage(prefPath) == AppLanguage.Tr,
+                "İlk açılışta kayıtlı dil yokken varsayılan AppLanguage.Tr olmalıydı.");
+
+            // 2. Dil kodu ayrıştırma ve geçersiz değerde güvenli fallback
+            Assert(LocalizationService.ParseLanguageCode("tr") == AppLanguage.Tr, "tr -> Tr olmalıydı.");
+            Assert(LocalizationService.ParseLanguageCode("en") == AppLanguage.En, "en -> En olmalıydı.");
+            Assert(LocalizationService.ParseLanguageCode("en-US") == AppLanguage.En, "en-US -> En olmalıydı.");
+            Assert(LocalizationService.ParseLanguageCode("invalid_lang") == AppLanguage.Tr, "Geçersiz dil kodu Tr'ye düşmeliydi.");
+            Assert(LocalizationService.ParseLanguageCode(null) == AppLanguage.Tr, "Null dil kodu Tr'ye düşmeliydi.");
+
+            // 3. Atomik kaydet/yükle + Loc PropertyChanged canlı bildirimi
+            int locNotified = 0;
+            System.ComponentModel.PropertyChangedEventHandler handler = (_, _) => locNotified++;
+            Loc.Current.PropertyChanged += handler;
+            try
+            {
+                LocalizationService.SetLanguage(AppLanguage.En, persist: true, pathOverride: prefPath);
+                Assert(LocalizationService.CurrentLanguage == AppLanguage.En && LocalizationService.IsEnglish,
+                    "Dil AppLanguage.En olarak güncellenmeliydi.");
+                Assert(locNotified > 0, "Dil değişiminde Loc.Current PropertyChanged tetiklenmeliydi.");
+                Assert(File.Exists(prefPath) && LocalizationService.LoadSavedLanguage(prefPath) == AppLanguage.En,
+                    "Seçilen EN dili diske atomik kaydedilip yeniden okunabilmeliydi.");
+
+                LocalizationService.SetLanguage(AppLanguage.Tr, persist: true, pathOverride: prefPath);
+                Assert(LocalizationService.LoadSavedLanguage(prefPath) == AppLanguage.Tr,
+                    "TR seçimi diske kaydedilip yeniden okunabilmeliydi.");
+            }
+            finally
+            {
+                Loc.Current.PropertyChanged -= handler;
+            }
+
+            // 4. Bozuk JSON dosyasında çökmeden tr fallback
+            File.WriteAllText(prefPath, "{ bozuk json");
+            Assert(LocalizationService.LoadSavedLanguage(prefPath) == AppLanguage.Tr,
+                "Bozuk language.json dosyasında güvenle AppLanguage.Tr dönmeliydi.");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test53_BilingualStringsCompletenessAndXamlBindings()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test53_{Guid.NewGuid():N}");
+        try
+        {
+            var allKeys = Strings.GetAllPropertyKeys();
+            Assert(allKeys.Count >= 180, $"Strings tablosunda en az 180 anahtar bekleniyordu; gerçek={allKeys.Count}");
+
+            // 1. Tüm anahtarlar hem TR hem EN modda boş/null olmamalı
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            var trValues = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string k in allKeys)
+            {
+                string val = Strings.GetByKey(k);
+                Assert(!string.IsNullOrWhiteSpace(val), $"TR modda Strings.{k} boş veya null!");
+                trValues[k] = val;
+            }
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            int translatedCount = 0;
+            foreach (string k in allKeys)
+            {
+                string val = Strings.GetByKey(k);
+                Assert(!string.IsNullOrWhiteSpace(val), $"EN modda Strings.{k} boş veya null!");
+                if (!string.Equals(val, trValues[k], StringComparison.Ordinal))
+                    translatedCount++;
+            }
+            Assert(translatedCount >= 150, $"EN modda en az 150 anahtarın İngilizce karşılığı farklı olmalıydı; gerçek={translatedCount}");
+            Assert(Strings.TabOverview == "Overview" && Strings.TabOptimizations == "Optimizations"
+                && Strings.TabGame == "Game" && Strings.TabMaintenance == "Maintenance" && Strings.TabBackups == "Backups",
+                "EN üst sekme adları hatalı.");
+
+            // 2. 20 modülün tamamı EN modda İngilizce başlık/kategori ve EN Markdown raporu üretmeli
+            var engine = new OptimizationEngine(new BackupManager(Path.Combine(tempDir, "Backups")));
+            var hw = CreateMockHardware(isHetero: true, efficiencyClassCount: 2);
+            var enMods = engine.InspectAll(hw);
+            var enAllowedCategories = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "Input", "Display", "System", "Disk", "Network", "Audio", "Maintenance"
+            };
+            Assert(enMods.Count == 20, $"EN modda 20 modül bekleniyordu; gerçek={enMods.Count}");
+            foreach (var m in enMods)
+            {
+                Assert(enAllowedCategories.Contains(m.Category),
+                    $"EN modda modül '{m.Id}' İngilizce kategoriye çevrilmemiş: '{m.Category}'");
+            }
+            string enReport = engine.BuildDiagnosticMarkdownReport(hw, enMods);
+            Assert(enReport.Contains("System Diagnostic Report", StringComparison.Ordinal)
+                && enReport.Contains("ReBAR:", StringComparison.Ordinal)
+                && enReport.Contains("Timer:", StringComparison.Ordinal),
+                "EN Markdown teşhis raporu İngilizce başlık, ReBAR ve Timer içermeliydi.");
+
+            // 3. XAML dosyalarındaki tüm Loc.Current bağlamaları gerçek Strings anahtarlarına karşılık gelmeli
+            string? dir = AppContext.BaseDirectory;
+            string? srcDir = null;
+            for (int i = 0; i < 10 && dir is not null; i++)
+            {
+                string candidate = Path.Combine(dir, "src", "TrueTick");
+                if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+                {
+                    srcDir = candidate;
+                    break;
+                }
+                dir = Directory.GetParent(dir)?.FullName;
+            }
+            Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+
+            var keySet = new HashSet<string>(allKeys, StringComparer.Ordinal);
+            var locBindingRegex = new System.Text.RegularExpressions.Regex(@"\{Binding\s+\[([A-Za-z0-9_]+)\],\s*Source=\{x:Static\s+svc:Loc\.Current\}\}");
+            int totalBound = 0;
+            foreach (string xamlFile in Directory.GetFiles(srcDir!, "*.xaml", SearchOption.AllDirectories))
+            {
+                if (xamlFile.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                    || xamlFile.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string content = File.ReadAllText(xamlFile);
+                Assert(!content.Contains("x:Static svc:Strings.", StringComparison.Ordinal),
+                    $"Canlı dil değişimini engelleyen statik Strings bağlaması kaldı: {xamlFile}");
+                foreach (System.Text.RegularExpressions.Match m in locBindingRegex.Matches(content))
+                {
+                    totalBound++;
+                    string key = m.Groups[1].Value;
+                    Assert(keySet.Contains(key), $"XAML içinde tanımsız Loc anahtarı '[{key}]': {xamlFile}");
+                }
+            }
+            Assert(totalBound >= 140, $"En az 140 canlı Loc.Current XAML bağlaması bekleniyordu; gerçek={totalBound}");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test54_SystemHealthCarriageReturnUtf16AndStageLog()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test54_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+
+            // 1. \r-only DISM progress segments
+            byte[] dismBytes = System.Text.Encoding.UTF8.GetBytes(
+                "Deployment Image Servicing and Management tool\r[=== 20.0% ]\r[========= 55.5% ]\r[=========== 100.0% ]\rThe operation completed successfully.");
+            var dismSegments = new List<string>();
+            var dismPercents = new List<int>();
+            using (var ms = new MemoryStream(dismBytes))
+            {
+                _ = SystemHealthService.ReadStreamSegmentsAsync(
+                    ms,
+                    seg =>
+                    {
+                        dismSegments.Add(seg);
+                        if (SystemHealthService.TryParsePercent(seg) is int p) dismPercents.Add(p);
+                    },
+                    CancellationToken.None).GetAwaiter().GetResult();
+            }
+            Assert(dismPercents.Contains(20) && dismPercents.Contains(55) && dismPercents.Contains(100),
+                $"DISM \\r yüzdeleri anında ayrıştırılmalıydı; bulunan={string.Join(",", dismPercents)}");
+
+            // 2. UTF-16LE (no BOM) sfc.exe stream with Turkish characters + \r
+            string sfcRaw = "Sistem taraması başlıyor.\rDoğrulama %35 tamamlandı.\rDoğrulama %100 tamamlandı.\rWindows Kaynak Koruması herhangi bir bütünlük ihlali bulmadı.";
+            byte[] sfcUtf16Bytes = System.Text.Encoding.Unicode.GetBytes(sfcRaw);
+            var sfcPercents = new List<int>();
+            string sfcCombined;
+            using (var ms = new MemoryStream(sfcUtf16Bytes))
+            {
+                sfcCombined = SystemHealthService.ReadStreamSegmentsAsync(
+                    ms,
+                    seg =>
+                    {
+                        if (SystemHealthService.TryParsePercent(seg) is int p) sfcPercents.Add(p);
+                    },
+                    CancellationToken.None).GetAwaiter().GetResult();
+            }
+            Assert(sfcPercents.Contains(35) && sfcPercents.Contains(100),
+                $"UTF-16LE sfc \\r yüzdeleri ayrıştırılmalıydı; bulunan={string.Join(",", sfcPercents)}");
+            Assert(sfcCombined.Contains("bütünlük ihlali bulmadı", StringComparison.OrdinalIgnoreCase),
+                $"UTF-16LE Türkçe metin bozulmadan çözümlenmeliydi: {sfcCombined}");
+
+            // 3. TR/EN timestamped stage log (no raw English DISM banner or hardcoded 'kod=')
+            var bm = new BackupManager(tempDir);
+            var runner = new MockSystemHealthRunner
+            {
+                Handler = (exe, _, onPct, _) =>
+                {
+                    onPct?.Invoke(50);
+                    onPct?.Invoke(100);
+                    string outText = exe.Contains("dism", StringComparison.OrdinalIgnoreCase)
+                        ? "Deployment Image Servicing and Management tool\r[=== 100.0% ]\rThe operation completed successfully."
+                        : "Windows Resource Protection found corrupt files and successfully repaired them.";
+                    return Task.FromResult(new SystemHealthCommandResult(0, outText, false));
+                }
+            };
+            var svc = new SystemHealthService(runner);
+
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            var res = svc.RunRepairAsync(
+                isAdmin: true,
+                corruptionConfirmed: true,
+                backupManager: bm,
+                restorePointOverride: (_, _) => "Mock RP OK").GetAwaiter().GetResult();
+
+            Assert(res.Verdict == SystemHealthVerdict.Repaired, "Onarım Repaired dönmeliydi.");
+            Assert(res.LogEntries is { Count: >= 6 }, "Zaman damgalı aşama günlüğü kayıtları oluşmalıydı.");
+            string trLog = res.GetLocalizedLogOutput();
+            Assert(!trLog.Contains("kod=", StringComparison.OrdinalIgnoreCase)
+                && !trLog.Contains("Deployment Image Servicing", StringComparison.OrdinalIgnoreCase),
+                $"Ham CLI başlığı veya sabit 'kod=' ekrana sızmamalıydı:\n{trLog}");
+            Assert(trLog.Contains("Bileşen deposu onarımı başlatıldı", StringComparison.OrdinalIgnoreCase),
+                "TR aşama günlüğü adım mesajı içermeliydi.");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            string enLog = res.GetLocalizedLogOutput();
+            string enSummary = res.GetLocalizedSummary();
+            Assert(enLog.Contains("Component store repair started", StringComparison.OrdinalIgnoreCase)
+                && enSummary.Contains("repair completed", StringComparison.OrdinalIgnoreCase),
+                $"EN dil değişiminde sağlık günlüğü ve özeti canlı İngilizceye dönmeliydi:\n{enSummary}\n{enLog}");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test55_CriticalCloseAndCrossAccountGuards()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test55_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+
+            // 1. Window close guards for System Health
+            Assert(MainWindow.ShouldBlockCloseDuringHealthOperation(SystemHealthOperationMode.Repair),
+                "Onarım sürerken pencere kapanışı engellenmeliydi.");
+            Assert(!MainWindow.ShouldBlockCloseDuringHealthOperation(SystemHealthOperationMode.DeepVerify),
+                "DeepVerify sırasında kapanış engellenmemeli (iptal edilmeliydi).");
+            Assert(MainWindow.ShouldCancelVerifyOnClose(SystemHealthOperationMode.DeepVerify),
+                "DeepVerify sürerken kapanışta TryCancelVerifyOnly tetiklenmeliydi.");
+            Assert(!MainWindow.ShouldCancelVerifyOnClose(SystemHealthOperationMode.Repair),
+                "Onarım sırasında kapanışta iptal tetiklenmemeliydi.");
+
+            // 2. SafeTempCleanupModule cross-account lock
+            var crossElev = new ElevationContext(
+                IsAdministrator: true,
+                ProcessUserSid: "S-1-5-21-1000-2000-3000-500",
+                CallerSid: "S-1-5-21-1000-2000-3000-1001",
+                InteractiveDesktopSid: "S-1-5-21-1000-2000-3000-1001",
+                IsCrossAccountElevation: true,
+                LockReason: Strings.CrossAccountHkcuLockReason);
+            var bm = new BackupManager(tempDir);
+            var engine = new OptimizationEngine(bm, crossElev);
+            var hw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
+            var mods = engine.InspectAll(hw).ToDictionary(m => m.Id, StringComparer.OrdinalIgnoreCase);
+
+            Assert(mods[OptimizationEngine.ModSafeTempCleanup].IsHkcuLocked,
+                "SafeTempCleanupModule farklı yönetici hesabında kilitli olmalıydı.");
+            var tempApply = engine.Apply(OptimizationEngine.ModSafeTempCleanup, hw);
+            Assert(!tempApply.Success, "SafeTempCleanupModule farklı yönetici hesabında çalıştırılmamalıydı.");
+
+            // 3. GameLibraryScanner cross-account lock
+            Assert(!GameLibraryScanner.CanModifyUserGameConfig(isCrossAccountElevation: true, out string? reason)
+                && !string.IsNullOrWhiteSpace(reason),
+                "Farklı yönetici hesabında oyun listesi düzenleme engellenmeliydi.");
+            bool threwAdd = false;
+            try
+            {
+                GameLibraryScanner.AddManualGame(@"C:\Games\mock.exe", "Mock", Path.Combine(tempDir, "games.json"), isCrossAccountElevation: true);
+            }
+            catch (InvalidOperationException)
+            {
+                threwAdd = true;
+            }
+            Assert(threwAdd && !File.Exists(Path.Combine(tempDir, "games.json")),
+                "Farklı yönetici hesabında AddManualGame games_config.json yazmadan reddetmeliydi.");
+
+            // 4. Win11AiWidgetsBrakeModule uses injected ActiveElevation (not static ElevationGuard.Current)
+            var injectedCrossMod = new Win11AiWidgetsBrakeModule(() => crossElev);
+            Assert(injectedCrossMod.IsCrossAccountActive,
+                "Win11AiWidgetsBrakeModule enjekte edilen ActiveElevation bağlamını okumalıydı.");
+            var injectedNormalMod = new Win11AiWidgetsBrakeModule(() => ElevationContext.StandardUser());
+            Assert(!injectedNormalMod.IsCrossAccountActive,
+                "Standart bağlam enjekte edildiğinde IsCrossAccountActive false olmalıydı.");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test56_EnrichedMarkdownReportHistoryAndPrivacy()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test56_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var bm = new BackupManager(tempDir);
+            var engine = new OptimizationEngine(bm, ElevationContext.StandardUser());
+            var session = new AppSession(bm, engine);
+            var hw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
+
+            var initialMods = new List<OptimizationModuleStatus>
+            {
+                new(OptimizationEngine.ModMouseRawPrecision, "Doğrudan Fare Hassasiyeti", "Giriş", "S", "E",
+                    ModuleState.Improvable, StateLabels.Iyilestirilebilir, false,
+                    Array.Empty<SettingDiffRow>(), Array.Empty<string>(), AutoRecommended: true, Tier: ModuleTier.Recommended)
+            };
+            session.UpdateSnapshot(hw, initialMods, recomputeSortOrder: true);
+
+            // Second scan marks the module Optimal — initial scan snapshot MUST remain unchanged!
+            var postMods = new List<OptimizationModuleStatus>
+            {
+                initialMods[0] with { State = ModuleState.Optimal, StateLabel = StateLabels.Aktif }
+            };
+            session.UpdateSnapshot(hw, postMods, recomputeSortOrder: false);
+
+            Assert(session.InitialRecommendations is not null
+                && session.InitialRecommendations.ImprovableRecommendedModules.Count == 1
+                && session.InitialRecommendations.ImprovableRecommendedModules[0].ModuleId == OptimizationEngine.ModMouseRawPrecision,
+                "İlk tarama önerileri sonraki yeniden taramada ezilmemeliydi.");
+
+            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            session.RecordAppliedAction("Doğrudan Fare Hassasiyeti", $"Uygulandı: {Path.Combine(userProfile, "secret_apply.json")}", true);
+            session.RecordAppliedAction("Oyun Modu", "Etkinleştirildi", true);
+            session.RecordRevertedAction("Doğrudan Fare Hassasiyeti", $"Geri alındı: {Path.Combine(userProfile, "secret_revert.json")}", true);
+
+            for (int i = 1; i <= 75; i++)
+                session.AppendSessionLogLine($"[12:00:{i % 60:00}] LogEntry #{i:00} path={Path.Combine(userProfile, "AppData", "file.txt")}");
+
+            var ctx = session.BuildReportSessionContext(60);
+            Assert(ctx.AppliedActions.Count == 2 && ctx.RevertedActions.Count == 1 && ctx.RecentLogLines.Count == 60,
+                $"Oturum bağlamı beklenen sayılarda olmalıydı (applied={ctx.AppliedActions.Count}, reverted={ctx.RevertedActions.Count}, logs={ctx.RecentLogLines.Count}).");
+
+            // TR report check
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            string trReport = engine.BuildDiagnosticMarkdownReport(hw, postMods, ctx);
+            Assert(trReport.Contains("## İlk Tarama Önerileri", StringComparison.Ordinal)
+                && trReport.Contains("## Bu Oturumda Uygulananlar", StringComparison.Ordinal)
+                && trReport.Contains("## Bu Oturumda Geri Alınanlar", StringComparison.Ordinal)
+                && trReport.Contains("## Oturum Günlüğü (Son ~60 Satır)", StringComparison.Ordinal),
+                "TR zenginleştirilmiş rapor tüm 4 yeni bölümü içermeliydi.");
+            Assert(trReport.Contains("LogEntry #75", StringComparison.Ordinal) && !trReport.Contains("LogEntry #01", StringComparison.Ordinal),
+                "Oturum günlüğü yalnızca son 60 satırı içermeliydi.");
+            Assert(!trReport.Contains(userProfile, StringComparison.OrdinalIgnoreCase) && trReport.Contains("%USERPROFILE%", StringComparison.Ordinal),
+                "TR rapordaki tüm yeni bölümler %USERPROFILE% ile maskelenmeliydi.");
+
+            // EN report check
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            string enReport = engine.BuildDiagnosticMarkdownReport(hw, postMods, ctx);
+            Assert(enReport.Contains("## Initial Scan Recommendations", StringComparison.Ordinal)
+                && enReport.Contains("Direct Mouse Precision", StringComparison.Ordinal)
+                && enReport.Contains("## Applied in This Session", StringComparison.Ordinal)
+                && enReport.Contains("## Reverted in This Session", StringComparison.Ordinal)
+                && enReport.Contains("## Session Activity Log (Last ~60 Lines)", StringComparison.Ordinal),
+                "EN zenginleştirilmiş rapor tüm 4 yeni bölümü İngilizce başlık ve modül adıyla içermeliydi.");
+            Assert(!enReport.Contains(userProfile, StringComparison.OrdinalIgnoreCase) && enReport.Contains("%USERPROFILE%", StringComparison.Ordinal),
+                "EN rapordaki tüm yeni bölümler %USERPROFILE% ile maskelenmeliydi.");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test57_ExtendedEnglishLocalizationIntegrity()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        try
+        {
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+
+            Assert(ModuleLocalization.TranslateSecurityFlag("Aktif (Şifreli)") == "On (Encrypted)",
+                "BitLocker 'Aktif (Şifreli)' EN çevirisi başarısız.");
+            Assert(ModuleLocalization.TranslateTopologyLabel("Hibrit (3 Katmanlı)") == "Hybrid (3 Tier)",
+                "3 katmanlı CPU topolojisi EN çevirisi başarısız.");
+            Assert(ModuleLocalization.TranslateTopologyLabel("Standart (Homojen)") == "Standard (Uniform)",
+                "Homojen CPU topolojisi EN çevirisi başarısız.");
+
+            var apuFinding = new SmartFindingRecord("ram_16gb_apu_uma", "Warn", "TR", "TR");
+            Assert(ModuleLocalization.TranslateSmartFindingTitle(apuFinding).Contains("APU / UMA", StringComparison.Ordinal),
+                "ram_16gb_apu_uma EN başlığı eksik.");
+
+            Assert(PowerNative.FormatOverlayFriendlyName(PowerNative.OverlayBestPowerEfficiencyGuid) == "Best Power Efficiency",
+                "PowerNative EN overlay çevirisi başarısız.");
+            Assert(ServiceNative.FormatStartType(null) == "Not installed",
+                "ServiceNative null start type EN çevirisi başarısız.");
+
+            var msiDev = new MsiDeviceDiagnostic("Mock GPU", "Ekran Kartı", @"PCI\VEN_10DE", MsiInterruptState.MsiEnabled, "Yüksek", 3);
+            Assert(msiDev.PriorityDisplay == "High" && msiDev.CategoryDisplay == "Graphics",
+                $"MsiDeviceDiagnostic canlı EN çevirisi başarısız: {msiDev.CategoryDisplay} / {msiDev.PriorityDisplay}");
+
+            Assert(StartupAuditorService.LocalizeCriticalReason("Ses sürücü yardımcısı") == "Audio driver helper",
+                "StartupAuditorService kritik neden EN çevirisi başarısız.");
+
+            var sampleBackup = new OptimizationBackup
+            {
+                ModuleId = "recommended_bundle",
+                RegistryEntries = new List<RegistryBackupEntry>
+                {
+                    new() { Hive = "HKCU", SubKey = "K", ValueName = "V", Existed = false, SourceModuleId = OptimizationEngine.ModMouseRawPrecision }
+                }
+            };
+            Assert(BackupManager.BuildReadableModulesSummary(sampleBackup) == "Direct Mouse Precision",
+                "BackupManager EN modül adı çevirisi başarısız.");
+            Assert(BackupManager.FormatRegistryEntryValue(sampleBackup.RegistryEntries[0], true).Contains("Absent", StringComparison.Ordinal),
+                "BackupManager EN fark değeri çevirisi başarısız.");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+        }
+    }
+
+    private static void Test58_AuditFixesCrossAccountRevertEnConflictAndOemCodePage()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test58_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var bm = new BackupManager(tempDir);
+            var hw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
+            var crossElev = new ElevationContext(true, "S-1-5-21-1000-2", "S-1-5-21-1000-1", "S-1-5-21-1000-1", true, Strings.CrossAccountHkcuLockReason);
+
+            // 1. Win11AiWidgetsBrakeModule.Revert must pass IsCrossAccountActive into TryRevertFromBackup
+            bm.SaveBackup(new OptimizationBackup
+            {
+                ModuleId = OptimizationEngine.ModWin11AiWidgetsBrake,
+                ModuleTitle = "Windows 11 AI & Widgets Freni",
+                RequiresAdmin = true,
+                RegistryEntries = new List<RegistryBackupEntry>
+                {
+                    new()
+                    {
+                        Hive = "HKCU",
+                        SubKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+                        ValueName = "TaskbarDa",
+                        Existed = true,
+                        Kind = "DWord",
+                        DWordValue = 1,
+                        SourceModuleId = OptimizationEngine.ModWin11AiWidgetsBrake
+                    }
+                }
+            });
+            var win11Mod = new Win11AiWidgetsBrakeModule(() => crossElev);
+            var revertRes = win11Mod.Revert(hw, bm, isAdmin: true);
+            Assert(!revertRes.Success && revertRes.Message.Contains("HKCU", StringComparison.OrdinalIgnoreCase),
+                $"Farklı yönetici hesabında Win11AiWidgetsBrakeModule HKCU içeren yedeği geri yüklememeliydi; msg={revertRes.Message}");
+
+            // 2. BackupManager.RestoreBackup blocks JsonFileEntries-only backup under cross-account elevation
+            var jsonOnlyBackup = new OptimizationBackup
+            {
+                ModuleId = OptimizationEngine.ModHybridGpuRouting,
+                ModuleTitle = "Arka Plan Uygulama GPU Ayrımı",
+                RequiresAdmin = false,
+                JsonFileEntries = new List<JsonFileBackupEntry>
+                {
+                    new()
+                    {
+                        FilePath = Path.Combine(tempDir, "Spotify", "prefs"),
+                        Existed = true,
+                        OriginalContent = "ui.hardware_acceleration=false",
+                        SourceModuleId = OptimizationEngine.ModHybridGpuRouting
+                    }
+                }
+            };
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            var jsonRestoreEn = bm.RestoreBackup(jsonOnlyBackup, isAdmin: true, isCrossAccountElevation: true);
+            Assert(!jsonRestoreEn.Success && jsonRestoreEn.Message.Contains("cross-account", StringComparison.OrdinalIgnoreCase),
+                $"Farklı yönetici hesabında JsonFileEntries geri yüklemesi EN gerekçeyle engellenmeliydi; msg={jsonRestoreEn.Message}");
+
+            // 3. EN ModuleLocalization.LocalizeModuleStatus must NOT overwrite IsHkcuLocked warning with desktop/X3D cautions
+            var lockedLaptopGpuMod = new OptimizationModuleStatus(
+                Id: OptimizationEngine.ModHybridGpuRouting,
+                Title: "Arka Plan Uygulama GPU Ayrımı",
+                Category: "Görüntü",
+                ShortSummary: "S",
+                EngineeringNote: "E",
+                State: ModuleState.Improvable,
+                StateLabel: StateLabels.Iyilestirilebilir,
+                RequiresAdmin: false,
+                DiffRows: Array.Empty<SettingDiffRow>(),
+                AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false,
+                ConflictWarning: Strings.CrossAccountHkcuLockReason,
+                Tier: ModuleTier.Recommended,
+                IsHkcuLocked: true);
+            var locLocked = ModuleLocalization.LocalizeModuleStatus(lockedLaptopGpuMod);
+            Assert(locLocked.ConflictWarning is not null
+                && locLocked.ConflictWarning.Contains("different administrator account", StringComparison.OrdinalIgnoreCase)
+                && !locLocked.ConflictWarning.Contains("Desktop", StringComparison.OrdinalIgnoreCase),
+                $"EN IsHkcuLocked uyarısı sahte masaüstü metniyle ezilmemeliydi; gerçek={locLocked.ConflictWarning}");
+
+            // 4. CP857 Turkish OEM codepage decoding
+            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+            byte[] cp857Sample = System.Text.Encoding.GetEncoding(857).GetBytes("Hazır,Çalışıyor,Devre Dışı");
+            string decoded = StartupAuditorService.DecodeOemOutput(cp857Sample, codePageOverride: 857);
+            Assert(decoded == "Hazır,Çalışıyor,Devre Dışı",
+                $"CP857 OEM çözümlemesi Türkçe karakterleri korumalıydı; gerçek={decoded}");
+
+            // 5. Bundle backup title single-source translation in EN
+            string recEn = ModuleLocalization.TranslateBackupTitle("recommended_bundle", "Önerilenler Paketi (6 modül)");
+            string driftEn = ModuleLocalization.TranslateBackupTitle("drift_repair_bundle", "Drift Onarımı (2 modül)");
+            string profEn = ModuleLocalization.TranslateBackupTitle("profile_bundle", "Profil: FPS (5 modül)");
+            Assert(recEn == "Recommended Package (6 modules)"
+                && driftEn == "Drift Repair (2 modules)"
+                && profEn == "Profile: FPS (5 modules)",
+                $"Paket yedek başlıkları EN modda çevrilmeliydi: {recEn} | {driftEn} | {profEn}");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test59_ExtendedPrivacyMaskingSidShortDosAndCrossAccountUser()
+    {
+        const string raw =
+            "Profile: C:\\Users\\ArdaPersonal\\AppData\\Local\\Temp\\x.tmp\n" +
+            "Short83: C:\\Users\\ILHAMI~1\\AppData\\Local\\Temp\\y.tmp | C:/Users/KARAM~1/file.txt\n" +
+            "SID: HKU\\S-1-5-21-3623811015-3361044348-30300820-1001\\Software\\Test\n" +
+            "CrossAccountDesktop: C:\\Users\\DesktopOwner\\Games\\game.exe (Owner: DesktopOwner)\n" +
+            "TechKeep: Windows 11 Pro • AMD Ryzen 7 • MSI Mode";
+
+        string masked = OptimizationEngine.SanitizeReportPrivacy(
+            raw,
+            userProfileOverride: @"C:\Users\ArdaPersonal",
+            userNameOverride: "Pro",
+            machineNameOverride: "DESKTOP-9988",
+            interactiveUserNameOverride: "DesktopOwner");
+
+        Assert(!masked.Contains("ArdaPersonal", StringComparison.OrdinalIgnoreCase) && masked.Contains("%USERPROFILE%", StringComparison.Ordinal),
+            "Aktif kullanıcı profili maskelenmeliydi.");
+        Assert(!masked.Contains("ILHAMI~1", StringComparison.OrdinalIgnoreCase) && !masked.Contains("KARAM~1", StringComparison.OrdinalIgnoreCase),
+            $"8.3 kısa DOS kullanıcı yolları maskelenmeliydi: {masked}");
+        Assert(!masked.Contains("S-1-5-21-3623811015", StringComparison.OrdinalIgnoreCase) && masked.Contains("<SID>", StringComparison.Ordinal),
+            $"Windows SID dizeleri <SID> ile maskelenmeliydi: {masked}");
+        Assert(!masked.Contains("DesktopOwner", StringComparison.OrdinalIgnoreCase),
+            $"Farklı-hesap etkileşimli masaüstü kullanıcısı maskelenmeliydi: {masked}");
+        Assert(masked.Contains("Windows 11 Pro", StringComparison.Ordinal) && masked.Contains("AMD Ryzen 7", StringComparison.Ordinal),
+            "Teknik kelimeler (Pro, AMD) bozulmamalıydı.");
+    }
+
+    private static void Test60_AnonymousReportFileNameAndHighEfficiencyTables()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test60_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var bm = new BackupManager(tempDir);
+            var engine = new OptimizationEngine(bm, ElevationContext.StandardUser());
+            var session = new AppSession(bm, engine);
+
+            var fixedTs = new DateTime(2026, 12, 11, 14, 35, 0);
+            var desktopHw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
+            var laptopHw = desktopHw with { IsLaptop = true, DeviceTypeLabel = "Dizüstü" };
+
+            string desktopFile = OptimizationEngine.BuildDefaultReportFileName(desktopHw, fixedTs);
+            string desktopFileAgain = OptimizationEngine.BuildDefaultReportFileName(desktopHw, fixedTs);
+            string laptopFile = OptimizationEngine.BuildDefaultReportFileName(laptopHw, fixedTs);
+
+            Assert(desktopFile == desktopFileAgain, "Anonim rapor dosya adı deterministik olmalıydı.");
+            Assert(System.Text.RegularExpressions.Regex.IsMatch(desktopFile, @"^TT_261211_1435_D[0-9A-F]{4}\.md$"),
+                $"Masaüstü rapor dosya adı TT_YYMMDD_HHmm_DXXXX.md formatında olmalıydı; gerçek={desktopFile}");
+            Assert(System.Text.RegularExpressions.Regex.IsMatch(laptopFile, @"^TT_261211_1435_L[0-9A-F]{4}\.md$"),
+                $"Laptop rapor dosya adı TT_YYMMDD_HHmm_LXXXX.md formatında olmalıydı; gerçek={laptopFile}");
+            Assert(!desktopFile.Contains("Mock", StringComparison.OrdinalIgnoreCase) && !desktopFile.Contains("TrueTick", StringComparison.OrdinalIgnoreCase),
+                "Rapor dosya adı donanım marka/kullanıcı adı sızdırmamalıydı.");
+
+            // Capture initial scan in TR, then export report in EN -> Initial Recommendations MUST dynamically translate!
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            var mods = new List<OptimizationModuleStatus>
+            {
+                new(OptimizationEngine.ModMouseRawPrecision, "Doğrudan Fare Hassasiyeti", "Giriş",
+                    "Windows işaretçi ivmesini kapatır.", "E",
+                    ModuleState.Improvable, StateLabels.Iyilestirilebilir, false,
+                    new[] { new SettingDiffRow("MouseSpeed", "1", "0", @"HKCU\Control Panel\Mouse") },
+                    Array.Empty<string>(), AutoRecommended: true, Tier: ModuleTier.Recommended)
+            };
+            session.UpdateSnapshot(desktopHw, mods, recomputeSortOrder: true);
+
+            string trMd = engine.BuildDiagnosticMarkdownReport(desktopHw, mods, session.BuildReportSessionContext(60));
+            Assert(!trMd.Contains("<details", StringComparison.OrdinalIgnoreCase)
+                && trMd.Contains("| Alan | Değer |", StringComparison.Ordinal)
+                && trMd.Contains("| Cihaz Kodu | `D", StringComparison.Ordinal)
+                && trMd.Contains("| Modül | Kategori | Durum | Özet |", StringComparison.Ordinal)
+                && trMd.Contains("### Parametre Ayrıntıları", StringComparison.Ordinal),
+                "TR rapor kompakt özet tablosu, modül özeti tablosu ve parametre ayrıntılarını ham HTML olmadan içermeliydi.");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            var enMods = mods.Select(ModuleLocalization.LocalizeModuleStatus).ToList();
+            string enMd = engine.BuildDiagnosticMarkdownReport(desktopHw, enMods, session.BuildReportSessionContext(60));
+            Assert(!enMd.Contains("<details", StringComparison.OrdinalIgnoreCase)
+                && enMd.Contains("| Field | Value |", StringComparison.Ordinal)
+                && enMd.Contains("| Device Code | `D", StringComparison.Ordinal)
+                && enMd.Contains("| Module | Category | Status | Summary |", StringComparison.Ordinal)
+                && enMd.Contains("### Parameter Details", StringComparison.Ordinal)
+                && enMd.Contains("## Initial Scan Recommendations", StringComparison.Ordinal)
+                && enMd.Contains("recommended optimization(s) ready to apply", StringComparison.OrdinalIgnoreCase)
+                && !enMd.Contains("önerilen optimizasyon uygulanabilir", StringComparison.OrdinalIgnoreCase),
+                $"TR ilk tarama sonrası EN raporda ilk öneriler İngilizceye çözümlenmeliydi.");
+
+            // CLI out-of-session (sessionContext == null) check
+            string cliEn = engine.BuildDiagnosticMarkdownReport(desktopHw, enMods, sessionContext: null);
+            Assert(cliEn.Contains("Out-of-session scan", StringComparison.Ordinal),
+                "CLI oturumsuz raporu temiz oturum dışı tarama notu yazmalıydı.");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }
 

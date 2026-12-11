@@ -1,4 +1,4 @@
-# TrueTick (`v1.1.1`)
+# TrueTick (`v1.2.0`)
 
 [English](README.md) · [Türkçe](README.tr.md)
 
@@ -6,18 +6,20 @@ Windows 11 (`x64`) sistemlerde donanım topolojisini harici bağımlılık olmad
 
 `.NET 10` ve `WPF` ile **sıfır harici NuGet paketi** kullanılarak geliştirilmiştir.
 
-**[TrueTick.exe İndir (`v1.1.1`, 62.01 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.1.1/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.1.1)
+**[TrueTick.exe İndir (`v1.2.0`, 62.18 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.0/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.0)
 
 ---
 
-## v1.1.1 Yenilikleri
+## v1.2.0 Yenilikleri
 
-* **Saha güvenlik düzeltmeleri:** NVIDIA Instant Replay artık bozulmuyor (`DwmDvrEnabledV1`'e dokunulmaz); masaüstü AMD iGPU `EnableUlps` koruması; masaüstü PC'lerde arka plan uygulama GPU yönlendirmesi otomatik önerilmez.
-* **Sıkı ayarlar asla gevşetilmez:** `AllowTelemetry = 0` olarak kalır; zaten `Devre Dışı (4)` olan servisler `Elle (3)` durumuna çekilmez.
-* **Donanım desteği:** Intel NIC EEE anahtarları, BitLocker durum kodları 5–8, Logitech G HUB algılama, homojen CPU çekirdek park etme düzeltmesi.
-* **Tek örnek kilidi** (`Mutex`) ve daha güvenli geçici dosya temizliği (`.NET` açma klasörleri ve çalışan uygulama dizini hariç).
-* **Sadeleşen arayüz:** keskin logo, sade Türkçe kartlar, `Pakette` / `Manuel` ayrımı, 3 bölümlü `ⓘ` detayı, "Güvenli Temel" çubuğu, tıklanabilir darboğaz kartları ve işlem sonrası özet şeridi.
-* **29/29** deterministik test başarılı.
+* **5 Sekmeli Modüler Mimari (`Özet · Optimizasyon · Oyun · Bakım · Yedekler`):** Sekme başına `UserControl`, paylaşılan `AppSession`, tek `SafeAsync` sarmalayıcı ve merkezi çift dilli `Strings` / `Loc` / `ModuleLocalization` tablosu.
+* **Canlı TR ↔ EN Dil Geçişi:** Üst çubuktan yeniden başlatmasız canlı Türkçe/İngilizce geçişi (`%LOCALAPPDATA%\TrueTick\language.json`); tüm arayüz, 20 modül, işlem günlüğü, yedekler ve teşhis raporu aktif dili izler.
+* **Refleksif Rehber (`AdvisorEngine`) & Tek Tıkla Hz Düzeltme:** Özet tepesinde kişisel brifing + en fazla 3 öncelikli eylem; Optimizasyon'da kapalı *"Sistemin için gerekmez (N)"* bölümü; `CDS_TEST` + 15 sn geri sayımlı otomatik geri dönüşlü ekran yenileme hızı düzeltmesi (pilde gizli).
+* **Oyun Sekmesi & Oyun Laboratuvarı:** Steam, Epic, Riot, EA ve Battle.net yerel manifest tarayıcısı (~25 rekabetçi oyun tablosu, klasör/elle `.exe` ekleme, hibrit GPU tercihi), ~200 ms salt-okunur *"Oyuna Hazır mı?"* 7 kriterli kontrol (üçüncü parti `Process.Kill` yok), 5 sn Raw Input (`WM_INPUT`) fare yoklama/jitter testi, anlık `NtQueryTimerResolution` ve yalnızca yerel modem ping/jitter ölçümü.
+* **Bakım Sekmesi:** Yedekli `StartupApproved` Başlangıç Denetçisi (kritik sürücü/güvenlik/OEM koruması + salt-okunur Zamanlanmış Görevler), 2 kademeli Sistem Sağlığı (`DISM /CheckHealth`, iptal edilebilir `sfc /verifyonly`, bozulma doğrulamalı ve iptal kilitli `DISM /RestoreHealth` → `sfc /scannow` + geri yükleme noktası ve kapanış engeli) ve salt-okunur PCIe MSI Mode teşhisi.
+* **Deterministik Kanıt & Anonim Rapor (`TT_YYMMDD_HHmm_LXXXX.md`):** `cfgmgr32.dll` PCIe BAR ReBAR/HPET/TRIM/Timer kanıt ekranı, ilk açılış/geçiş karşılama penceresi, anonim kronolojik dosya adı (`LXXXX`/`DXXXX`), ham HTML içermeyen kompakt özet ve modül tablolu TR/EN rapor + oturum geçmişi + genişletilmiş gizlilik maskelemesi (`%USERPROFILE%`, `<USER>`, `<PC>`, `<SID>`, 8.3 kısa yollar, farklı-hesap masaüstü kullanıcısı).
+* **Farklı-Hesap Koruması & `TaskbarDa` Makine Politikası:** Widgets için birincil `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` politikası; farklı yönetici hesabıyla yükseltmede `HKCU` ve kullanıcı profili (`SafeTempCleanup`, `games_config.json`, `JsonFileEntries`) yazma/geri yüklemeleri kilitlenir.
+* **60/60** izole deterministik test başarılı.
 
 ---
 
@@ -26,7 +28,7 @@ Windows 11 (`x64`) sistemlerde donanım topolojisini harici bağımlılık olmad
 * **Aç-Ayarla-Kapat:** Pencere kapandığında çalışan arka plan servisi, daemon, zamanlanmış görev veya başlangıç kaydı bırakmaz. Drift (sürüklenme) tespiti uygulama açıldığında anlık yapılır.
 * **Oyun Süreçlerine Dokunmaz:** `OpenProcess`, sürücü yükleme, `HVCI/VBS` kapatma, oyun `.ini`/`.cfg` düzenleme, shader önbelleği (`DXCache`/`D3DSCache`) silme veya PCI ses aygıtlarına `MSISupported=1` yazma yapmaz. Ses hattında (`DisableSysFx`) `TrustedInstaller` ACL izinlerini bozmadan `SeBackupPrivilege` / `SeRestorePrivilege` ile yazar.
 * **Atomik & Çok Türlü Geri Alınabilirlik:** Tüm kayıt defteri türlerini (`DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`) + `PowerCfg`, `ServiceStartType`, `ScheduledTask` ve `JsonFile` kayıtlarını `%LOCALAPPDATA%\TrueTick\Backups\` altında atomik JSON olarak saklar. `RestoreAll` kullanıcının mevcut aktif güç planını korur.
-* **Telemetri Yok:** İnternete veri göndermez. `TrueTick_Teshis_<Etiket>_yyyyMMdd_HHmm.md` raporlarından `%USERPROFILE%`, yol sınırları içindeki kullanıcı adları ve bilgisayar adı `Pro`/`AMD` gibi teknik kelimeleri bozmadan temizlenir.
+* **Telemetri Yok:** İnternete veri göndermez. `TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX` raporları tek yönlü SHA-256 anonim donanım kodu kullanır; `%USERPROFILE%`, yol sınırlarındaki kullanıcı adları, 8.3 kısa yollar, Windows SID dizeleri (`<SID>`), farklı-hesap etkileşimli kullanıcısı ve bilgisayar adı `Pro`/`AMD` gibi teknik kelimeleri bozmadan temizlenir.
 
 ---
 
@@ -34,7 +36,7 @@ Windows 11 (`x64`) sistemlerde donanım topolojisini harici bağımlılık olmad
 
 **"Önerilenleri Uygula"** yalnızca `Önerilen (Recommended)` bölümündeki `AutoRecommended == true` modülleri çalıştırır; `İsteğe Bağlı` ve `Bakım` modülleri otomatik pakete asla girmez.
 
-* **Sabit Boyutlu Koyu Arayüz (`1020×640`):** Tek koyu obsidyen tema (`#0D1014` / `#10E593`), üst sekmeler, kaydırmasız `10 / 8 / 2` simetrik kart ızgarası ve `ⓘ` detay modal overlay'i.
+* **Sabit Boyutlu Koyu Arayüz (`1020×640`):** Tek koyu obsidyen tema (`#0D1014` / `#10E593`), 5 üst sekme, canlı TR ↔ EN geçişi, gerektiğinde kayan içerik alanı ve `ⓘ` detay/günlük/kanıt modal overlay'leri.
 * **Önerilen (10 Modül — 5×2):** `win_game_prio_net`, `mouse_raw_precision`, `nvme_apst_latency`, `usb_power_guard`, `hybrid_cpu_epp`, `gpu_presentation_hygiene` (HAGS `>= 6 GB` dGPU VRAM korumalı), `game_mode_dvr` (Dual-CCD Ryzen X3D korumalı), `hybrid_gpu_routing` (jeton-korumalı + `Discord`/`Opera GX` Self-Healing + Spotify `prefs`), `ethernet_eee_guard`, `audio_pure_stereo`.
 * **İsteğe Bağlı / Uzman (8 Modül — 4×2):** `win_telemetry_edge_guard` (SKU uyumlu), `global_timer_res`, `nvidia_fvsvc_dgpu_sleep` (NVIDIA hibrit laptoplar), `net_rsc_flowcontrol`, `win11_ai_widgets_brake`, `dwm_mpo_toggle`, `desktop_core_parking_off`, `os_services_faststartup` (IOCTL SSD doğrulamalı `SysMain`).
 * **Bakım (2 Modül — 1×2):** `broken_tweak_repair` ve `safe_temp_cleanup` (`NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache` kesinlikle hariç).
@@ -53,29 +55,22 @@ Windows 11 (`x64`) sistemlerde donanım topolojisini harici bağımlılık olmad
 
 ---
 
-## Derleme ve Test (29/29 PASS)
+## Derleme ve Test (60/60 PASS)
 
 Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
 
 ```powershell
-dotnet build TrueTick.sln -c Release
+dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
-dotnet publish src/TrueTick/TrueTick.csproj -c Release -r win-x64 `
-  --self-contained true `
-  -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true `
-  -p:EnableCompressionInSingleFile=true `
-  -p:DebugType=none `
-  -p:DebugSymbols=false `
-  -o dist/TrueTick_v1.1.1_Portable
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.0_Portable
 ```
 
 ---
 
-## İndirme & Doğrulama (`v1.1.1`)
+## İndirme & Doğrulama (`v1.2.0`)
 
-* **Dosya:** `TrueTick.exe` (`win-x64`, taşınabilir tek dosya, `62.01 MB`)
-* **SHA-256:** `7E7F9EFC096AB165625E112D9099E538892EB9848D77F888CE029E154AF7BDC2`
+* **Dosya:** `TrueTick.exe` (`win-x64`, taşınabilir tek dosya, `62.18 MB`)
+* **SHA-256:** `697075D0C7DB7131A73440C23A7B3EA9A28A6579D815A811A62066014BE48C35`
 
 [MIT Lisansı](LICENSE)

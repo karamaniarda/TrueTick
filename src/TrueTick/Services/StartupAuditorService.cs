@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using Microsoft.Win32;
@@ -179,13 +180,32 @@ public static class StartupAuditorService
         return payload;
     }
 
+    public static string LocalizeCriticalReason(string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            return Strings.StartupCriticalBadge;
+
+        return reason switch
+        {
+            "Windows Güvenliği" => Strings.StartupCritWindowsSecurity,
+            "Güvenlik yazılımı" => Strings.StartupCritSecuritySoftware,
+            "Güvenlik / Anti-cheat tepsi yardımcısı" => Strings.StartupCritAntiCheatTray,
+            "Ses sürücü yardımcısı" => Strings.StartupCritAudioDriver,
+            "Ses / çevre birimi yazılımı" => Strings.StartupCritAudioPeripheral,
+            "Çevre birimi yazılımı" => Strings.StartupCritPeripheral,
+            "GPU sürücü yardımcısı" => Strings.StartupCritGpuDriver,
+            "OEM sistem servisi" => Strings.StartupCritOemService,
+            _ => reason
+        };
+    }
+
     public static (StartupCriticality Criticality, string? Reason) ClassifyCriticality(string? name, string? command)
     {
         string haystack = $"{name ?? string.Empty} {command ?? string.Empty}".ToLowerInvariant();
         foreach (var rule in CriticalRules)
         {
             if (haystack.Contains(rule.Token, StringComparison.Ordinal))
-                return (StartupCriticality.Critical, rule.Reason);
+                return (StartupCriticality.Critical, LocalizeCriticalReason(rule.Reason));
         }
         return (StartupCriticality.Normal, null);
     }
@@ -242,7 +262,7 @@ public static class StartupAuditorService
         ArgumentNullException.ThrowIfNull(backupManager);
 
         if (entry.IsCritical && !enable)
-            return new OperationResult(false, Strings.StartupCriticalProtectedMessage(entry.Name, entry.CriticalReason ?? "Kritik bileşen"));
+            return new OperationResult(false, Strings.StartupCriticalProtectedMessage(entry.Name, LocalizeCriticalReason(entry.CriticalReason)));
 
         if (entry.IsHkcu && isCrossAccountElevation)
             return new OperationResult(false, Strings.CrossAccountHkcuBlockedMessage(entry.Name), RequiresElevation: false);
@@ -278,7 +298,7 @@ public static class StartupAuditorService
                 Success: true,
                 Message: Strings.StartupToggleSuccessFormat(entry.Name, stateText),
                 BackupFilePath: savedPath,
-                ProofSummaryLines: new[] { $"Başlangıç ({entry.SourceLabel}) — {entry.Name}: {stateText}" });
+                ProofSummaryLines: new[] { Strings.StartupToggleProofFormat(entry.SourceLabel, entry.Name, stateText) });
         }
         catch (UnauthorizedAccessException)
         {
@@ -482,23 +502,76 @@ public static class StartupAuditorService
         }
     }
 
+    private static int _codePagesRegistered;
+
+    internal static Encoding ResolveOemConsoleEncoding(int? codePageOverride = null)
+    {
+        try
+        {
+            if (Interlocked.Exchange(ref _codePagesRegistered, 1) == 0)
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            int cp = codePageOverride ?? CultureInfo.CurrentCulture.TextInfo.OEMCodePage;
+            if (cp > 0)
+                return Encoding.GetEncoding(cp);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Debug("StartupAuditorService.OemEncoding", ex);
+        }
+
+        try
+        {
+            return Console.OutputEncoding ?? Encoding.UTF8;
+        }
+        catch
+        {
+            return Encoding.UTF8;
+        }
+    }
+
+    internal static string DecodeOemOutput(byte[] rawBytes, int? codePageOverride = null)
+    {
+        if (rawBytes is null || rawBytes.Length == 0)
+            return string.Empty;
+        return ResolveOemConsoleEncoding(codePageOverride).GetString(rawBytes);
+    }
+
     private static IReadOnlyList<ReadOnlyScheduledTaskItem> ReadScheduledTasksReadOnly()
     {
         try
         {
+            Encoding oemEncoding = ResolveOemConsoleEncoding();
             var psi = new ProcessStartInfo("schtasks.exe", "/query /fo CSV /v")
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8
+                StandardOutputEncoding = oemEncoding,
+                StandardErrorEncoding = oemEncoding
             };
             using var proc = Process.Start(psi);
             if (proc is null) return Array.Empty<ReadOnlyScheduledTaskItem>();
 
-            string output = proc.StandardOutput.ReadToEnd();
-            proc.WaitForExit(4000);
+            Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            Task<string> stderrTask = proc.StandardError.ReadToEndAsync();
+
+            if (!proc.WaitForExit(4000))
+            {
+                DiagnosticLog.Warn("StartupAuditorService.ReadScheduledTasks", "schtasks.exe 4000 ms zaman aşımına uğradı.");
+                return Array.Empty<ReadOnlyScheduledTaskItem>();
+            }
+
+            try
+            {
+                Task.WhenAll(stdoutTask, stderrTask).Wait(500);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Debug("StartupAuditorService.ReadScheduledTasksDrain", ex);
+            }
+
+            string output = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
             return ParseScheduledTasksCsv(output);
         }
         catch (Exception ex)

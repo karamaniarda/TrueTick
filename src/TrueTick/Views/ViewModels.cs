@@ -244,6 +244,8 @@ internal static class ViewPresentationHelper
 
     public static (string Header, string Body, bool IsAmberTone) BuildPersonalImpactGuidance(OptimizationModuleStatus m)
     {
+        bool en = LocalizationService.IsEnglish;
+
         if (m.IsHkcuLocked)
         {
             return (Strings.CrossAccountAdminBadge,
@@ -253,9 +255,13 @@ internal static class ViewPresentationHelper
 
         if (m.State == ModuleState.NotApplicable)
         {
-            return ("Bu cihazda gerekmez",
-                "Donanım veya sürücü yapılandırmanız bu ayara ihtiyaç duymadığı için otomatik ve tekil uygulama kapalı tutulur.",
-                false);
+            return en
+                ? ("Not needed on this device",
+                    "Your hardware or driver setup does not need this optimization, so automatic and manual application are disabled.",
+                    false)
+                : ("Bu cihazda gerekmez",
+                    "Donanım veya sürücü yapılandırmanız bu ayara ihtiyaç duymadığı için otomatik ve tekil uygulama kapalı tutulur.",
+                    false);
         }
 
         if (m.Tier == ModuleTier.Recommended)
@@ -264,36 +270,52 @@ internal static class ViewPresentationHelper
             {
                 string extra = m.Id switch
                 {
-                    OptimizationEngine.ModAudioPureStereo => "Kişisel ayarlara etkisi: Kulaklığınızda özel EQ veya sanal surround yazılımı kullanıyorsanız bu ayar yazılımsal efektleri devre dışı bırakabilir; aksi hâlde doğrudan düşük gecikmeli saf stereo sağlar.",
-                    OptimizationEngine.ModMouseRawPrecision => "Kişisel ayarlara etkisi: Masaüstünde Windows fare ivmesi (işaretçi hassasiyetini artır) kapanır; oyunlarda tutarlı nişan alma için güvenli temeldir.",
-                    _ => "Kişisel ayarlara etkisi: Oyun içi grafik kalitesini veya günlük kişisel tercihleri bozmaz; bu cihaz için güvenli temel pakete dahil edilmiştir ve tek tıkla geri alınır."
+                    OptimizationEngine.ModAudioPureStereo => en
+                        ? "Personal impact: If you use custom EQ or virtual surround software, this may bypass software effects; otherwise it provides lower-latency pure stereo."
+                        : "Kişisel ayarlara etkisi: Kulaklığınızda özel EQ veya sanal surround yazılımı kullanıyorsanız bu ayar yazılımsal efektleri devre dışı bırakabilir; aksi hâlde doğrudan düşük gecikmeli saf stereo sağlar.",
+                    OptimizationEngine.ModMouseRawPrecision => en
+                        ? "Personal impact: Disables Windows pointer acceleration (Enhance pointer precision) on the desktop for consistent aiming in games."
+                        : "Kişisel ayarlara etkisi: Masaüstünde Windows fare ivmesi (işaretçi hassasiyetini artır) kapanır; oyunlarda tutarlı nişan alma için güvenli temeldir.",
+                    _ => en
+                        ? "Personal impact: Does not alter visual quality or personal preferences; included in the safe baseline package with one-click undo."
+                        : "Kişisel ayarlara etkisi: Oyun içi grafik kalitesini veya günlük kişisel tercihleri bozmaz; bu cihaz için güvenli temel pakete dahil edilmiştir ve tek tıkla geri alınır."
                 };
-                return ("Bu cihazda: Pakette (Önerilenlere dahil)", extra, false);
+                return (en ? "On this device: In Package (Auto-Recommended)" : "Bu cihazda: Pakette (Önerilenlere dahil)", extra, false);
             }
 
             string manualReason = m.Id switch
             {
-                OptimizationEngine.ModHybridGpuRouting => "Bu cihaz masaüstü olduğu için monitör doğrudan harici ekran kartına bağlıdır; arka plan uygulamalarını işlemci dahili grafiğine yönlendirmek ek kopyalama yükü yaratabileceğinden paketten çıkarıldı.",
-                OptimizationEngine.ModAudioPureStereo => "Sistemde ses efekt/EQ yazılımı tespit edildiği için kişisel kulaklık profilinizin bozulmaması adına paketten çıkarıldı; isterseniz tekil uygulayabilirsiniz.",
-                OptimizationEngine.ModGameModeDvr => "Çift CCD Ryzen X3D çekirdek parkı Game Bar entegrasyonuna bağlı olduğundan otomatik paketten çıkarıldı.",
-                OptimizationEngine.ModGpuPresentationHygiene => "Harici GPU VRAM kapasitesi eşik altında veya yalnızca dahili grafik bulunduğundan otomatik paketten çıkarıldı.",
-                _ => "Donanım veya yazılım uyumluluğu nedeniyle otomatik pakete dahil edilmedi; aşağıdaki uyarıyı dikkate alarak isterseniz tekil uygulayabilirsiniz."
+                OptimizationEngine.ModHybridGpuRouting => en
+                    ? "Desktop detected where the monitor connects directly to the discrete GPU; routing background apps to integrated graphics can add copy overhead."
+                    : "Bu cihaz masaüstü olduğu için monitör doğrudan harici ekran kartına bağlıdır; arka plan uygulamalarını işlemci dahili grafiğine yönlendirmek ek kopyalama yükü yaratabileceğinden paketten çıkarıldı.",
+                OptimizationEngine.ModAudioPureStereo => en
+                    ? "Audio EQ/effects software was detected; excluded from the automatic package to protect your personal headphone profile."
+                    : "Sistemde ses efekt/EQ yazılımı tespit edildiği için kişisel kulaklık profilinizin bozulmaması adına paketten çıkarıldı; isterseniz tekil uygulayabilirsiniz.",
+                OptimizationEngine.ModGameModeDvr => en
+                    ? "Excluded from the automatic package on dual-CCD X3D CPUs where core parking depends on Game Bar integration."
+                    : "Çift CCD Ryzen X3D çekirdek parkı Game Bar entegrasyonuna bağlı olduğundan otomatik paketten çıkarıldı.",
+                OptimizationEngine.ModGpuPresentationHygiene => en
+                    ? "Excluded from the automatic package because discrete GPU VRAM is below threshold or only integrated graphics is present."
+                    : "Harici GPU VRAM kapasitesi eşik altında veya yalnızca dahili grafik bulunduğundan otomatik paketten çıkarıldı.",
+                _ => en
+                    ? "Excluded from the automatic package due to hardware or software compatibility; review the note below before applying manually."
+                    : "Donanım veya yazılım uyumluluğu nedeniyle otomatik pakete dahil edilmedi; aşağıdaki uyarıyı dikkate alarak isterseniz tekil uygulayabilirsiniz."
             };
-            return ("Bu cihazda: Manuel (Pakette değil)", manualReason, true);
+            return (en ? "On this device: Manual (Not in package)" : "Bu cihazda: Manuel (Pakette değil)", manualReason, true);
         }
 
         if (m.Tier == ModuleTier.Optional)
         {
             string body = !string.IsNullOrWhiteSpace(m.TradeoffNote)
                 ? m.TradeoffNote
-                : "Kullanım alışkanlığına bağlı uzman ayarıdır; otomatik pakete asla girmez.";
-            return ("İsteğe Bağlı — Kişisel kullanım tercihine bağlı", body, true);
+                : (en ? "Preference-dependent advanced setting; never enters the automatic package." : "Kullanım alışkanlığına bağlı uzman ayarıdır; otomatik pakete asla girmez.");
+            return (en ? "Optional — Preference-dependent" : "İsteğe Bağlı — Kişisel kullanım tercihine bağlı", body, true);
         }
 
         string maintBody = !string.IsNullOrWhiteSpace(m.TradeoffNote)
             ? m.TradeoffNote
-            : "Tek seferlik bakım aracıdır; otomatik önerilenler paketine dahil edilmez.";
-        return ("Bakım Aracı", maintBody, true);
+            : (en ? "One-time maintenance tool; never included in the recommended package." : "Tek seferlik bakım aracıdır; otomatik önerilenler paketine dahil edilmez.");
+        return (en ? "Maintenance Tool" : "Bakım Aracı", maintBody, true);
     }
 
     public static string FormatReadableCpuBadge(HardwareSnapshot hw)
@@ -306,8 +328,8 @@ internal static class ViewPresentationHelper
             int eCount = Math.Max(1, hw.PhysicalCores - pCount);
             if (pCount > 0 && eCount > 0 && pCount + eCount == hw.PhysicalCores)
                 return $"{pCount} P-Core + {eCount} E-Core";
-            return $"{hw.PhysicalCores} çekirdek / {hw.LogicalProcessors} izlek";
+            return Strings.OverviewCpuBadgeFormat(hw.PhysicalCores, hw.LogicalProcessors);
         }
-        return $"{hw.PhysicalCores} çekirdek / {hw.LogicalProcessors} izlek";
+        return Strings.OverviewCpuBadgeFormat(hw.PhysicalCores, hw.LogicalProcessors);
     }
 }

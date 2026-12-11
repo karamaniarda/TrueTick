@@ -50,8 +50,18 @@ public sealed record GatewayPingResult(
     double MaxMs,
     double JitterMs,
     bool Success,
-    string? ErrorMessage = null
-);
+    string? ErrorMessage = null,
+    string? ErrorKind = null
+)
+{
+    public string GetLocalizedErrorMessage() => ErrorKind switch
+    {
+        "not_found" => Strings.LabGatewayNotFound,
+        "non_local" => Strings.LabGatewayNonLocalBlocked,
+        "no_response" => Strings.LabGatewayNoResponse,
+        _ => ErrorMessage ?? Strings.LabGatewayNoResponse
+    };
+}
 
 /// <summary>
 /// Oyun Laboratuvarı motoru (B6):
@@ -292,7 +302,7 @@ public static class GameLabService
         int sent = rttSamplesMs?.Count ?? 0;
         if (sent == 0)
         {
-            return new GatewayPingResult(gatewayIp, 0, 0, 100, 0, 0, 0, 0, Success: false, ErrorMessage: Strings.LabGatewayNoResponse);
+            return new GatewayPingResult(gatewayIp, 0, 0, 100, 0, 0, 0, 0, Success: false, ErrorMessage: Strings.LabGatewayNoResponse, ErrorKind: "no_response");
         }
 
         var okSamples = rttSamplesMs!.Where(v => v.HasValue && v.Value >= 0).Select(v => v!.Value).ToList();
@@ -301,7 +311,7 @@ public static class GameLabService
 
         if (received == 0)
         {
-            return new GatewayPingResult(gatewayIp, sent, 0, 100, 0, 0, 0, 0, Success: false, ErrorMessage: Strings.LabGatewayNoResponse);
+            return new GatewayPingResult(gatewayIp, sent, 0, 100, 0, 0, 0, 0, Success: false, ErrorMessage: Strings.LabGatewayNoResponse, ErrorKind: "no_response");
         }
 
         double avg = okSamples.Average();
@@ -336,12 +346,12 @@ public static class GameLabService
         var gw = gatewayOverride ?? FindDefaultGatewayAddress();
         if (gw is null)
         {
-            return new GatewayPingResult("—", 0, 0, 100, 0, 0, 0, 0, Success: false, ErrorMessage: Strings.LabGatewayNotFound);
+            return new GatewayPingResult("—", 0, 0, 100, 0, 0, 0, 0, Success: false, ErrorMessage: Strings.LabGatewayNotFound, ErrorKind: "not_found");
         }
 
         if (!IsLocalGatewayAddress(gw))
         {
-            return new GatewayPingResult(gw.ToString(), 0, 0, 100, 0, 0, 0, 0, Success: false, ErrorMessage: Strings.LabGatewayNonLocalBlocked);
+            return new GatewayPingResult(gw.ToString(), 0, 0, 100, 0, 0, 0, 0, Success: false, ErrorMessage: Strings.LabGatewayNonLocalBlocked, ErrorKind: "non_local");
         }
 
         int count = Math.Clamp(sampleCount, 3, 20);

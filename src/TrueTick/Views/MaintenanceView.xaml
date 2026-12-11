@@ -88,7 +88,7 @@
                                         Click="BtnRevertModule_Click"/>
                             </StackPanel>
 
-                            <TextBlock Text="{x:Static svc:Strings.CardNotApplicable}"
+                            <TextBlock Text="{Binding [CardNotApplicable], Source={x:Static svc:Loc.Current}}"
                                        Visibility="{Binding NotApplicableVisibility}"
                                        FontSize="11.5"
                                        Foreground="{StaticResource TextMuted}"
@@ -97,7 +97,7 @@
 
                             <Button Style="{StaticResource InfoIconButtonStyle}"
                                     Tag="{Binding Id}"
-                                    ToolTip="{x:Static svc:Strings.CardInfoToolTip}"
+                                    ToolTip="{Binding [CardInfoToolTip], Source={x:Static svc:Loc.Current}}"
                                     Click="BtnModuleInfo_Click"/>
                         </StackPanel>
                     </Grid>
@@ -113,49 +113,42 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Üst Başlık + Alt Sekme Hapları -->
-        <DockPanel Grid.Row="0" Margin="0,0,0,6">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="BtnSubTabStartup"
-                        Content="{x:Static svc:Strings.MaintenanceSubTabStartup}"
-                        Style="{StaticResource TierPillButtonStyle}"
-                        Click="BtnSubTabStartup_Click"/>
-                <Button x:Name="BtnSubTabHealth"
-                        Content="{x:Static svc:Strings.MaintenanceSubTabHealth}"
-                        Style="{StaticResource TierPillButtonStyle}"
-                        Click="BtnSubTabHealth_Click"/>
-                <Button x:Name="BtnSubTabMsi"
-                        Content="{x:Static svc:Strings.MaintenanceSubTabMsi}"
-                        Style="{StaticResource TierPillButtonStyle}"
-                        Click="BtnSubTabMsi_Click"/>
-                <Button x:Name="BtnSubTabTools"
-                        Content="{x:Static svc:Strings.MaintenanceSubTabTools}"
-                        Style="{StaticResource TierPillButtonStyle}"
-                        Margin="0"
-                        Click="BtnSubTabTools_Click"/>
-            </StackPanel>
+        <!-- Üst Başlık (Satır 0) + Alt Sekme Hapları (Satır 1) — 1020x640'ta kırpılma önlenir -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,4">
+            <TextBlock Text="{Binding [MaintenanceTitle], Source={x:Static svc:Loc.Current}}"
+                       FontSize="17"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource TextPrimary}"/>
+            <TextBlock Text="{Binding [MaintenanceSubtitle], Source={x:Static svc:Loc.Current}}"
+                       FontSize="11.5"
+                       Foreground="{StaticResource TextSecondary}"
+                       TextWrapping="Wrap"
+                       Margin="0,1,0,0"/>
+        </StackPanel>
 
-            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                <TextBlock Text="{x:Static svc:Strings.MaintenanceTitle}"
-                           FontSize="17"
-                           FontWeight="SemiBold"
-                           Foreground="{StaticResource TextPrimary}"/>
-                <TextBlock Text="{x:Static svc:Strings.MaintenanceSubtitle}"
-                           FontSize="11.5"
-                           Foreground="{StaticResource TextSecondary}"
-                           TextTrimming="CharacterEllipsis"
-                           Margin="0,1,0,0"/>
-            </StackPanel>
-        </DockPanel>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,7">
+            <Button x:Name="BtnSubTabStartup"
+                    Content="{Binding [MaintenanceSubTabStartup], Source={x:Static svc:Loc.Current}}"
+                    Style="{StaticResource TierPillButtonStyle}"
+                    Click="BtnSubTabStartup_Click"/>
+            <Button x:Name="BtnSubTabHealth"
+                    Content="{Binding [MaintenanceSubTabHealth], Source={x:Static svc:Loc.Current}}"
+                    Style="{StaticResource TierPillButtonStyle}"
+                    Click="BtnSubTabHealth_Click"/>
+            <Button x:Name="BtnSubTabMsi"
+                    Content="{Binding [MaintenanceSubTabMsi], Source={x:Static svc:Loc.Current}}"
+                    Style="{StaticResource TierPillButtonStyle}"
+                    Click="BtnSubTabMsi_Click"/>
+            <Button x:Name="BtnSubTabTools"
+                    Content="{Binding [MaintenanceSubTabTools], Source={x:Static svc:Loc.Current}}"
+                    Style="{StaticResource TierPillButtonStyle}"
+                    Margin="0"
+                    Click="BtnSubTabTools_Click"/>
+        </StackPanel>
 
         <!-- ================= ALT SEKME 1: BAŞLANGIÇ DENETÇİSİ ================= -->
         <Grid x:Name="PanelStartup" Grid.Row="2" Visibility="Visible">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <Grid Grid.Row="0">
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.45*"/>
                     <ColumnDefinition Width="10"/>
@@ -179,12 +172,12 @@
                                     Click="BtnRefreshStartup_Click">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                    <TextBlock x:Name="TxtRefreshStartupLabel" Text="{x:Static svc:Strings.StartupRefreshButton}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtRefreshStartupLabel" Text="{Binding [StartupRefreshButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
 
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="{x:Static svc:Strings.StartupAppsHeader}"
+                                <TextBlock Text="{Binding [StartupAppsHeader], Source={x:Static svc:Loc.Current}}"
                                            FontSize="13"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextPrimary}"
@@ -200,7 +193,7 @@
 
                         <Grid Grid.Row="1">
                             <TextBlock x:Name="TxtStartupEmpty"
-                                       Text="{x:Static svc:Strings.StartupEmpty}"
+                                       Text="{Binding [StartupEmpty], Source={x:Static svc:Loc.Current}}"
                                        FontSize="11.5"
                                        Foreground="{StaticResource TextMuted}"
                                        HorizontalAlignment="Center"
@@ -242,15 +235,22 @@
                                                         </StackPanel>
 
                                                         <StackPanel VerticalAlignment="Center">
-                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Name}"
+                                                            <Grid VerticalAlignment="Center">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Grid.Column="0"
+                                                                           Text="{Binding Name}"
+                                                                           ToolTip="{Binding Name}"
                                                                            FontSize="11.5"
                                                                            FontWeight="SemiBold"
                                                                            Foreground="{StaticResource TextPrimary}"
                                                                            TextTrimming="CharacterEllipsis"
-                                                                           MaxWidth="210"
                                                                            VerticalAlignment="Center"/>
-                                                                <Border Visibility="{Binding CriticalBadgeVisibility}"
+                                                                <Border Grid.Column="1"
+                                                                        Visibility="{Binding CriticalBadgeVisibility}"
                                                                         ToolTip="{Binding CriticalReasonToolTip}"
                                                                         Background="{StaticResource StatusWarnBg}"
                                                                         BorderBrush="{StaticResource StatusWarnBorder}"
@@ -259,17 +259,18 @@
                                                                         Padding="5,1"
                                                                         Margin="6,0,0,0"
                                                                         VerticalAlignment="Center">
-                                                                    <TextBlock Text="{x:Static svc:Strings.StartupCriticalBadge}"
+                                                                    <TextBlock Text="{Binding [StartupCriticalBadge], Source={x:Static svc:Loc.Current}}"
                                                                                FontSize="10"
                                                                                FontWeight="SemiBold"
                                                                                Foreground="{StaticResource StatusWarnFg}"/>
                                                                 </Border>
-                                                                <TextBlock Text="{Binding SourceLabel}"
+                                                                <TextBlock Grid.Column="2"
+                                                                           Text="{Binding SourceLabel}"
                                                                            FontSize="10"
                                                                            Foreground="{StaticResource TextMuted}"
                                                                            Margin="6,0,0,0"
                                                                            VerticalAlignment="Center"/>
-                                                            </StackPanel>
+                                                            </Grid>
                                                             <TextBlock Text="{Binding CommandDisplay}"
                                                                        ToolTip="{Binding CommandDisplay}"
                                                                        FontFamily="{StaticResource MonoFont}"
@@ -305,14 +306,14 @@
                                     CornerRadius="4"
                                     Padding="6,2"
                                     VerticalAlignment="Center">
-                                <TextBlock Text="{x:Static svc:Strings.StartupTasksReadOnlyBadge}"
+                                <TextBlock Text="{Binding [StartupTasksReadOnlyBadge], Source={x:Static svc:Loc.Current}}"
                                            FontSize="10"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </Border>
 
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="{x:Static svc:Strings.StartupTasksHeader}"
+                                <TextBlock Text="{Binding [StartupTasksHeader], Source={x:Static svc:Loc.Current}}"
                                            FontSize="13"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextPrimary}"
@@ -328,7 +329,7 @@
 
                         <Grid Grid.Row="1">
                             <TextBlock x:Name="TxtTasksEmpty"
-                                       Text="{x:Static svc:Strings.StartupTasksEmpty}"
+                                       Text="{Binding [StartupTasksEmpty], Source={x:Static svc:Loc.Current}}"
                                        FontSize="11.5"
                                        Foreground="{StaticResource TextMuted}"
                                        HorizontalAlignment="Center"
@@ -378,19 +379,6 @@
                     </Grid>
                 </Border>
             </Grid>
-
-            <Border Grid.Row="1"
-                    Background="{StaticResource BgSurfaceSubtle}"
-                    BorderBrush="{StaticResource BorderSubtle}"
-                    BorderThickness="1"
-                    CornerRadius="5"
-                    Padding="9,5"
-                    Margin="0,7,0,0">
-                <TextBlock Text="{x:Static svc:Strings.StartupFooterNote}"
-                           FontSize="11.5"
-                           Foreground="{StaticResource TextMuted}"
-                           TextTrimming="CharacterEllipsis"/>
-            </Border>
         </Grid>
 
         <!-- ================= ALT SEKME 2: SİSTEM SAĞLIĞI (DISM / SFC) ================= -->
@@ -411,12 +399,12 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <StackPanel Grid.Row="0">
-                            <TextBlock Text="{x:Static svc:Strings.HealthQuickCheckTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                            <TextBlock Text="{x:Static svc:Strings.HealthQuickCheckDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                            <TextBlock Text="{Binding [HealthQuickCheckTitle], Source={x:Static svc:Loc.Current}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{Binding [HealthQuickCheckDesc], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,8"/>
                         </StackPanel>
                         <Button x:Name="BtnHealthQuickCheck"
                                 Grid.Row="1"
-                                Content="{x:Static svc:Strings.HealthQuickCheckButton}"
+                                Content="{Binding [HealthQuickCheckButton], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource AccentButtonStyle}"
                                 FontSize="11.5"
                                 Padding="10,5"
@@ -432,12 +420,12 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <StackPanel Grid.Row="0">
-                            <TextBlock Text="{x:Static svc:Strings.HealthDeepVerifyTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                            <TextBlock Text="{x:Static svc:Strings.HealthDeepVerifyDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                            <TextBlock Text="{Binding [HealthDeepVerifyTitle], Source={x:Static svc:Loc.Current}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{Binding [HealthDeepVerifyDesc], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,8"/>
                         </StackPanel>
                         <Button x:Name="BtnHealthDeepVerify"
                                 Grid.Row="1"
-                                Content="{x:Static svc:Strings.HealthDeepVerifyButton}"
+                                Content="{Binding [HealthDeepVerifyButton], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource StandardButtonStyle}"
                                 FontSize="11.5"
                                 Padding="10,5"
@@ -454,18 +442,18 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <StackPanel Grid.Row="0">
-                            <TextBlock Text="{x:Static svc:Strings.HealthRepairTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                            <TextBlock Text="{x:Static svc:Strings.HealthRepairDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                            <TextBlock Text="{Binding [HealthRepairTitle], Source={x:Static svc:Loc.Current}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{Binding [HealthRepairDesc], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,6"/>
                         </StackPanel>
                         <TextBlock x:Name="TxtHealthRepairLockedHint"
                                    Grid.Row="1"
-                                   Text="{x:Static svc:Strings.HealthRepairLockedHint}"
+                                   Text="{Binding [HealthRepairLockedHint], Source={x:Static svc:Loc.Current}}"
                                    FontSize="10"
                                    Foreground="{StaticResource TextMuted}"
                                    Margin="0,0,0,5"/>
                         <Button x:Name="BtnHealthRepair"
                                 Grid.Row="2"
-                                Content="{x:Static svc:Strings.HealthRepairButton}"
+                                Content="{Binding [HealthRepairButton], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource AccentButtonStyle}"
                                 FontSize="11.5"
                                 Padding="10,5"
@@ -481,7 +469,7 @@
                     <DockPanel Margin="0,0,0,6">
                         <Button x:Name="BtnHealthCancelVerify"
                                 DockPanel.Dock="Right"
-                                Content="{x:Static svc:Strings.HealthCancelVerifyButton}"
+                                Content="{Binding [HealthCancelVerifyButton], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource StandardButtonStyle}"
                                 Padding="10,3"
                                 FontSize="11.5"
@@ -490,7 +478,7 @@
                                 IsEnabled="False"
                                 Click="BtnHealthCancelVerify_Click"/>
                         <TextBlock x:Name="TxtHealthStatusLine"
-                                   Text="{x:Static svc:Strings.HealthIdleStatus}"
+                                   Text="{Binding [HealthIdleStatus], Source={x:Static svc:Loc.Current}}"
                                    FontSize="13"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource TextPrimary}"
@@ -542,7 +530,7 @@
                                 Padding="7,2"
                                 Margin="0,0,8,0"
                                 VerticalAlignment="Center">
-                            <TextBlock Text="{x:Static svc:Strings.MsiReadOnlyBadge}"
+                            <TextBlock Text="{Binding [MsiReadOnlyBadge], Source={x:Static svc:Loc.Current}}"
                                        FontSize="10"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource TextSecondary}"/>
@@ -554,23 +542,23 @@
                                 Click="BtnRefreshMsi_Click">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <TextBlock Text="{x:Static svc:Strings.MsiRefreshButton}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [MsiRefreshButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
 
                     <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Static svc:Strings.MsiTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{Binding [MsiTitle], Source={x:Static svc:Loc.Current}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                             <TextBlock x:Name="TxtMsiSummary" Text="" FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="8,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
-                        <TextBlock Text="{x:Static svc:Strings.MsiSubtitle}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                        <TextBlock Text="{Binding [MsiSubtitle], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
                     </StackPanel>
                 </DockPanel>
 
                 <Grid Grid.Row="1">
                     <TextBlock x:Name="TxtMsiEmpty"
-                               Text="{x:Static svc:Strings.MsiEmpty}"
+                               Text="{Binding [MsiEmpty], Source={x:Static svc:Loc.Current}}"
                                FontSize="11.5"
                                Foreground="{StaticResource TextMuted}"
                                HorizontalAlignment="Center"
@@ -589,27 +577,29 @@
                                             Margin="0,0,0,4">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="92"/>
+                                                <ColumnDefinition Width="105"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="135"/>
-                                                <ColumnDefinition Width="90"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding Category}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="0" Text="{Binding Category}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0">
-                                                <TextBlock Text="{Binding DeviceName}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding DeviceName}" ToolTip="{Binding DeviceName}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
                                                 <TextBlock Text="{Binding PnpInstancePath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/>
                                             </StackPanel>
                                             <Border Grid.Column="2"
+                                                    MinWidth="112"
                                                     Background="{Binding StatusBackground}"
                                                     BorderBrush="{StaticResource BorderSubtle}"
                                                     BorderThickness="1"
                                                     CornerRadius="4"
-                                                    Padding="7,2"
+                                                    Padding="8,2"
+                                                    Margin="6,0"
                                                     HorizontalAlignment="Center"
                                                     VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding MsiStatusLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding StatusForeground}"/>
+                                                <TextBlock Text="{Binding MsiStatusLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding StatusForeground}" HorizontalAlignment="Center"/>
                                             </Border>
-                                            <TextBlock Grid.Column="3" Text="{Binding PriorityLabel}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3" MinWidth="74" Text="{Binding PriorityLabel}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -629,7 +619,7 @@
 
             <TextBlock x:Name="TxtMaintSection"
                        Grid.Row="0"
-                       Text="{x:Static svc:Strings.MaintenanceSectionTitle}"
+                       Text="{Binding [MaintenanceSectionTitle], Source={x:Static svc:Loc.Current}}"
                        FontSize="13"
                        FontWeight="SemiBold"
                        Foreground="{StaticResource TextSecondary}"
@@ -638,7 +628,7 @@
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
                     <TextBlock x:Name="TxtMaintEmpty"
-                               Text="{x:Static svc:Strings.MaintenanceEmpty}"
+                               Text="{Binding [MaintenanceEmpty], Source={x:Static svc:Loc.Current}}"
                                FontSize="13"
                                Foreground="{StaticResource TextMuted}"
                                Visibility="Collapsed"

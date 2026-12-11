@@ -76,11 +76,11 @@ public sealed class AudioPureStereoModule : IOptimizationModule
         OptimizationBackup? bundleBackup = null,
         List<string>? proofLines = null)
     {
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         var ep = NativeAudioHelper.GetDefaultRenderEndpoint();
         if (ep is null)
-            return new OperationResult(false, "Varsayılan ses çıkış uç noktası bulunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Varsayılan ses çıkış uç noktası bulunamadı.", "Default audio output endpoint was not found."));
 
         var staged = new OptimizationBackup
         {
@@ -97,36 +97,47 @@ public sealed class AudioPureStereoModule : IOptimizationModule
         {
             NativeAudioHelper.SetDwordWithBackupRestore(ep.FxPropertiesSubKey, PropDisableSysFx, 1u);
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add($"Ses ({ep.FriendlyName}): DisableSysFx {ep.DisableSysFx?.ToString() ?? "0"} -> 1");
-            return new OperationResult(true, $"'{ep.FriendlyName}' için saf stereo ses (DisableSysFx=1) uygulandı.", BackupFilePath: savedPath);
+            proofLines?.Add(ModuleHelpers.T(
+                $"Ses ({ep.FriendlyName}): DisableSysFx {ep.DisableSysFx?.ToString() ?? "0"} -> 1",
+                $"Audio ({ep.FriendlyName}): DisableSysFx {ep.DisableSysFx?.ToString() ?? "0"} -> 1"));
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    $"'{ep.FriendlyName}' için saf stereo ses (DisableSysFx=1) uygulandı.",
+                    $"Pure stereo audio (DisableSysFx=1) applied for '{ep.FriendlyName}'."),
+                BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)
         {
-            return new OperationResult(false, "Erişim engellendi. Yönetici olarak yeniden başlatın.", RequiresElevation: true);
+            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Ses uç noktası DisableSysFx yazılamadı: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Ses uç noktası DisableSysFx yazılamadı: {ex.Message}", $"Could not write audio endpoint DisableSysFx: {ex.Message}"));
         }
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         var ep = NativeAudioHelper.GetDefaultRenderEndpoint();
         if (ep is null)
-            return new OperationResult(false, "Varsayılan ses çıkış uç noktası bulunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Varsayılan ses çıkış uç noktası bulunamadı.", "Default audio output endpoint was not found."));
 
         try
         {
             NativeAudioHelper.DeleteValueWithBackupRestore(ep.FxPropertiesSubKey, PropDisableSysFx);
-            return new OperationResult(true, $"'{ep.FriendlyName}' ses efektleri Windows varsayılanına döndürüldü.");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    $"'{ep.FriendlyName}' ses efektleri Windows varsayılanına döndürüldü.",
+                    $"Audio effects for '{ep.FriendlyName}' restored to Windows default."));
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Ses efektleri geri alınamadı: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Ses efektleri geri alınamadı: {ex.Message}", $"Could not revert audio effects: {ex.Message}"));
         }
     }
 }

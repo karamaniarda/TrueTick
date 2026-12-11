@@ -1,5 +1,40 @@
 namespace TrueTick.Services;
 
+public sealed record InitialRecommendationModuleItem(
+    string ModuleId,
+    string FallbackTitle
+);
+
+public sealed record InitialPriorityActionItem(
+    string Key,
+    string? TargetName = null,
+    int? Count = null,
+    int? CurrentHz = null,
+    int? TargetHz = null,
+    string? FallbackTitle = null,
+    string? FallbackDetail = null
+);
+
+public sealed record InitialRecommendationSnapshot(
+    DateTime CapturedAt,
+    IReadOnlyList<InitialPriorityActionItem> PriorityActions,
+    IReadOnlyList<InitialRecommendationModuleItem> ImprovableRecommendedModules
+);
+
+public sealed record SessionHistoryEntry(
+    DateTime Timestamp,
+    string Target,
+    string Summary,
+    bool Success
+);
+
+public sealed record DiagnosticReportSessionContext(
+    InitialRecommendationSnapshot? InitialRecommendations,
+    IReadOnlyList<SessionHistoryEntry> AppliedActions,
+    IReadOnlyList<SessionHistoryEntry> RevertedActions,
+    IReadOnlyList<string> RecentLogLines
+);
+
 /// <summary>
 /// Sekmeler arasında paylaşılan ince oturum katmanı.
 /// MainWindow'a bağımlı değildir; doğrudan birim testleriyle doğrulanabilir.
@@ -8,6 +43,10 @@ public sealed class AppSession
 {
     private readonly Dictionary<ModuleTier, List<string>> _cachedTierOrder = new();
     private Dictionary<string, OptimizationModuleStatus> _moduleMap = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<SessionHistoryEntry> _appliedHistory = new();
+    private readonly List<SessionHistoryEntry> _revertedHistory = new();
+    private readonly List<string> _sessionLogLines = new();
+    private readonly object _historySync = new();
 
     public AppSession()
         : this(new BackupManager())
@@ -49,6 +88,15 @@ public sealed class AppSession
     public bool IsPingingGateway { get; private set; }
     public ReBarStatus? LastReBarStatus { get; private set; }
     public IReadOnlyList<string> LastProofLines { get; private set; } = Array.Empty<string>();
+    public InitialRecommendationSnapshot? InitialRecommendations { get; private set; }
+    public IReadOnlyList<SessionHistoryEntry> AppliedHistory
+    {
+        get { lock (_historySync) return _appliedHistory.ToList(); }
+    }
+    public IReadOnlyList<SessionHistoryEntry> RevertedHistory
+    {
+        get { lock (_historySync) return _revertedHistory.ToList(); }
+    }
 
     public bool IsScanning { get; private set; }
     public bool PendingReboot { get; private set; }
@@ -76,8 +124,84 @@ public sealed class AppSession
             RebuildCachedTierOrder(Modules);
 
         Briefing = AdvisorEngine.BuildOverviewBriefing(Hardware, Modules, Elevation);
+
+        if (InitialRecommendations is null)
+        {
+            var initialModules = Modules
+                .Where(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && !m.IsHkcuLocked && m.State == ModuleState.Improvable)
+                .Select(m => new InitialRecommendationModuleItem(m.Id, m.Title))
+                .ToList();
+            var initialActions = Briefing.PriorityActions
+                .Select(a => new InitialPriorityActionItem(
+                    Key: a.Key,
+                    TargetName: a.TargetFriendlyName ?? a.TargetDeviceName,
+                    Count: a.Count,
+                    CurrentHz: a.CurrentHz,
+                    TargetHz: a.TargetHz,
+                    FallbackTitle: a.RawTitle ?? a.Title,
+                    FallbackDetail: a.RawDetail ?? a.Detail))
+                .ToList();
+            InitialRecommendations = new InitialRecommendationSnapshot(
+                CapturedAt: Hardware.ScannedAt,
+                PriorityActions: initialActions,
+                ImprovableRecommendedModules: initialModules);
+        }
+
         RaiseChanged();
     }
+
+    public void RecordAppliedAction(string target, string summary, bool success = true)
+    {
+        if (string.IsNullOrWhiteSpace(target)) return;
+        lock (_historySync)
+        {
+            _appliedHistory.Add(new SessionHistoryEntry(DateTime.Now, target, summary, success));
+        }
+    }
+
+    public void RecordRevertedAction(string target, string summary, bool success = true)
+    {
+        if (string.IsNullOrWhiteSpace(target)) return;
+        lock (_historySync)
+        {
+            _revertedHistory.Add(new SessionHistoryEntry(DateTime.Now, target, summary, success));
+        }
+    }
+
+    public void AppendSessionLogLine(string formattedLine)
+    {
+        if (string.IsNullOrWhiteSpace(formattedLine)) return;
+        lock (_historySync)
+        {
+            _sessionLogLines.Add(formattedLine);
+            if (_sessionLogLines.Count > 300)
+                _sessionLogLines.RemoveAt(0);
+        }
+    }
+
+    public void ClearSessionLogLines()
+    {
+        lock (_historySync)
+            _sessionLogLines.Clear();
+    }
+
+    public IReadOnlyList<string> GetRecentSessionLogLines(int maxLines = 60)
+    {
+        int cap = Math.Clamp(maxLines, 1, 300);
+        lock (_historySync)
+        {
+            if (_sessionLogLines.Count <= cap)
+                return _sessionLogLines.ToList();
+            return _sessionLogLines.Skip(_sessionLogLines.Count - cap).ToList();
+        }
+    }
+
+    public DiagnosticReportSessionContext BuildReportSessionContext(int maxLogLines = 60) =>
+        new(
+            InitialRecommendations: InitialRecommendations,
+            AppliedActions: AppliedHistory,
+            RevertedActions: RevertedHistory,
+            RecentLogLines: GetRecentSessionLogLines(maxLogLines));
 
     public bool TryGetModule(string moduleId, out OptimizationModuleStatus? status)
     {
@@ -239,6 +363,8 @@ public sealed class AppSession
 
     public void SetHealthProgress(SystemHealthProgress? progress)
     {
+        if (progress is not null)
+            LastHealthResult = null;
         HealthProgress = progress;
         RaiseChanged();
     }
@@ -292,6 +418,25 @@ public sealed class AppSession
     public void SetReBarStatus(ReBarStatus status)
     {
         LastReBarStatus = status;
+        RaiseChanged();
+    }
+
+    public void RefreshForLanguageChange()
+    {
+        if (Hardware is not null)
+        {
+            var refreshedMods = Engine.InspectAll(Hardware);
+            var map = new Dictionary<string, OptimizationModuleStatus>(refreshedMods.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var m in refreshedMods)
+                map[m.Id] = m;
+            Modules = refreshedMods;
+            _moduleMap = map;
+            Briefing = AdvisorEngine.BuildOverviewBriefing(Hardware, Modules, Elevation);
+            if (LastReBarStatus is not null)
+                LastReBarStatus = ProofSnapshotService.EvaluateReBarStatus(LastReBarStatus.MaxBarMemoryMb);
+            if (LastReadinessReport is not null)
+                LastReadinessReport = GameReadinessService.RunLiveCheck(Hardware, GetSelectedGame(), Elevation);
+        }
         RaiseChanged();
     }
 

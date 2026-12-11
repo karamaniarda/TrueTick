@@ -41,7 +41,15 @@ public partial class BackupsView : UserControl
         if (_session is null)
             return;
 
-        TxtBackupsPath.Text = _session.BackupManager.BackupsDirectory;
+        string? previousSelectedPath = (LstBackups.SelectedItem as BackupRowView)?.FilePath;
+
+        string dir = _session.BackupManager.BackupsDirectory;
+        string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localApp) && dir.StartsWith(localApp, StringComparison.OrdinalIgnoreCase))
+            TxtBackupsPath.Text = "%LOCALAPPDATA%" + dir[localApp.Length..];
+        else
+            TxtBackupsPath.Text = BackupManager.SanitizeProfilePath(dir);
+
         var list = _session.BackupManager.ListBackups()
             .Select(b => new BackupRowView(
                 FilePath: b.FilePath,
@@ -50,7 +58,7 @@ public partial class BackupsView : UserControl
                 SubtleSubtitle: b.ModuleId is "recommended_bundle" or "profile_bundle" or "drift_repair_bundle"
                     ? $"{b.ModuleTitle} • {b.FileName}"
                     : b.FileName,
-                MetaText: $"{b.ItemCount} kayıt • {b.CreatedAt:dd.MM.yyyy HH:mm}"))
+                MetaText: Strings.BackupsRowMetaFormat(b.ItemCount, b.CreatedAt)))
             .ToList();
 
         bool anyBusy = _session.BusyModuleId is not null;
@@ -63,7 +71,24 @@ public partial class BackupsView : UserControl
         {
             LstBackupDiff.ItemsSource = null;
             TxtBackupDiffHeader.Text = Strings.BackupsPreviewEmpty;
+            return;
         }
+
+        if (!string.IsNullOrWhiteSpace(previousSelectedPath))
+        {
+            var match = list.FirstOrDefault(r => string.Equals(r.FilePath, previousSelectedPath, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                LstBackups.SelectedItem = match;
+                var diffs = _session.BackupManager.InspectBackupDiff(match.FilePath);
+                LstBackupDiff.ItemsSource = diffs;
+                TxtBackupDiffHeader.Text = Strings.BackupsPreviewHeaderFormat(match.ReadableModules, diffs.Count);
+                return;
+            }
+        }
+
+        LstBackupDiff.ItemsSource = null;
+        TxtBackupDiffHeader.Text = Strings.BackupsPreviewSelect;
     }
 
     private void LstBackups_SelectionChanged(object sender, SelectionChangedEventArgs e)

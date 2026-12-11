@@ -61,9 +61,9 @@ public partial class OverviewView : UserControl
 
         TxtCpuName.Text = hw.CpuName;
         TxtCpuCoreBadge.Text = ViewPresentationHelper.FormatReadableCpuBadge(hw);
-        TxtCpuCoresLine.Text = $"{hw.PhysicalCores} fiziksel çekirdek • {hw.LogicalProcessors} izlek • {hw.TopologyLabel}";
+        TxtCpuCoresLine.Text = Strings.OverviewCpuCoresLineFormat(hw.PhysicalCores, hw.LogicalProcessors, hw.TopologyLabel);
 
-        TxtGpuTopologyBadge.Text = hw.GpuTopologyBadge;
+        TxtGpuTopologyBadge.Text = ModuleLocalization.TranslateTopologyLabel(hw.GpuTopologyBadge);
         if (hw.GpuDevices.Count > 0)
         {
             LstGpuDevices.ItemsSource = hw.GpuDevices.Select(g =>
@@ -75,36 +75,38 @@ public partial class OverviewView : UserControl
         }
         else
         {
-            LstGpuDevices.ItemsSource = new[] { new GpuCardItemView("Grafik bağdaştırıcısı okunamadı", "—") };
+            LstGpuDevices.ItemsSource = new[] { new GpuCardItemView(Strings.OverviewGpuUnavailable, "—") };
         }
 
-        TxtRamTotal.Text = hw.Memory.CapacityDisplay;
+        TxtRamTotal.Text = ModuleLocalization.TranslateRamSummary(hw.Memory);
         TxtRamUsage.Text = hw.Memory.TotalGb > 0
-            ? $"{hw.Memory.UsedGb:0.#} / {hw.Memory.TotalGb:0.#} GB (%{hw.Memory.UsedPercent})"
-            : "Okunamadı";
+            ? (LocalizationService.IsEnglish
+                ? $"{hw.Memory.UsedGb:0.#} / {hw.Memory.TotalGb:0.#} GB ({hw.Memory.UsedPercent}%)"
+                : $"{hw.Memory.UsedGb:0.#} / {hw.Memory.TotalGb:0.#} GB (%{hw.Memory.UsedPercent})")
+            : Strings.ProofUnavailable;
         PbRamUsage.Value = Math.Clamp(hw.Memory.UsedPercent, 0, 100);
         PbRamUsage.Foreground = (Brush)FindResource(hw.Memory.UsedPercent >= 75 ? "StatusWarnFg" : "AccentBrush");
-        TxtRamSpeedSlots.Text = hw.Memory.SpeedAndSlotSummary;
+        TxtRamSpeedSlots.Text = ModuleLocalization.TranslateRamSpeedSlots(hw.Memory);
 
         TxtDiskInterface.Text = hw.StorageC.InterfaceType;
         TxtDiskModel.Text = hw.StorageC.ModelName;
         PbDiskUsage.Value = Math.Clamp(hw.StorageC.UsedPercent, 0, 100);
         PbDiskUsage.Foreground = (Brush)FindResource(hw.StorageC.UsedPercent >= 85 ? "StatusWarnFg" : "AccentBrush");
         TxtDiskSpace.Text = hw.StorageC.TotalGb > 0
-            ? $"{hw.StorageC.FreeGb:0.#} / {hw.StorageC.TotalGb:0.#} GB boş (%{hw.StorageC.UsedPercent})"
-            : "Okunamadı";
+            ? Strings.OverviewDiskSpaceFormat(hw.StorageC.FreeGb, hw.StorageC.TotalGb, hw.StorageC.UsedPercent)
+            : Strings.ProofUnavailable;
 
         TxtOsVersion.Text = hw.OsInfo.WindowsVersionLabel;
-        TxtDeviceAndPower.Text = $"{hw.DeviceTypeLabel} • Güç: {hw.ActivePowerSchemeName}";
-        TxtUptime.Text = $"Açık: {hw.OsInfo.UptimeFormatted}";
+        TxtDeviceAndPower.Text = Strings.OverviewDevicePowerFormat(hw.DeviceTypeLabel, hw.ActivePowerSchemeName);
+        TxtUptime.Text = Strings.OverviewUptimeFormat(hw.OsInfo.UptimeFormatted);
 
         TxtNetworkLine.Text = hw.Network.IsConnected
             ? $"{hw.Network.ConnectionType} • {hw.Network.LinkSpeedLabel}"
-            : "Ağ bağlantısı yok";
+            : Strings.OverviewNoNetwork;
         TxtDisplaysInline.Text = hw.Displays.Count > 0
             ? string.Join(" | ", hw.Displays.Select(d => $"{d.Width}x{d.Height}@{d.CurrentHz}Hz"))
-            : "Ekran okunamadı";
-        TxtStartupLine.Text = $"Başlangıç: {hw.StartupAppCount}";
+            : Strings.OverviewNoDisplay;
+        TxtStartupLine.Text = Strings.OverviewStartupCountFormat(hw.StartupAppCount);
 
         var (ready, total) = _session.GetSafeBaselineProgress();
         TxtOverviewBaseline.Text = Strings.BaselineProgressFormat(ready, total);

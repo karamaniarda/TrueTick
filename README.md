@@ -6,18 +6,20 @@ TrueTick is a lightweight Windows 11 (`x64`) desktop and CLI tool that inspects 
 
 Built on `.NET 10` and `WPF` with **zero external NuGet packages**.
 
-**[Download TrueTick.exe (`v1.1.1`, 62.01 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.1.1/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.1.1)
+**[Download TrueTick.exe (`v1.2.0`, 62.18 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.0/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.0)
 
 ---
 
-## What's New in v1.1.1
+## What's New in v1.2.0
 
-* **Field-safety fixes:** NVIDIA Instant Replay is no longer disrupted (`DwmDvrEnabledV1` untouched); desktop AMD iGPU `EnableUlps` guard; desktop PCs no longer auto-recommend background-app GPU routing.
-* **Never loosens strict settings:** `AllowTelemetry = 0` stays `0`, and services already `Disabled (4)` are never relaxed to `Manual (3)`.
-* **Hardware support:** Intel NIC EEE keys, BitLocker status codes 5–8, Logitech G HUB detection, homogeneous-CPU core-parking handling.
-* **Single-instance lock** (`Mutex`) and safer temp cleanup (skips `.NET` extraction folders and the running app directory).
-* **Simpler UI:** sharper logo, plain-language cards, `Pakette` / `Manuel` distinction, 3-section `ⓘ` details, "Safe Baseline" progress bar, clickable bottleneck cards and a post-action summary bar.
-* **29/29** deterministic tests pass.
+* **5-Tab Modular Architecture (`Overview · Optimizations · Game · Maintenance · Backups`):** Dedicated `UserControl` per tab, shared `AppSession`, unified `SafeAsync` error wrapper, and centralized bilingual `Strings` / `Loc` / `ModuleLocalization` tables.
+* **Live TR ↔ EN Language Switch:** Instant Turkish/English switching from the top bar with atomic persistence (`%LOCALAPPDATA%\TrueTick\language.json`) covering UI, all 20 modules, activity logs, backups, and exported reports.
+* **Reflexive Advisor (`AdvisorEngine`) & One-Click Display Hz Fix:** Personalized Overview briefing with up to 3 priority actions, collapsed *"Not needed for your system (N)"* section, and `CDS_TEST` + 15-second auto-reverting display refresh rate fix (hidden on battery).
+* **Game Tab & Game Lab:** Local manifest scanner for Steam, Epic, Riot, EA, and Battle.net (~25 competitive titles catalog + folder/manual `.exe` add + hybrid GPU routing), ~200 ms read-only *"Game Ready?"* 7-point check (zero third-party `Process.Kill`), 5s Raw Input (`WM_INPUT`) mouse polling/jitter test, live `NtQueryTimerResolution`, and local gateway (modem) ping/jitter.
+* **Maintenance Tab:** Backup-protected `StartupApproved` Startup Auditor (critical driver/security/OEM guards + read-only Scheduled Tasks), 2-tier System Health (`DISM /CheckHealth`, cancellable `sfc /verifyonly`, corruption-gated non-cancellable `DISM /RestoreHealth` → `sfc /scannow` with restore point attempt & close protection), and strictly read-only PCIe MSI Mode diagnostics.
+* **Deterministic Proof & Anonymous Reports (`TT_YYMMDD_HHmm_LXXXX.md`):** `cfgmgr32.dll` PCIe BAR ReBAR/HPET/TRIM/Timer proof view, first-launch/upgrade welcome promise, deterministic anonymous hardware-code report filename (`LXXXX` / `DXXXX`), high-efficiency TR/EN summary & module tables, session history, and extended privacy masking (`%USERPROFILE%`, `<USER>`, `<PC>`, `<SID>`, 8.3 short paths, cross-account desktop user).
+* **Cross-Account Elevation Hardening & `TaskbarDa` Machine Policy:** Official `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` primary Widgets policy; cross-account elevated sessions lock all `HKCU` / user-profile (`SafeTempCleanup`, `games_config.json`, `JsonFileEntries`) mutations and restores.
+* **60/60** isolated deterministic tests pass.
 
 ---
 
@@ -26,7 +28,7 @@ Built on `.NET 10` and `WPF` with **zero external NuGet packages**.
 * **Open, apply, close:** Leaves no background process, daemon, Windows service, scheduled task, or startup entry behind. Drift detection runs on-demand when you open the app.
 * **No hooks or anti-cheat conflicts:** Never calls `OpenProcess`, loads kernel drivers, alters `HVCI/VBS`, edits game `.ini`/`.cfg` files, deletes shader caches (`DXCache`/`D3DSCache`), or writes `MSISupported=1` to PCI audio controllers. Audio settings (`DisableSysFx`) use `SeBackupPrivilege` / `SeRestorePrivilege` without altering `TrustedInstaller` ACLs.
 * **Atomic, multi-type reversibility:** Captures all Registry value kinds (`DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`) plus `PowerCfg`, `ServiceStartType`, `ScheduledTask`, and `JsonFile` entries into `%LOCALAPPDATA%\TrueTick\Backups\`. Backups are committed atomically only after a verified mutation, and `RestoreAll` preserves your currently active power plan.
-* **No telemetry:** Nothing leaves your machine. Exported Markdown reports (`TrueTick_Teshis_<Tag>_yyyyMMdd_HHmm.md`) strip `%USERPROFILE%`, path-bounded usernames, and machine names without corrupting technical words like `Pro` or `AMD`.
+* **No telemetry:** Nothing leaves your machine. Exported Markdown reports (`TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX`) use a one-way SHA-256 anonymous hardware code and strip `%USERPROFILE%`, path-bounded usernames, 8.3 short paths, Windows SIDs (`<SID>`), cross-account desktop usernames, and machine names without corrupting technical words like `Pro` or `AMD`.
 
 ---
 
@@ -39,7 +41,7 @@ TrueTick reads system state directly via Win32 P/Invoke (`powrprof.dll`, `cfgmgr
 * Physical GPUs, driver versions/dates, VRAM capacity (`>= 6 GB` HAGS gate), AMD `8050S`/`8060S`/`R7` APU iGPU recognition, and `cfgmgr32.dll` PCIe link width drop (desktop `< MaxLinkWidth`; laptops ignore normal `x8` and flag `<= x4`)
 * Direct `\\.\C:` `IOCTL_STORAGE_QUERY_PROPERTY` NVMe/SSD verification, TRIM (`DisableDeleteNotification`), and forced HPET (`useplatformclock`) checks
 * Power source (`AC`/Battery & Energy Saver) awareness (`Battery 60 Hz` as info vs `AC 60 Hz` as warning), `eDP`/`LVDS` internal panel labeling, MPO-aware Mixed-Hz multi-monitor info, `Uptime > 5 days` Fast Startup warning, and Default-Gateway physical network selection filtering out VPN/virtual adapters (`WireGuard`, `TAP`, `Radmin`, `Tailscale`, `ZeroTier`, `VMware`, `VirtualBox`, `Npcap`, `vEthernet`)
-* Fixed-size (`1020×640`) obsidian dark UI (`WindowChrome`, top tabs, zero-scroll 2-column symmetric cards, and non-shifting `ⓘ` detail/log/proof overlays)
+* Fixed-size (`1020×640`) obsidian dark UI (`WindowChrome`, 5 top tabs, live TR ↔ EN toggle, scrollable tab content, and non-shifting `ⓘ` detail/log/proof overlays)
 
 ---
 
@@ -94,29 +96,22 @@ Export and import privacy-clean `.truetick.json` profiles (module IDs + optional
 Requirements: Windows 11 (`x64`) and the `.NET 10 SDK`.
 
 ```powershell
-# Build solution (0 errors, 0 warnings) and run all 29 deterministic tests
-dotnet build TrueTick.sln -c Release
+# Build solution (0 errors, 0 warnings) and run all 60 deterministic tests
+dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
-# Publish a self-contained single-file binary
-dotnet publish src/TrueTick/TrueTick.csproj -c Release -r win-x64 `
-  --self-contained true `
-  -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true `
-  -p:EnableCompressionInSingleFile=true `
-  -p:DebugType=none `
-  -p:DebugSymbols=false `
-  -o dist/TrueTick_v1.1.1_Portable
+# Publish a self-contained single-file binary (compressed profile)
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.0_Portable
 ```
 
 ---
 
-## Download & Checksum (`v1.1.1`)
+## Download & Checksum (`v1.2.0`)
 
-Grab `TrueTick.exe` from the [Releases](https://github.com/karamaniarda/TrueTick/releases/tag/v1.1.1) page. Since the open-source binary isn't signed with a commercial certificate, Windows SmartScreen may show a warning on first run; verify the file hash before launching or build from source above.
+Grab `TrueTick.exe` from the [Releases](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.0) page. Since the open-source binary isn't signed with a commercial certificate, Windows SmartScreen may show a warning on first run; verify the file hash before launching or build from source above.
 
-* **File:** `TrueTick.exe` (`win-x64`, self-contained, `62.01 MB`)
-* **SHA-256:** `7E7F9EFC096AB165625E112D9099E538892EB9848D77F888CE029E154AF7BDC2`
+* **File:** `TrueTick.exe` (`win-x64`, self-contained, `62.18 MB`)
+* **SHA-256:** `697075D0C7DB7131A73440C23A7B3EA9A28A6579D815A811A62066014BE48C35`
 
 ---
 

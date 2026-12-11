@@ -113,10 +113,15 @@ public partial class ThemedDialog : Window
         Window? owner,
         string title,
         string message,
-        string confirmText = "Onayla",
-        string cancelText = "İptal")
+        string? confirmText = null,
+        string? cancelText = null)
     {
-        var dlg = new ThemedDialog(title, message, confirmText, cancelText, isError: false);
+        var dlg = new ThemedDialog(
+            title,
+            message,
+            confirmText ?? TrueTick.Services.Strings.DialogConfirmDefault,
+            cancelText ?? TrueTick.Services.Strings.DialogCancelDefault,
+            isError: false);
         AttachOwner(dlg, owner);
         dlg.ShowDialog();
         return dlg.Confirmed;
@@ -155,9 +160,9 @@ public partial class ThemedDialog : Window
         return (dlg.Confirmed, dlg.TimedOut);
     }
 
-    public static void ShowError(Window? owner, string title, string message, string okText = "Tamam")
+    public static void ShowError(Window? owner, string title, string message, string? okText = null)
     {
-        var dlg = new ThemedDialog(title, message, okText, secondaryText: null, isError: true);
+        var dlg = new ThemedDialog(title, message, okText ?? TrueTick.Services.Strings.DialogOkDefault, secondaryText: null, isError: true);
         AttachOwner(dlg, owner);
         dlg.ShowDialog();
     }

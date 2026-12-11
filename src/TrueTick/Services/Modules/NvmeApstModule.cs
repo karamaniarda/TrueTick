@@ -71,11 +71,11 @@ public sealed class NvmeApstModule : IOptimizationModule
         OptimizationBackup? bundleBackup = null,
         List<string>? proofLines = null)
     {
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
         if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, "Aktif güç planı GUID'i okunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
         int? idle = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeIdleTimeout);
         int? pri = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmePrimaryLatency);
@@ -121,22 +121,25 @@ public sealed class NvmeApstModule : IOptimizationModule
         }
 
         if (written == 0)
-            return new OperationResult(false, "NVMe APST güç parametreleri yazılamadı (desteklenmiyor veya erişim reddedildi).");
+            return new OperationResult(false, ModuleHelpers.T("NVMe APST güç parametreleri yazılamadı (desteklenmiyor veya erişim reddedildi).", "Could not write NVMe APST power parameters (unsupported or access denied)."));
 
         ModuleHelpers.ReactivatePowerScheme(scheme);
         ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
         proofLines?.Add($"NVMe APST (AC): {idle?.ToString() ?? "?"}/{pri?.ToString() ?? "?"}/{sec?.ToString() ?? "?"} ms -> 0/0/0 ms");
-        return new OperationResult(true, "NVMe APST priz (AC) gecikme değerleri 0 ms olarak ayarlandı.", BackupFilePath: savedPath);
+        return new OperationResult(
+            true,
+            ModuleHelpers.T("NVMe APST priz (AC) gecikme değerleri 0 ms olarak ayarlandı.", "NVMe APST AC latency values set to 0 ms."),
+            BackupFilePath: savedPath);
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
         if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, "Aktif güç planı GUID'i okunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
         // True clean Windows 11 defaults: Idle=200ms, Primary=15ms, Secondary=100ms
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeIdleTimeout, 200);
@@ -144,6 +147,8 @@ public sealed class NvmeApstModule : IOptimizationModule
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeSecondaryLatency, 100);
         ModuleHelpers.ReactivatePowerScheme(scheme);
 
-        return new OperationResult(true, "NVMe APST ayarları temiz Windows 11 varsayılanlarına (200/15/100 ms) döndürüldü.");
+        return new OperationResult(
+            true,
+            ModuleHelpers.T("NVMe APST ayarları temiz Windows 11 varsayılanlarına (200/15/100 ms) döndürüldü.", "NVMe APST settings restored to clean Windows 11 defaults (200/15/100 ms)."));
     }
 }

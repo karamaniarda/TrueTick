@@ -130,18 +130,18 @@ public sealed class HybridCpuEppModule : IOptimizationModule
         OptimizationBackup? bundleBackup = null,
         List<string>? proofLines = null)
     {
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
         if (!hw.IsHetero)
-            return new OperationResult(false, "Bu modül yalnızca hibrit (P-Core/E-Core) işlemcilerde uygulanabilir.");
+            return new OperationResult(false, ModuleHelpers.T("Bu modül yalnızca hibrit (P-Core/E-Core) işlemcilerde uygulanabilir.", "This module only applies to hybrid (P-Core/E-Core) processors."));
 
         string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
         if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, "Aktif güç planı GUID'i okunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
         int? epp0 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp);
         int? epp1 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp1);
         if (!epp0.HasValue || !epp1.HasValue)
-            return new OperationResult(false, "PERFEPP / PERFEPP1 parametreleri bu sistemde okunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("PERFEPP / PERFEPP1 parametreleri bu sistemde okunamadı.", "PERFEPP / PERFEPP1 parameters could not be read on this system."));
 
         int? latEpp1 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintEpp1);
         int? latPerf1 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintPerf1);
@@ -204,22 +204,28 @@ public sealed class HybridCpuEppModule : IOptimizationModule
         }
 
         if (written == 0)
-            return new OperationResult(false, "Hibrit CPU EPP parametreleri yazılamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Hibrit CPU EPP parametreleri yazılamadı.", "Could not write Hybrid CPU EPP parameters."));
 
         ModuleHelpers.ReactivatePowerScheme(scheme);
         ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-        proofLines?.Add($"Hibrit CPU EPP: E={epp0}%->60%, P={epp1}%->20%, Class1 LatencyHint=0%/100%" + (overlayTarget is not null ? ", Overlay->Balanced" : ""));
-        return new OperationResult(true, "Hibrit CPU EPP ve P-Core gecikme ipuçları uygulandı.", BackupFilePath: savedPath);
+        proofLines?.Add(ModuleHelpers.T(
+            $"Hibrit CPU EPP: E={epp0}%->60%, P={epp1}%->20%, Class1 LatencyHint=0%/100%",
+            $"Hybrid CPU EPP: E={epp0}%->60%, P={epp1}%->20%, Class1 LatencyHint=0%/100%")
+            + (overlayTarget is not null ? ", Overlay->Balanced" : ""));
+        return new OperationResult(
+            true,
+            ModuleHelpers.T("Hibrit CPU EPP ve P-Core gecikme ipuçları uygulandı.", "Hybrid CPU EPP and P-Core latency hints applied."),
+            BackupFilePath: savedPath);
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
         if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, "Aktif güç planı GUID'i okunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp, 50);
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp1, 50);
@@ -227,6 +233,10 @@ public sealed class HybridCpuEppModule : IOptimizationModule
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintPerf1, 0);
         ModuleHelpers.ReactivatePowerScheme(scheme);
 
-        return new OperationResult(true, "Hibrit CPU EPP ve P-Core gecikme ipuçları Windows 11 varsayılanlarına döndürüldü.");
+        return new OperationResult(
+            true,
+            ModuleHelpers.T(
+                "Hibrit CPU EPP ve P-Core gecikme ipuçları Windows 11 varsayılanlarına döndürüldü.",
+                "Hybrid CPU EPP and P-Core latency hints restored to Windows 11 defaults."));
     }
 }

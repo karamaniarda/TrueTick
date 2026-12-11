@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -64,7 +65,7 @@ public sealed class OptimizationEngine
             new GlobalTimerResModule(),
             new NvidiaFvSvcModule(),
             new NetRscFlowControlModule(),
-            new Win11AiWidgetsBrakeModule(),
+            new Win11AiWidgetsBrakeModule(() => ActiveElevation),
             new DwmMpoToggleModule(),
             new DesktopCoreParkingOffModule(),
             new OsServicesFastStartupModule(),
@@ -137,12 +138,16 @@ public sealed class OptimizationEngine
             bool isDrifted = hasBackup && st.State == ModuleState.Improvable && st.Tier != ModuleTier.Maintenance;
             bool hkcuLocked = crossAccount && mod.WritesHkcu;
 
+            // Önce modülü aktif dile (TR/EN) yerelleştir; ardından farklı-hesap kilidini uygula ki
+            // EN yerelleştirme farklı-hesap uyarısını donanım uyarısıyla ezmesin.
+            var localized = ModuleLocalization.LocalizeModuleStatus(st with { HasBackup = hasBackup, IsDrifted = isDrifted });
+
             if (hkcuLocked)
             {
-                string lockWarning = string.IsNullOrWhiteSpace(st.ConflictWarning)
+                string lockWarning = string.IsNullOrWhiteSpace(localized.ConflictWarning)
                     ? Strings.CrossAccountHkcuLockReason
-                    : $"{Strings.CrossAccountHkcuLockReason} {st.ConflictWarning}";
-                st = st with
+                    : $"{Strings.CrossAccountHkcuLockReason} {localized.ConflictWarning}";
+                localized = localized with
                 {
                     AutoRecommended = false,
                     ConflictWarning = lockWarning,
@@ -150,7 +155,7 @@ public sealed class OptimizationEngine
                 };
             }
 
-            results.Add(st with { HasBackup = hasBackup, IsDrifted = isDrifted });
+            results.Add(localized);
         }
 
         return results;
@@ -181,14 +186,15 @@ public sealed class OptimizationEngine
     public OperationResult Apply(string moduleId, HardwareSnapshot hw)
     {
         if (!_moduleMap.TryGetValue(moduleId, out var mod))
-            return new OperationResult(false, $"Bilinmeyen modül: {moduleId}");
+            return new OperationResult(false, Strings.EngineUnknownModuleFormat(moduleId));
 
+        string displayTitle = ModuleLocalization.TranslateModuleTitle(mod.Id, mod.Title);
         if (mod.WritesHkcu && IsCrossAccountElevated)
-            return new OperationResult(false, Strings.CrossAccountHkcuBlockedMessage(mod.Title), RequiresElevation: false);
+            return new OperationResult(false, Strings.CrossAccountHkcuBlockedMessage(displayTitle), RequiresElevation: false);
 
         bool isAdmin = IsAdministrator();
         if (mod.RequiresAdmin && !isAdmin)
-            return new OperationResult(false, $"'{mod.Title}' için Yönetici yetkisi gerekir.", RequiresElevation: true);
+            return new OperationResult(false, Strings.EngineModuleAdminRequiredFormat(displayTitle), RequiresElevation: true);
 
         string? rpNote = mod.RequiresAdmin ? _backupManager.TryCreateDailyRestorePoint(isAdmin) : null;
         var proof = new List<string>();
@@ -203,10 +209,11 @@ public sealed class OptimizationEngine
     public OperationResult Revert(string moduleId, HardwareSnapshot hw)
     {
         if (!_moduleMap.TryGetValue(moduleId, out var mod))
-            return new OperationResult(false, $"Bilinmeyen modül: {moduleId}");
+            return new OperationResult(false, Strings.EngineUnknownModuleFormat(moduleId));
 
+        string displayTitle = ModuleLocalization.TranslateModuleTitle(mod.Id, mod.Title);
         if (mod.WritesHkcu && IsCrossAccountElevated)
-            return new OperationResult(false, Strings.CrossAccountHkcuBlockedMessage(mod.Title), RequiresElevation: false);
+            return new OperationResult(false, Strings.CrossAccountHkcuBlockedMessage(displayTitle), RequiresElevation: false);
 
         return mod.Revert(hw, _backupManager, IsAdministrator());
     }
@@ -228,7 +235,7 @@ public sealed class OptimizationEngine
             bool anyLocked = statuses.Any(m => m.Tier == ModuleTier.Recommended && m.IsHkcuLocked && m.State == ModuleState.Improvable);
             if (anyLocked)
                 return new OperationResult(false, Strings.CrossAccountBundleWarning, RequiresElevation: false);
-            return new OperationResult(true, "Tüm donanıma uygun önerilen modüller zaten optimal durumda.");
+            return new OperationResult(true, Strings.EngineAllRecommendedOptimal);
         }
 
         bool isAdmin = IsAdministrator();
@@ -237,7 +244,7 @@ public sealed class OptimizationEngine
         {
             return new OperationResult(
                 false,
-                "Önerilen optimizasyon paketini uygulamak için Yönetici yetkisi gerekir.",
+                Strings.EngineRecommendedAdminRequired,
                 RequiresElevation: true);
         }
 
@@ -245,7 +252,7 @@ public sealed class OptimizationEngine
         var bundleBackup = new OptimizationBackup
         {
             ModuleId = "recommended_bundle",
-            ModuleTitle = $"Önerilenler Paketi ({targets.Count} modül)",
+            ModuleTitle = Strings.EngineBundleRecommendedTitleFormat(targets.Count),
             CreatedAt = DateTime.Now,
             RequiresAdmin = anyRequiresAdmin
         };
@@ -267,8 +274,8 @@ public sealed class OptimizationEngine
             : null;
 
         string msg = errors.Count == 0
-            ? $"{okCount} önerilen modül başarıyla uygulandı."
-            : $"{okCount}/{targets.Count} modül uygulandı; bazı uyarılar: {string.Join(" | ", errors)}";
+            ? Strings.EngineRecommendedAppliedFormat(okCount)
+            : Strings.EngineRecommendedPartialFormat(okCount, targets.Count, string.Join(" | ", errors));
 
         return new OperationResult(
             Success: okCount > 0 && errors.Count == 0,
@@ -285,7 +292,7 @@ public sealed class OptimizationEngine
         {
             if (IsCrossAccountElevated && statuses.Any(m => m.IsDrifted && m.IsHkcuLocked))
                 return new OperationResult(false, Strings.CrossAccountBundleWarning, RequiresElevation: false);
-            return new OperationResult(true, "Sürüklenen ayar bulunmadı.");
+            return new OperationResult(true, Strings.EngineNoDriftFound);
         }
 
         bool isAdmin = IsAdministrator();
@@ -293,14 +300,14 @@ public sealed class OptimizationEngine
         {
             return new OperationResult(
                 false,
-                "Sürüklenen ayarları onarmak için Yönetici yetkisi gerekir.",
+                Strings.EngineDriftAdminRequired,
                 RequiresElevation: true);
         }
 
         var bundle = new OptimizationBackup
         {
             ModuleId = "drift_repair_bundle",
-            ModuleTitle = $"Drift Onarımı ({drifted.Count} modül)",
+            ModuleTitle = Strings.EngineBundleDriftTitleFormat(drifted.Count),
             CreatedAt = DateTime.Now,
             RequiresAdmin = drifted.Any(d => d.RequiresAdmin)
         };
@@ -317,7 +324,7 @@ public sealed class OptimizationEngine
         string? savedPath = bundle.TotalEntryCount > 0 ? _backupManager.SaveBackup(bundle) : null;
         return new OperationResult(
             Success: okCount > 0,
-            Message: $"{okCount}/{drifted.Count} sürüklenen modül tek tıkla yeniden hizalandı.",
+            Message: Strings.EngineDriftRepairedFormat(okCount, drifted.Count),
             BackupFilePath: savedPath,
             ProofSummaryLines: proof);
     }
@@ -325,7 +332,7 @@ public sealed class OptimizationEngine
     public OperationResult ApplyProfile(TrueTickProfile profile, HardwareSnapshot hw)
     {
         if (!ProfileManager.TryValidate(profile, RegisteredModuleIds, out string err))
-            return new OperationResult(false, $"Geçersiz profil: {err}");
+            return new OperationResult(false, Strings.ProfileInvalidToastFormat(err));
 
         var inspected = InspectAll(hw).ToDictionary(m => m.Id, StringComparer.OrdinalIgnoreCase);
         var toApply = new List<IOptimizationModule>();
@@ -337,7 +344,7 @@ public sealed class OptimizationEngine
                 continue;
             if (mod.WritesHkcu && IsCrossAccountElevated)
             {
-                lockedTitles.Add(mod.Title);
+                lockedTitles.Add(ModuleLocalization.TranslateModuleTitle(mod.Id, mod.Title));
                 continue;
             }
             toApply.Add(mod);
@@ -347,7 +354,7 @@ public sealed class OptimizationEngine
         {
             if (lockedTitles.Count > 0)
                 return new OperationResult(false, Strings.CrossAccountBundleWarning, RequiresElevation: false);
-            return new OperationResult(true, "Profildeki hiçbir modül bu donanım için uygulanabilir değil.");
+            return new OperationResult(true, Strings.EngineProfileNoApplicable);
         }
 
         bool isAdmin = IsAdministrator();
@@ -356,7 +363,7 @@ public sealed class OptimizationEngine
         {
             return new OperationResult(
                 false,
-                "Bu profili uygulamak için Yönetici yetkisi gerekir.",
+                Strings.EngineProfileAdminRequired,
                 RequiresElevation: true);
         }
 
@@ -364,7 +371,7 @@ public sealed class OptimizationEngine
         var bundle = new OptimizationBackup
         {
             ModuleId = "profile_bundle",
-            ModuleTitle = $"Profil: {profile.ProfileName} ({toApply.Count} modül)",
+            ModuleTitle = Strings.EngineBundleProfileTitleFormat(profile.ProfileName, toApply.Count),
             CreatedAt = DateTime.Now,
             RequiresAdmin = anyAdmin
         };
@@ -377,13 +384,13 @@ public sealed class OptimizationEngine
         {
             var res = mod.Apply(hw, _backupManager, isAdmin, bundle, proof);
             if (res.Success) okCount++;
-            else errors.Add($"{mod.Title}: {res.Message}");
+            else errors.Add($"{ModuleLocalization.TranslateModuleTitle(mod.Id, mod.Title)}: {res.Message}");
         }
 
         string? savedPath = bundle.TotalEntryCount > 0 ? _backupManager.SaveBackup(bundle) : null;
         string msg = errors.Count == 0
-            ? $"'{profile.ProfileName}' profili uygulandı ({okCount} modül)."
-            : $"{okCount}/{toApply.Count} modül uygulandı; hatalar: {string.Join(" | ", errors)}";
+            ? Strings.EngineProfileAppliedFormat(profile.ProfileName, okCount)
+            : Strings.EngineProfilePartialFormat(okCount, toApply.Count, string.Join(" | ", errors));
 
         return new OperationResult(
             Success: okCount > 0 && errors.Count == 0,
@@ -452,17 +459,32 @@ public sealed class OptimizationEngine
         "intel", "nvidia", "radeon", "windows", "desktop", "laptop", "gaming", "power", "basic"
     };
 
+    private static readonly Regex WindowsSidRegex = new(
+        @"\bS-1-5-21-\d+-\d+-\d+(?:-\d+)?\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex ShortDosUserBackslashRegex = new(
+        @"(?<=\\Users\\)[A-Za-z0-9_!#$%&'()\-@{}~]+~\d+(?=\\|$|\s|""|'|`)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex ShortDosUserSlashRegex = new(
+        @"(?<=/Users/)[A-Za-z0-9_!#$%&'()\-@{}~]+~\d+(?=/|$|\s|""|'|`)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     internal static string SanitizeReportPrivacy(
         string text,
         string? userProfileOverride = null,
         string? userNameOverride = null,
-        string? machineNameOverride = null)
+        string? machineNameOverride = null,
+        string? interactiveUserNameOverride = null)
     {
         if (string.IsNullOrEmpty(text)) return text;
 
         string userProfile = userProfileOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string userName = userNameOverride ?? Environment.UserName;
         string machineName = machineNameOverride ?? Environment.MachineName;
+        string? interactiveUser = interactiveUserNameOverride
+            ?? (ElevationGuard.Current.IsCrossAccountElevation ? ElevationGuard.TryGetInteractiveSessionUserName() : null);
 
         // 1. Always mask full %USERPROFILE% path first (highest priority, never corrupts words)
         if (!string.IsNullOrWhiteSpace(userProfile))
@@ -473,10 +495,22 @@ public sealed class OptimizationEngine
                 text = Regex.Replace(text, Regex.Escape(fwdProfile), "%USERPROFILE%", RegexOptions.IgnoreCase);
         }
 
-        // 2. Mask userName inside path boundaries (\Users\<name>, \<name>\) or explicit user labels ("Kullanıcı: <name>")
+        // 2. Mask Windows SIDs (S-1-5-21-...) and 8.3 short DOS user profile paths (C:\Users\NAME~1\...)
+        text = WindowsSidRegex.Replace(text, "<SID>");
+        text = ShortDosUserBackslashRegex.Replace(text, "<USER>");
+        text = ShortDosUserSlashRegex.Replace(text, "<USER>");
+
+        // 3. Mask active userName and (if distinct) interactive desktop user in cross-account sessions
+        var userCandidates = new List<string>();
         if (!string.IsNullOrWhiteSpace(userName))
+            userCandidates.Add(userName.Trim());
+        if (!string.IsNullOrWhiteSpace(interactiveUser)
+            && !userCandidates.Contains(interactiveUser.Trim(), StringComparer.OrdinalIgnoreCase))
+            userCandidates.Add(interactiveUser.Trim());
+
+        foreach (string candidate in userCandidates)
         {
-            string escUser = Regex.Escape(userName);
+            string escUser = Regex.Escape(candidate);
 
             text = Regex.Replace(
                 text,
@@ -503,13 +537,13 @@ public sealed class OptimizationEngine
                 RegexOptions.IgnoreCase);
 
             // Standalone word masking ONLY for non-short, non-common usernames (>= 5 chars)
-            if (userName.Length >= 5 && !CommonTechnicalUserWords.Contains(userName))
+            if (candidate.Length >= 5 && !CommonTechnicalUserWords.Contains(candidate))
             {
                 text = Regex.Replace(text, $@"\b{escUser}\b", "<USER>", RegexOptions.IgnoreCase);
             }
         }
 
-        // 3. Mask machineName when distinct and non-common
+        // 4. Mask machineName when distinct and non-common
         if (!string.IsNullOrWhiteSpace(machineName)
             && machineName.Length >= 4
             && !CommonTechnicalUserWords.Contains(machineName))
@@ -520,54 +554,114 @@ public sealed class OptimizationEngine
         return text;
     }
 
-    public static string BuildDefaultReportFileName(HardwareSnapshot hw)
+    public static string BuildAnonymousHardwareCode(HardwareSnapshot hw)
     {
-        string rawTag = hw.IsLaptop ? "Laptop" : "Desktop";
-        if (!string.IsNullOrWhiteSpace(hw.CpuName))
-        {
-            var m = Regex.Match(hw.CpuName, @"(Ryzen(?:\s+AI)?\s+\d+|Core(?:\s+Ultra)?\s+i?\d+)", RegexOptions.IgnoreCase);
-            if (m.Success)
-            {
-                string cpuTag = Regex.Replace(m.Value, @"[^a-zA-Z0-9]+", "");
-                if (!string.IsNullOrWhiteSpace(cpuTag))
-                    rawTag = $"{rawTag}_{cpuTag}";
-            }
-        }
+        ArgumentNullException.ThrowIfNull(hw);
 
-        string safeTag = Regex.Replace(rawTag, @"[^a-zA-Z0-9_\-]", "");
-        if (string.IsNullOrWhiteSpace(safeTag)) safeTag = "PC";
-        return $"TrueTick_Teshis_{safeTag}_{DateTime.Now:yyyyMMdd_HHmm}.md";
+        string prefix = hw.IsLaptop ? "L" : "D";
+        int memGb = (int)Math.Round(hw.Memory.InstalledGb > 0 ? hw.Memory.InstalledGb : hw.Memory.TotalGb);
+        string gpus = hw.GpuDevices.Count > 0
+            ? string.Join("|", hw.GpuDevices.Select(g => (g.Name ?? string.Empty).Trim().ToUpperInvariant()).OrderBy(x => x, StringComparer.Ordinal))
+            : string.Empty;
+        string fingerprint = string.Join("||",
+            prefix,
+            (hw.CpuName ?? string.Empty).Trim().ToUpperInvariant(),
+            hw.PhysicalCores.ToString(),
+            hw.LogicalProcessors.ToString(),
+            memGb.ToString(),
+            gpus,
+            (hw.StorageC.ModelName ?? string.Empty).Trim().ToUpperInvariant());
+
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint));
+        return $"{prefix}{hash[0]:X2}{hash[1]:X2}";
+    }
+
+    public static string BuildDefaultReportFileName(HardwareSnapshot hw, DateTime? timestampOverride = null)
+    {
+        DateTime ts = timestampOverride ?? DateTime.Now;
+        string hwCode = BuildAnonymousHardwareCode(hw);
+        return $"TT_{ts:yyMMdd}_{ts:HHmm}_{hwCode}.md";
+    }
+
+    private static string EscapeMdCell(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "—";
+        return value.Replace("|", "\\|", StringComparison.Ordinal).Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
     }
 
     public string BuildDiagnosticMarkdownReport(
         HardwareSnapshot hw,
-        IReadOnlyList<OptimizationModuleStatus> modules)
+        IReadOnlyList<OptimizationModuleStatus> modules,
+        DiagnosticReportSessionContext? sessionContext = null)
     {
-        var sb = new StringBuilder();
-        sb.AppendLine($"# {AppInfo.FullTitle} — Sistem Teşhis Raporu");
-        sb.AppendLine($"- **Tarama Zamanı:** {hw.ScannedAt:dd.MM.yyyy HH:mm:ss} ({hw.ScanElapsedMs} ms)");
+        bool en = LocalizationService.IsEnglish;
+        string hwCode = BuildAnonymousHardwareCode(hw);
+        var (readyBaseline, totalBaseline) = CalculateSafeBaselineProgress(modules);
+        int driftedCount = modules.Count(m => m.IsDrifted && m.Tier != ModuleTier.Maintenance && !m.IsHkcuLocked);
+
         string roleLabel = IsCrossAccountElevated
-            ? "Yönetici (Farklı Hesap — HKCU Kilitli)"
-            : (IsAdministrator() ? "Yönetici (Admin)" : "Standart Kullanıcı");
-        sb.AppendLine($"- **Yetki Seviyesi:** {roleLabel}");
-        sb.AppendLine($"- **Cihaz & Güç:** {hw.DeviceTypeLabel} • Plan: {hw.ActivePowerSchemeName} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}");
-        sb.AppendLine($"- **İşletim Sistemi:** {hw.OsInfo.WindowsVersionLabel} • Çalışma Süresi: {hw.OsInfo.UptimeFormatted}");
+            ? (en ? "Administrator (Different Account — HKCU Locked)" : "Yönetici (Farklı Hesap — HKCU Kilitli)")
+            : (IsAdministrator() ? (en ? "Administrator" : "Yönetici (Admin)") : (en ? "Standard User" : "Standart Kullanıcı"));
+
         var rebar = ProofSnapshotService.DetectPrimaryGpuReBar(hw);
         var timer = GameLabService.QueryTimerResolution();
         string timerSummary = timer.IsSupported
             ? $"{timer.CurrentMs:0.###} ms ({timer.MaxMs:0.###}–{timer.MinMs:0.###} ms)"
             : Strings.ProofUnavailable;
-        sb.AppendLine($"- **Güvenlik & Depolama Bayrakları:** HVCI: {hw.HvciStatus} | BitLocker: {hw.BitLockerStatus} | TRIM: {(hw.IsTrimEnabled ? "Açık" : "Kapalı")} | Zorlanmış HPET: {(hw.IsHpetForced ? "Evet (Uyarı)" : "Hayır")} | ReBAR: {rebar.DisplayLabel} | Timer: {timerSummary}");
 
-        string oemText = hw.OemSuites.Count > 0 ? string.Join(", ", hw.OemSuites) : "Yok";
-        string audioText = hw.AudioSuites.Count > 0 ? string.Join(", ", hw.AudioSuites) : "Yok";
-        sb.AppendLine($"- **Tespit Edilen OEM / Ses Paketleri:** OEM: {oemText} | Ses: {audioText}");
+        string oemText = hw.OemSuites.Count > 0 ? string.Join(", ", hw.OemSuites) : (en ? "None" : "Yok");
+        string audioText = hw.AudioSuites.Count > 0 ? string.Join(", ", hw.AudioSuites) : (en ? "None" : "Yok");
+        string baselineCell = driftedCount > 0
+            ? (en ? $"{readyBaseline}/{totalBaseline} Ready ({driftedCount} drifted)" : $"{readyBaseline}/{totalBaseline} Hazır ({driftedCount} sürüklenmiş)")
+            : (en ? $"{readyBaseline}/{totalBaseline} Ready" : $"{readyBaseline}/{totalBaseline} Hazır");
+
+        var sb = new StringBuilder();
+        sb.AppendLine(en ? $"# {AppInfo.FullTitle} — System Diagnostic Report" : $"# {AppInfo.FullTitle} — Sistem Teşhis Raporu");
         sb.AppendLine();
 
-        sb.AppendLine("## Donanım Kimliği");
-        sb.AppendLine($"- **İşlemci:** {hw.CpuName} ({hw.PhysicalCores}C / {hw.LogicalProcessors}T, {hw.TopologyLabel})");
-        sb.AppendLine($"- **Bellek (RAM):** {hw.Memory.CapacityDisplay} • Kullanım: {hw.Memory.UsedGb:0.#}/{hw.Memory.TotalGb:0.#} GB (%{hw.Memory.UsedPercent}) • {hw.Memory.SpeedAndSlotSummary}");
-        sb.AppendLine($"- **Ekran Kartları ({hw.GpuTopologyBadge}):**");
+        // 1. Kompakt Özet Tablosu
+        sb.AppendLine(en ? "| Field | Value |" : "| Alan | Değer |");
+        sb.AppendLine("| --- | --- |");
+        sb.AppendLine(en
+            ? $"| Version | `{AppInfo.DisplayVersion}` |"
+            : $"| Sürüm | `{AppInfo.DisplayVersion}` |");
+        sb.AppendLine(en
+            ? $"| Device Code | `{hwCode}` |"
+            : $"| Cihaz Kodu | `{hwCode}` |");
+        sb.AppendLine(en
+            ? $"| Scan | {hw.ScannedAt:yyyy-MM-dd HH:mm:ss} ({hw.ScanElapsedMs} ms) |"
+            : $"| Tarama | {hw.ScannedAt:dd.MM.yyyy HH:mm:ss} ({hw.ScanElapsedMs} ms) |");
+        sb.AppendLine(en
+            ? $"| Privilege | {EscapeMdCell(roleLabel)} |"
+            : $"| Yetki | {EscapeMdCell(roleLabel)} |");
+        sb.AppendLine(en
+            ? $"| Device & Power | {EscapeMdCell($"{ModuleLocalization.TranslateDeviceTypeLabel(hw.DeviceTypeLabel)} • Plan: {hw.ActivePowerSchemeName} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}")} |"
+            : $"| Cihaz & Güç | {EscapeMdCell($"{hw.DeviceTypeLabel} • Plan: {hw.ActivePowerSchemeName} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}")} |");
+        sb.AppendLine(en
+            ? $"| OS | {EscapeMdCell($"{hw.OsInfo.WindowsVersionLabel} • Uptime: {ModuleLocalization.TranslateUptime(hw.OsInfo.UptimeFormatted)}")} |"
+            : $"| OS | {EscapeMdCell($"{hw.OsInfo.WindowsVersionLabel} • Çalışma Süresi: {hw.OsInfo.UptimeFormatted}")} |");
+        sb.AppendLine(en
+            ? $"| Safe Baseline | {EscapeMdCell(baselineCell)} |"
+            : $"| Güvenli Temel | {EscapeMdCell(baselineCell)} |");
+        sb.AppendLine(en
+            ? $"| Security / ReBAR / Timer | {EscapeMdCell($"HVCI: {ModuleLocalization.TranslateSecurityFlag(hw.HvciStatus)} • BitLocker: {ModuleLocalization.TranslateSecurityFlag(hw.BitLockerStatus)} • TRIM: {(hw.IsTrimEnabled ? "On" : "Off")} • HPET: {(hw.IsHpetForced ? "Forced (Warn)" : "Default")} • ReBAR: {rebar.DisplayLabel} • Timer: {timerSummary}")} |"
+            : $"| Güvenlik / ReBAR / Timer | {EscapeMdCell($"HVCI: {hw.HvciStatus} • BitLocker: {hw.BitLockerStatus} • TRIM: {(hw.IsTrimEnabled ? "Açık" : "Kapalı")} • HPET: {(hw.IsHpetForced ? "Zorlanmış (Uyarı)" : "Varsayılan")} • ReBAR: {rebar.DisplayLabel} • Timer: {timerSummary}")} |");
+        sb.AppendLine(en
+            ? $"| OEM / Audio | {EscapeMdCell($"OEM: {oemText} • Audio: {audioText}")} |"
+            : $"| OEM / Ses | {EscapeMdCell($"OEM: {oemText} • Ses: {audioText}")} |");
+        sb.AppendLine();
+
+        // 2. Donanım Profili
+        sb.AppendLine(en ? "## Hardware Profile" : "## Donanım Kimliği");
+        sb.AppendLine(en
+            ? $"- **Processor:** {hw.CpuName} ({hw.PhysicalCores}C / {hw.LogicalProcessors}T, {ModuleLocalization.TranslateTopologyLabel(hw.TopologyLabel)})"
+            : $"- **İşlemci:** {hw.CpuName} ({hw.PhysicalCores}C / {hw.LogicalProcessors}T, {hw.TopologyLabel})");
+        sb.AppendLine(en
+            ? $"- **Memory (RAM):** {ModuleLocalization.TranslateRamSummary(hw.Memory)} • Usage: {hw.Memory.UsedGb:0.#}/{hw.Memory.TotalGb:0.#} GB ({hw.Memory.UsedPercent}%) • {ModuleLocalization.TranslateRamSpeedSlots(hw.Memory)}"
+            : $"- **Bellek (RAM):** {hw.Memory.CapacityDisplay} • Kullanım: {hw.Memory.UsedGb:0.#}/{hw.Memory.TotalGb:0.#} GB (%{hw.Memory.UsedPercent}) • {hw.Memory.SpeedAndSlotSummary}");
+        sb.AppendLine(en
+            ? $"- **Graphics ({ModuleLocalization.TranslateTopologyLabel(hw.GpuTopologyBadge)}):**"
+            : $"- **Ekran Kartları ({hw.GpuTopologyBadge}):**");
         foreach (var g in hw.GpuDevices)
         {
             string vram = g.VramGb > 0 ? $" • {g.VramGb:0.#} GB VRAM" : "";
@@ -575,46 +669,161 @@ public sealed class OptimizationEngine
                 ? $" • PCIe x{g.PcieCurrentLinkWidth}/x{g.PcieMaxLinkWidth}" : "";
             sb.AppendLine($"  - {g.Summary}{vram}{pcie}");
         }
-        sb.AppendLine($"- **Depolama (C:):** {hw.StorageC.ModelName} ({hw.StorageC.InterfaceType}, SSD Doğrulandı: {(hw.StorageC.IsSsdConfirmed ? "Evet" : "Hayır")}) • {hw.StorageC.FreeGb:0.#}/{hw.StorageC.TotalGb:0.#} GB boş (%{hw.StorageC.UsedPercent} dolu)");
-        sb.AppendLine($"- **Ağ:** {(hw.Network.IsConnected ? $"{hw.Network.ConnectionType} • {hw.Network.AdapterName} ({hw.Network.LinkSpeedLabel})" : "Bağlı değil")}");
-        sb.AppendLine($"- **Ekranlar:** {(hw.Displays.Count > 0 ? string.Join(" | ", hw.Displays.Select(d => $"{d.FriendlyName} {d.ModeSummary} (Max {d.MaxSupportedHz} Hz)")) : "Okunamadı")}");
-        sb.AppendLine($"- **Başlangıç Uygulamaları:** {hw.StartupAppCount} etkin");
+        sb.AppendLine(en
+            ? $"- **Storage (C:):** {hw.StorageC.ModelName} ({hw.StorageC.InterfaceType}, SSD Confirmed: {(hw.StorageC.IsSsdConfirmed ? "Yes" : "No")}) • {hw.StorageC.FreeGb:0.#}/{hw.StorageC.TotalGb:0.#} GB free ({hw.StorageC.UsedPercent}% used)"
+            : $"- **Depolama (C:):** {hw.StorageC.ModelName} ({hw.StorageC.InterfaceType}, SSD Doğrulandı: {(hw.StorageC.IsSsdConfirmed ? "Evet" : "Hayır")}) • {hw.StorageC.FreeGb:0.#}/{hw.StorageC.TotalGb:0.#} GB boş (%{hw.StorageC.UsedPercent} dolu)");
+        sb.AppendLine(en
+            ? $"- **Network:** {(hw.Network.IsConnected ? $"{hw.Network.ConnectionType} • {hw.Network.AdapterName} ({hw.Network.LinkSpeedLabel})" : "Disconnected")}"
+            : $"- **Ağ:** {(hw.Network.IsConnected ? $"{hw.Network.ConnectionType} • {hw.Network.AdapterName} ({hw.Network.LinkSpeedLabel})" : "Bağlı değil")}");
+        sb.AppendLine(en
+            ? $"- **Displays:** {(hw.Displays.Count > 0 ? string.Join(" | ", hw.Displays.Select(d => $"{d.FriendlyName} {d.ModeSummary} (Max {d.MaxSupportedHz} Hz)")) : "Unavailable")}"
+            : $"- **Ekranlar:** {(hw.Displays.Count > 0 ? string.Join(" | ", hw.Displays.Select(d => $"{d.FriendlyName} {d.ModeSummary} (Max {d.MaxSupportedHz} Hz)")) : "Okunamadı")}");
+        sb.AppendLine(en
+            ? $"- **Startup Apps:** {hw.StartupAppCount} enabled"
+            : $"- **Başlangıç Uygulamaları:** {hw.StartupAppCount} etkin");
         sb.AppendLine();
 
+        // 3. Akıllı Darboğaz Bulguları
         int autoImp = modules.Count(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && m.State == ModuleState.Improvable);
         var findings = HardwareProbe.BuildSmartFindings(hw, autoImp);
-        sb.AppendLine("## Akıllı Darboğaz Bulguları");
+        sb.AppendLine(en ? "## Smart Bottleneck Findings" : "## Akıllı Darboğaz Bulguları");
         if (findings.Count == 0)
         {
-            sb.AppendLine("- Kritik darboğaz tespit edilmedi.");
+            sb.AppendLine(en ? "- No critical bottlenecks detected." : "- Kritik darboğaz tespit edilmedi.");
         }
         else
         {
             foreach (var f in findings)
-                sb.AppendLine($"- **[{f.Severity}] {f.Title}:** {f.Detail}");
+                sb.AppendLine($"- **[{f.Severity}] {ModuleLocalization.TranslateSmartFindingTitle(f)}:** {ModuleLocalization.TranslateSmartFindingDetail(f)}");
         }
         sb.AppendLine();
 
-        sb.AppendLine("## Optimizasyon Modülleri");
+        // 4. Modül Özeti Tablosu + Kompakt Parametre Ayrıntıları
+        sb.AppendLine(en ? "## Optimization Modules" : "## Optimizasyon Modülleri");
+        sb.AppendLine(en ? "### Module Summary" : "### Modül Özeti");
+        sb.AppendLine(en ? "| Module | Category | Status | Summary |" : "| Modül | Kategori | Durum | Özet |");
+        sb.AppendLine("| --- | --- | --- | --- |");
+
         foreach (var tier in new[] { ModuleTier.Recommended, ModuleTier.Optional, ModuleTier.Maintenance })
         {
-            string tierTitle = tier switch
+            string tierShort = tier switch
             {
-                ModuleTier.Recommended => "Önerilen (Recommended)",
-                ModuleTier.Optional => "İsteğe Bağlı / Uzman (Optional)",
-                _ => "Bakım (Maintenance)"
+                ModuleTier.Recommended => en ? "Rec" : "Önerilen",
+                ModuleTier.Optional => en ? "Opt" : "İsteğe Bağlı",
+                _ => en ? "Maint" : "Bakım"
             };
-            sb.AppendLine($"### {tierTitle}");
             foreach (var m in modules.Where(x => x.Tier == tier))
             {
                 string driftTag = m.IsDrifted ? " [DRIFT]" : "";
-                string autoTag = tier == ModuleTier.Recommended && !m.AutoRecommended ? " [Manuel]" : "";
-                sb.AppendLine($"- **{m.Title}** (`{m.Id}`): {m.StateLabel}{driftTag}{autoTag}");
+                string autoTag = tier == ModuleTier.Recommended && !m.AutoRecommended ? (en ? " [Manual]" : " [Manuel]") : "";
+                string lockTag = m.IsHkcuLocked ? (en ? " [HKCU Locked]" : " [HKCU Kilitli]") : "";
+                string statusCell = $"{m.StateLabel}{driftTag}{autoTag}{lockTag}";
+                sb.AppendLine($"| **{EscapeMdCell(m.Title)}** (`{m.Id}`) | {EscapeMdCell(m.Category)} ({tierShort}) | {EscapeMdCell(statusCell)} | {EscapeMdCell(m.ShortSummary)} |");
+            }
+        }
+        sb.AppendLine();
+
+        sb.AppendLine(en ? "### Parameter Details" : "### Parametre Ayrıntıları");
+        foreach (var tier in new[] { ModuleTier.Recommended, ModuleTier.Optional, ModuleTier.Maintenance })
+        {
+            foreach (var m in modules.Where(x => x.Tier == tier && x.DiffRows.Count > 0))
+            {
+                sb.AppendLine($"- **{m.Title}** (`{m.Id}`):");
                 foreach (var r in m.DiffRows)
                     sb.AppendLine($"  - `{r.Label}`: `{r.CurrentValue}` -> `{r.TargetValue}`");
             }
-            sb.AppendLine();
         }
+        sb.AppendLine();
+
+        // 5. Zenginleştirilmiş Oturum Bölümleri (İlk Tarama Önerileri + Uygulananlar + Geri Alınanlar + Oturum Günlüğü)
+        sb.AppendLine(Strings.ReportSectionInitialRecommendations);
+        if (sessionContext is null)
+        {
+            sb.AppendLine(Strings.ReportOutOfSessionNote);
+        }
+        else
+        {
+            var initRec = sessionContext.InitialRecommendations;
+            if (initRec is not null && (initRec.PriorityActions.Count > 0 || initRec.ImprovableRecommendedModules.Count > 0))
+            {
+                sb.AppendLine(en
+                    ? $"- **Captured At:** {initRec.CapturedAt:yyyy-MM-dd HH:mm:ss}"
+                    : $"- **İlk Tarama Zamanı:** {initRec.CapturedAt:dd.MM.yyyy HH:mm:ss}");
+                foreach (var action in initRec.PriorityActions)
+                {
+                    var (actionTitle, actionDetail) = AdvisorEngine.ResolveInitialPriorityAction(action);
+                    sb.AppendLine($"- **{actionTitle}:** {actionDetail}");
+                }
+                foreach (var modItem in initRec.ImprovableRecommendedModules)
+                {
+                    string title = ModuleLocalization.TranslateModuleTitle(modItem.ModuleId, modItem.FallbackTitle);
+                    sb.AppendLine(en
+                        ? $"- Recommended package candidate: **{title}** (`{modItem.ModuleId}`)"
+                        : $"- Önerilen paket adayı: **{title}** (`{modItem.ModuleId}`)");
+                }
+            }
+            else
+            {
+                sb.AppendLine(Strings.ReportInitialNone);
+            }
+        }
+        sb.AppendLine();
+
+        sb.AppendLine(Strings.ReportSectionAppliedThisSession);
+        if (sessionContext is null)
+        {
+            sb.AppendLine(Strings.ReportOutOfSessionNote);
+        }
+        else if (sessionContext.AppliedActions is { Count: > 0 } applied)
+        {
+            foreach (var entry in applied)
+            {
+                string statusTag = entry.Success ? (en ? "OK" : "Başarılı") : (en ? "Failed" : "Hata");
+                sb.AppendLine($"- `[{entry.Timestamp:HH:mm:ss}]` **[{statusTag}] {entry.Target}:** {entry.Summary}");
+            }
+        }
+        else
+        {
+            sb.AppendLine(Strings.ReportAppliedNone);
+        }
+        sb.AppendLine();
+
+        sb.AppendLine(Strings.ReportSectionRevertedThisSession);
+        if (sessionContext is null)
+        {
+            sb.AppendLine(Strings.ReportOutOfSessionNote);
+        }
+        else if (sessionContext.RevertedActions is { Count: > 0 } reverted)
+        {
+            foreach (var entry in reverted)
+            {
+                string statusTag = entry.Success ? (en ? "OK" : "Başarılı") : (en ? "Failed" : "Hata");
+                sb.AppendLine($"- `[{entry.Timestamp:HH:mm:ss}]` **[{statusTag}] {entry.Target}:** {entry.Summary}");
+            }
+        }
+        else
+        {
+            sb.AppendLine(Strings.ReportRevertedNone);
+        }
+        sb.AppendLine();
+
+        sb.AppendLine(Strings.ReportSectionSessionLog);
+        if (sessionContext is null)
+        {
+            sb.AppendLine(Strings.ReportOutOfSessionNote);
+        }
+        else if (sessionContext.RecentLogLines is { Count: > 0 } logs)
+        {
+            sb.AppendLine("```text");
+            foreach (string line in logs.TakeLast(60))
+                sb.AppendLine(line);
+            sb.AppendLine("```");
+        }
+        else
+        {
+            sb.AppendLine(Strings.ReportSessionLogNone);
+        }
+        sb.AppendLine();
 
         return SanitizeReportPrivacy(sb.ToString());
     }
@@ -632,13 +841,13 @@ public sealed class OptimizationEngine
 
     public static int GetCategorySortRank(string? category) => (category ?? string.Empty).Trim() switch
     {
-        "Giriş" => 0,
-        "Görüntü" => 1,
-        "Sistem" => 2,
+        "Giriş" or "Input" => 0,
+        "Görüntü" or "Display" => 1,
+        "Sistem" or "System" => 2,
         "Disk" => 3,
-        "Ağ" => 4,
-        "Ses" => 5,
-        "Bakım" => 6,
+        "Ağ" or "Network" => 4,
+        "Ses" or "Audio" => 5,
+        "Bakım" or "Maintenance" => 6,
         _ => 7
     };
 
@@ -688,8 +897,12 @@ public sealed class OptimizationEngine
             .ToList();
 
         if (pending.Count == 0)
-            return "Bu cihaz için paketteki tüm önerilen ayarlar zaten aktif.";
+            return LocalizationService.IsEnglish
+                ? "All recommended baseline optimizations for this device are already active."
+                : "Bu cihaz için paketteki tüm önerilen ayarlar zaten aktif.";
 
-        return "Bu cihaz için pakete dahil edilen ayarlar:\n• " + string.Join("\n• ", pending);
+        return (LocalizationService.IsEnglish
+            ? "Included in the safe package for this device:\n• "
+            : "Bu cihaz için pakete dahil edilen ayarlar:\n• ") + string.Join("\n• ", pending);
     }
 }

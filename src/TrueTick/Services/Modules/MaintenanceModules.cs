@@ -64,7 +64,7 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
         HardwareSnapshot hw, BackupManager backupManager, bool isAdmin,
         OptimizationBackup? bundleBackup = null, List<string>? proofLines = null)
     {
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         int? ioLock = ModuleHelpers.ReadRegDword("HKLM", MemMgmtKey, "IoPageLockLimit");
         int? mouQ = ModuleHelpers.ReadRegDword("HKLM", MouClassKey, "MouseDataQueueSize");
@@ -102,26 +102,33 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
             }
 
             if (fixedCount == 0)
-                return new OperationResult(true, "Onarılacak bozuk eski tweak bulunamadı.");
+                return new OperationResult(true, ModuleHelpers.T("Onarılacak bozuk eski tweak bulunamadı.", "No broken legacy tweaks found to repair."));
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add($"Bozuk Tweak Onarımı: {fixedCount} zararlı kayıt temizlendi/onarıldı");
-            return new OperationResult(true, $"{fixedCount} bozuk eski tweak yedeklenerek onarıldı.", BackupFilePath: savedPath);
+            proofLines?.Add(ModuleHelpers.T(
+                $"Bozuk Tweak Onarımı: {fixedCount} zararlı kayıt temizlendi/onarıldı",
+                $"Broken Tweak Repair: {fixedCount} harmful entry/entries repaired"));
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    $"{fixedCount} bozuk eski tweak yedeklenerek onarıldı.",
+                    $"{fixedCount} broken legacy tweak(s) backed up and repaired."),
+                BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)
         {
-            return new OperationResult(false, "Erişim engellendi. Yönetici olarak yeniden başlatın.", RequiresElevation: true);
+            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Onarım hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Onarım hatası: {ex.Message}", $"Repair error: {ex.Message}"));
         }
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
-        return new OperationResult(false, "Bu bakım işlemi için kayıtlı yedek bulunamadı.");
+        return new OperationResult(false, ModuleHelpers.T("Bu bakım işlemi için kayıtlı yedek bulunamadı.", "No saved backup was found for this maintenance action."));
     }
 }
 
@@ -151,6 +158,7 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
     public string Category => "Bakım";
     public ModuleTier Tier => ModuleTier.Maintenance;
     public bool RequiresAdmin => false;
+    public bool WritesHkcu => true; // Farklı yönetici hesabında yanlış kullanıcının %LOCALAPPDATA%\Temp klasörü silinmez
     public string IconGlyph => "\uE74D";
 
     internal static bool IsSafeToCleanPath(string fullPath)
@@ -285,10 +293,18 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         CleanFolder(crashDir);
 
         double freedMb = Math.Round(freedBytes / (1024.0 * 1024.0), 1);
-        proofLines?.Add($"Güvenli Temizlik: {deletedFiles} dosya silindi ({freedMb:0.#} MB kazanıldı, DXCache/D3DSCache korundu)");
-        return new OperationResult(true, $"Güvenli temizlik tamamlandı: {deletedFiles} dosya ({freedMb:0.#} MB) temizlendi.");
+        proofLines?.Add(ModuleHelpers.T(
+            $"Güvenli Temizlik: {deletedFiles} dosya silindi ({freedMb:0.#} MB kazanıldı, DXCache/D3DSCache korundu)",
+            $"Safe Cleanup: {deletedFiles} file(s) deleted ({freedMb:0.#} MB freed, DXCache/D3DSCache preserved)"));
+        return new OperationResult(
+            true,
+            ModuleHelpers.T(
+                $"Güvenli temizlik tamamlandı: {deletedFiles} dosya ({freedMb:0.#} MB) temizlendi.",
+                $"Safe cleanup completed: {deletedFiles} file(s) ({freedMb:0.#} MB) removed."));
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
-        => new(false, "Geçici dosya temizliği bakım işlemidir ve geri alma gerektirmez.");
+        => new(false, ModuleHelpers.T(
+            "Geçici dosya temizliği bakım işlemidir ve geri alma gerektirmez.",
+            "Temporary file cleanup is a maintenance action and does not require revert."));
 }

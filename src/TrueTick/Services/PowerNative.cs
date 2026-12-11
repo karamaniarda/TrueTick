@@ -78,7 +78,7 @@ public static class PowerNative
 
     public static string ReadSchemeFriendlyName(Guid schemeGuid)
     {
-        if (schemeGuid == Guid.Empty) return "Okunamadı";
+        if (schemeGuid == Guid.Empty) return Strings.ProofUnavailable;
         try
         {
             Guid s = schemeGuid;
@@ -97,7 +97,7 @@ public static class PowerNative
             }
         }
         catch { }
-        return "Bilinmiyor";
+        return Strings.PowerSchemeUnknown;
     }
 
     public static bool TryGetActiveScheme(out Guid schemeGuid)
@@ -271,14 +271,14 @@ public static class PowerNative
 
     public static string FormatOverlayFriendlyName(string? overlayGuid)
     {
-        if (string.IsNullOrWhiteSpace(overlayGuid)) return "Varsayılan (Dengeli)";
+        if (string.IsNullOrWhiteSpace(overlayGuid)) return Strings.PowerOverlayDefaultBalanced;
         string normalized = overlayGuid.Trim().Trim('{', '}');
         if (string.Equals(normalized, OverlayBestPowerEfficiencyGuid, StringComparison.OrdinalIgnoreCase))
-            return "En İyi Güç Verimliliği";
+            return Strings.PowerOverlayBestEfficiency;
         if (string.Equals(normalized, OverlayBalancedGuid, StringComparison.OrdinalIgnoreCase))
-            return "Dengeli (00000000)";
+            return Strings.PowerOverlayBalanced;
         if (string.Equals(normalized, OverlayBestPerformanceGuid, StringComparison.OrdinalIgnoreCase))
-            return "En İyi Performans";
+            return Strings.PowerOverlayBestPerformance;
         return normalized;
     }
 

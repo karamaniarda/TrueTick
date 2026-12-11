@@ -67,10 +67,9 @@ public partial class OptimizationsView : UserControl
 
         BtnTierRecommended.Content = Strings.TierPillFormat(Strings.TierRecommendedLabel, recCount);
         BtnTierOptional.Content = Strings.TierPillFormat(Strings.TierOptionalLabel, optCount);
-
-        var (ready, total) = _session.GetSafeBaselineProgress();
-        TxtOptBaseline.Text = Strings.BaselineProgressFormat(ready, total);
-        PbOptBaseline.Value = total > 0 ? Math.Round(100.0 * ready / total, 1) : 100.0;
+        TxtTierGuidance.Text = _activeTier == ModuleTier.Recommended
+            ? Strings.TierRecommendedGuidance
+            : Strings.TierOptionalGuidance;
 
         int autoImprovable = mods.Count(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && !m.IsHkcuLocked && m.State == ModuleState.Improvable);
         BtnApplyRecommended.IsEnabled = autoImprovable > 0 && _session.BusyModuleId is null;

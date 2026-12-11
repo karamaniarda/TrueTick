@@ -41,6 +41,8 @@ public partial class MainWindow : Window
     private string? _openDetailModuleId;
     private bool _hasScannedGames;
     private bool _hasScannedMaintenance;
+    private int _lastPostActionCount;
+    private bool _lastPostActionRequiresReboot;
 
     public MainWindow()
     {
@@ -75,7 +77,7 @@ public partial class MainWindow : Window
     {
         OverviewViewControl.BindSession(_session);
         OverviewViewControl.RescanRequested += () =>
-            SafeAsync.Run("MainWindow.Rescan", () => RunFullRefreshAsync("Manuel sistem taraması"), OnAsyncError, Dispatcher);
+            SafeAsync.Run("MainWindow.Rescan", () => RunFullRefreshAsync(Strings.LogTriggerManualScan), OnAsyncError, Dispatcher);
         OverviewViewControl.CopyReportRequested += CopyReport;
         OverviewViewControl.ExportReportRequested += ExportReport;
         OverviewViewControl.FindingActionRequested += ExecuteFindingAction;
@@ -164,12 +166,14 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         UpdateRoleIndicator();
+        UpdateLanguageToggleVisuals();
+        TxtStatusLogLabel.Text = Strings.StatusLogFormat(_logLines.Count);
         SelectTab(0);
         OptimizationsViewControl.SelectTier(ModuleTier.Recommended);
         Activate();
         if (_session.Elevation.IsCrossAccountElevation)
         {
-            AppendLog($"[UYARI] {Strings.CrossAccountHkcuLockReason}");
+            AppendLog(Strings.LogWarnPrefixFormat(Strings.CrossAccountHkcuLockReason));
             ShowToast(Strings.CrossAccountHkcuLockReason, isError: false, isWarning: true);
         }
 
@@ -180,7 +184,7 @@ public partial class MainWindow : Window
             UiMotionHelper.AnimateFadeIn(WelcomeModalOverlay);
         }
 
-        SafeAsync.Run("MainWindow.OnLoaded", () => RunFullRefreshAsync("Başlangıç taraması"), OnAsyncError, Dispatcher);
+        SafeAsync.Run("MainWindow.OnLoaded", () => RunFullRefreshAsync(Strings.LogTriggerStartupScan), OnAsyncError, Dispatcher);
     }
 
     private void OnSessionChanged(object? sender, EventArgs e)
@@ -213,11 +217,47 @@ public partial class MainWindow : Window
 
         if (!string.IsNullOrWhiteSpace(_openDetailModuleId) && DetailModalOverlay.Visibility == Visibility.Visible)
             PopulateDetailModal(_openDetailModuleId);
+        if (ProofModalOverlay.Visibility == Visibility.Visible)
+            PopulateProofModal();
+        if (PanelPostActionBar.Visibility == Visibility.Visible && _lastPostActionCount > 0)
+        {
+            TxtPostActionSummary.Text = _lastPostActionRequiresReboot
+                ? Strings.PostActionRebootFormat(_lastPostActionCount)
+                : Strings.PostActionImmediateFormat(_lastPostActionCount);
+        }
+        TxtStatusLogLabel.Text = Strings.StatusLogFormat(_logLines.Count);
     }
+
+    private void UpdateLanguageToggleVisuals()
+    {
+        bool isEn = LocalizationService.IsEnglish;
+        var activeBg = (Brush)FindResource("AccentSubtleBg");
+        var activeFg = (Brush)FindResource("AccentBrush");
+        var inactiveFg = (Brush)FindResource("TextMuted");
+
+        BtnLangTr.Background = isEn ? Brushes.Transparent : activeBg;
+        BtnLangTr.Foreground = isEn ? inactiveFg : activeFg;
+        BtnLangEn.Background = isEn ? activeBg : Brushes.Transparent;
+        BtnLangEn.Foreground = isEn ? activeFg : inactiveFg;
+    }
+
+    private void SwitchLanguage(AppLanguage language)
+    {
+        if (LocalizationService.CurrentLanguage == language)
+            return;
+
+        LocalizationService.SetLanguage(language, persist: true);
+        UpdateLanguageToggleVisuals();
+        _session.RefreshForLanguageChange();
+        RenderShellFromSession();
+    }
+
+    private void BtnLangTr_Click(object sender, RoutedEventArgs e) => SwitchLanguage(AppLanguage.Tr);
+    private void BtnLangEn_Click(object sender, RoutedEventArgs e) => SwitchLanguage(AppLanguage.En);
 
     private void OnAsyncError(Exception ex)
     {
-        AppendLog($"[HATA] {ex.Message}");
+        AppendLog(Strings.LogErrorPrefixFormat(ex.Message));
         ShowToast(Strings.UnexpectedErrorToastFormat(ex.Message), isError: true);
     }
 
@@ -286,6 +326,7 @@ public partial class MainWindow : Window
         _logLines.Add(line);
         if (_logLines.Count > 300)
             _logLines.RemoveAt(0);
+        _session.AppendSessionLogLine(line);
 
         TxtLogConsole.Text = string.Join(Environment.NewLine, _logLines);
         TxtLogConsole.ScrollToEnd();
@@ -322,6 +363,8 @@ public partial class MainWindow : Window
 
     private void ShowPostActionBar(int appliedCount, bool requiresReboot)
     {
+        _lastPostActionCount = appliedCount;
+        _lastPostActionRequiresReboot = requiresReboot;
         if (requiresReboot)
             _session.SetPendingReboot(true);
 
@@ -375,7 +418,7 @@ public partial class MainWindow : Window
             _session.SetTimerResolution(timer);
             _session.UpdateSnapshot(hw, mods, recomputeSortOrder);
             BtnShowProofLink.Visibility = Visibility.Visible;
-            AppendLog($"{trigger} tamamlandı ({sw.ElapsedMilliseconds} ms) • {mods.Count} modül denetlendi.");
+            AppendLog(Strings.LogScanCompletedFormat(trigger, sw.ElapsedMilliseconds, mods.Count));
         }
         finally
         {
@@ -427,7 +470,7 @@ public partial class MainWindow : Window
     internal static (string FileName, string Arguments) BuildSafeRestartCommand(int delaySeconds = 5)
     {
         int safeDelay = Math.Clamp(delaySeconds, 5, 60);
-        return ("shutdown", $"/r /t {safeDelay} /c \"TrueTick sistem değişiklikleri için yeniden başlatılıyor.\"");
+        return ("shutdown", $"/r /t {safeDelay} /c \"{Strings.RestartShutdownComment}\"");
     }
 
     internal static (string FileName, string Arguments) BuildAbortRestartCommand()
@@ -435,6 +478,12 @@ public partial class MainWindow : Window
 
     internal static bool ShouldPromptPendingRebootOnClose(bool pendingReboot, bool alreadyAcknowledged)
         => pendingReboot && !alreadyAcknowledged;
+
+    internal static bool ShouldBlockCloseDuringHealthOperation(SystemHealthOperationMode activeMode)
+        => activeMode == SystemHealthOperationMode.Repair;
+
+    internal static bool ShouldCancelVerifyOnClose(SystemHealthOperationMode activeMode)
+        => activeMode == SystemHealthOperationMode.DeepVerify;
 
     // ---- Module & Backup Operations ----
 
@@ -450,8 +499,12 @@ public partial class MainWindow : Window
             sw.Stop();
 
             if (!string.IsNullOrWhiteSpace(res.RestorePointNote))
-                AppendLog($"  [Geri Yükleme Noktası] {res.RestorePointNote}");
-            AppendLog($"Uygula [{moduleId}] ({sw.ElapsedMilliseconds} ms): {res.Message}");
+                AppendLog(Strings.LogRestorePointNoteFormat(res.RestorePointNote));
+            AppendLog(Strings.LogApplyModuleFormat(moduleId, sw.ElapsedMilliseconds, res.Message));
+            _session.RecordAppliedAction(
+                _session.TryGetModule(moduleId, out var modSt) && modSt is not null ? modSt.Title : moduleId,
+                res.Message,
+                res.Success);
             HandleOperationFeedback(res);
 
             if (res.Success)
@@ -459,7 +512,7 @@ public partial class MainWindow : Window
                 TriggerRecentAppliedFeedback(moduleId, isBulk: false);
                 ShowPostActionBar(1, RequiresRebootForModule(moduleId));
             }
-        }, "Doğrulama okuması");
+        }, Strings.LogTriggerVerifyRead);
     }
 
     private async Task RevertSingleModuleAsync(string moduleId)
@@ -473,9 +526,13 @@ public partial class MainWindow : Window
             OperationResult res = await Task.Run(() => _session.Engine.Revert(moduleId, hw));
             sw.Stop();
 
-            AppendLog($"Geri Al [{moduleId}] ({sw.ElapsedMilliseconds} ms): {res.Message}");
+            AppendLog(Strings.LogRevertModuleFormat(moduleId, sw.ElapsedMilliseconds, res.Message));
+            _session.RecordRevertedAction(
+                _session.TryGetModule(moduleId, out var modSt) && modSt is not null ? modSt.Title : moduleId,
+                res.Message,
+                res.Success);
             HandleOperationFeedback(res);
-        }, "Doğrulama okuması");
+        }, Strings.LogTriggerVerifyRead);
     }
 
     private async Task ApplyRecommendedAsync()
@@ -495,8 +552,9 @@ public partial class MainWindow : Window
             sw.Stop();
 
             if (!string.IsNullOrWhiteSpace(res.RestorePointNote))
-                AppendLog($"  [Geri Yükleme Noktası] {res.RestorePointNote}");
-            AppendLog($"Önerilenleri Uygula ({sw.ElapsedMilliseconds} ms): {res.Message}");
+                AppendLog(Strings.LogRestorePointNoteFormat(res.RestorePointNote));
+            AppendLog(Strings.LogApplyRecommendedFormat(sw.ElapsedMilliseconds, res.Message));
+            _session.RecordAppliedAction(Strings.ApplyRecommendedButton, res.Message, res.Success);
             HandleOperationFeedback(res);
 
             if (res.Success && pendingIds.Count > 0)
@@ -506,7 +564,7 @@ public partial class MainWindow : Window
                 TriggerRecentAppliedFeedback(null, isBulk: true);
                 ShowPostActionBar(appliedCount, needsReboot);
             }
-        }, "Toplu doğrulama");
+        }, Strings.LogTriggerBulkVerify);
     }
 
     private async Task RepairDriftAsync()
@@ -520,9 +578,10 @@ public partial class MainWindow : Window
             OperationResult res = await Task.Run(() => _session.Engine.RepairDriftedModules(hw, _session.Modules));
             sw.Stop();
 
-            AppendLog($"Drift Onarımı ({sw.ElapsedMilliseconds} ms): {res.Message}");
+            AppendLog(Strings.LogRepairDriftFormat(sw.ElapsedMilliseconds, res.Message));
+            _session.RecordAppliedAction(Strings.StatusRepairDrift, res.Message, res.Success);
             HandleOperationFeedback(res);
-        }, "Drift doğrulaması");
+        }, Strings.LogTriggerDriftVerify);
     }
 
     private void ExportProfile()
@@ -541,9 +600,9 @@ public partial class MainWindow : Window
 
         var dlg = new SaveFileDialog
         {
-            Title = "TrueTick Profilini Dışa Aktar",
-            Filter = "TrueTick Profili (*.truetick.json)|*.truetick.json|JSON Dosyası (*.json)|*.json",
-            FileName = $"TrueTick_Profil_{DateTime.Now:yyyyMMdd}.truetick.json"
+            Title = Strings.DialogProfileExportTitle,
+            Filter = Strings.DialogProfileFilter,
+            FileName = $"TrueTick_Profile_{DateTime.Now:yyyyMMdd}.truetick.json"
         };
 
         if (dlg.ShowDialog(this) != true)
@@ -553,12 +612,12 @@ public partial class MainWindow : Window
         {
             var profile = ProfileManager.CreateFromModules(selectedIds, Path.GetFileNameWithoutExtension(dlg.FileName));
             ProfileManager.ExportToFile(dlg.FileName, profile);
-            AppendLog($"Profil dışa aktarıldı ({selectedIds.Count} modül): {Path.GetFileName(dlg.FileName)}");
-            ShowToast($"Profil kaydedildi ({selectedIds.Count} modül).");
+            AppendLog(Strings.LogProfileExportedFormat(selectedIds.Count, Path.GetFileName(dlg.FileName)));
+            ShowToast(Strings.ProfileSavedToastFormat(selectedIds.Count));
         }
         catch (Exception ex)
         {
-            ShowToast($"Profil dışa aktarılamadı: {ex.Message}", isError: true);
+            ShowToast(Strings.ProfileExportFailedToastFormat(ex.Message), isError: true);
         }
     }
 
@@ -569,8 +628,8 @@ public partial class MainWindow : Window
 
         var dlg = new OpenFileDialog
         {
-            Title = "TrueTick Profili İçe Aktar",
-            Filter = "TrueTick Profili (*.truetick.json)|*.truetick.json|JSON Dosyası (*.json)|*.json"
+            Title = Strings.DialogProfileImportTitle,
+            Filter = Strings.DialogProfileFilter
         };
 
         if (dlg.ShowDialog(this) != true)
@@ -578,8 +637,8 @@ public partial class MainWindow : Window
 
         if (!ProfileManager.TryImportFromFile(dlg.FileName, _session.Engine.RegisteredModuleIds, out var profile, out string err) || profile is null)
         {
-            ShowToast($"Geçersiz profil: {err}", isError: true);
-            AppendLog($"Profil içe aktarma reddedildi: {err}");
+            ShowToast(Strings.ProfileInvalidToastFormat(err), isError: true);
+            AppendLog(Strings.LogProfileImportRejectedFormat(err));
             return;
         }
 
@@ -589,9 +648,10 @@ public partial class MainWindow : Window
             OperationResult res = await Task.Run(() => _session.Engine.ApplyProfile(profile, hw));
             sw.Stop();
 
-            AppendLog($"Profil Uygula [{profile.ProfileName}] ({sw.ElapsedMilliseconds} ms): {res.Message}");
+            AppendLog(Strings.LogProfileAppliedFormat(profile.ProfileName, sw.ElapsedMilliseconds, res.Message));
+            _session.RecordAppliedAction($"{Strings.ProfileButton}: {profile.ProfileName}", res.Message, res.Success);
             HandleOperationFeedback(res);
-        }, "Profil sonrası doğrulama");
+        }, Strings.LogTriggerProfileVerify);
     }
 
     private async Task RestoreSelectedBackupAsync(BackupRowView? selected)
@@ -611,9 +671,10 @@ public partial class MainWindow : Window
                 _session.Elevation.IsCrossAccountElevation));
             sw.Stop();
 
-            AppendLog($"Yedek Geri Yükle [{selected.ReadableModules}] ({sw.ElapsedMilliseconds} ms): {res.Message}");
+            AppendLog(Strings.LogBackupRestoredFormat(selected.ReadableModules, sw.ElapsedMilliseconds, res.Message));
+            _session.RecordRevertedAction(selected.ReadableModules, res.Message, res.Success);
             HandleOperationFeedback(res);
-        }, "Yedek sonrası doğrulama");
+        }, Strings.LogTriggerBackupVerify);
     }
 
     private async Task RestoreAllBackupsAsync()
@@ -626,9 +687,10 @@ public partial class MainWindow : Window
                 _session.Elevation.IsCrossAccountElevation));
             sw.Stop();
 
-            AppendLog($"Tümünü Eski Haline Döndür ({sw.ElapsedMilliseconds} ms): {res.Message}");
+            AppendLog(Strings.LogRestoreAllFormat(sw.ElapsedMilliseconds, res.Message));
+            _session.RecordRevertedAction(Strings.BackupsRestoreAll, res.Message, res.Success);
             HandleOperationFeedback(res);
-        }, "Toplu geri alma doğrulaması");
+        }, Strings.LogTriggerRestoreAllVerify);
     }
 
     // ---- Detail Modal ----
@@ -641,11 +703,9 @@ public partial class MainWindow : Window
         _openDetailModuleId = m.Id;
         TxtDetailIcon.Text = m.IconGlyph;
         TxtDetailTitle.Text = m.Title;
-        TxtDetailState.Text = m.State == ModuleState.Optimal
-            ? StateLabels.Aktif
-            : (m.State == ModuleState.NotApplicable
-                ? StateLabels.Gerekmez
-                : (m.Tier == ModuleTier.Recommended && !m.AutoRecommended ? StateLabels.Manuel : m.StateLabel));
+        TxtDetailState.Text = ModuleLocalization.TranslateStateLabel(
+            m.State,
+            isManualRecommended: m.Tier == ModuleTier.Recommended && !m.AutoRecommended);
 
         string stateBgKey = m.State switch
         {
@@ -664,11 +724,11 @@ public partial class MainWindow : Window
 
         string tierLabel = m.Tier switch
         {
-            ModuleTier.Recommended => m.AutoRecommended ? "Önerilen (Pakette)" : "Önerilen (Manuel)",
-            ModuleTier.Optional => "İsteğe Bağlı",
-            _ => "Bakım"
+            ModuleTier.Recommended => m.AutoRecommended ? Strings.DetailTierRecPackage : Strings.DetailTierRecManual,
+            ModuleTier.Optional => Strings.DetailTierOptional,
+            _ => Strings.DetailTierMaintenance
         };
-        TxtDetailMeta.Text = $"{tierLabel} • {m.Category} • {(m.RequiresAdmin ? "Yönetici gerekir" : "Standart kullanıcı")}";
+        TxtDetailMeta.Text = $"{tierLabel} • {m.Category} • {(m.RequiresAdmin ? Strings.DetailMetaAdminRequired : Strings.DetailMetaStandardUser)}";
         TxtDetailWhatItDoes.Text = m.ShortSummary;
 
         var (guidanceHeader, guidanceBody, isAmber) = ViewPresentationHelper.BuildPersonalImpactGuidance(m);
@@ -728,13 +788,13 @@ public partial class MainWindow : Window
                 SafeAsync.Run("MainWindow.RepairDrift", RepairDriftAsync, OnAsyncError, Dispatcher);
                 break;
             case AdvisorEngine.ActionOpenDisplay:
-                TryLaunchUri("ms-settings:display", "Windows Ekran Ayarları açıldı.");
+                TryLaunchUri("ms-settings:display", Strings.LogOpenedDisplaySettings);
                 break;
             case AdvisorEngine.ActionOpenStorage:
-                TryLaunchUri("ms-settings:storage", "Windows Depolama Ayarları açıldı.");
+                TryLaunchUri("ms-settings:storage", Strings.LogOpenedStorageSettings);
                 break;
             case AdvisorEngine.ActionOpenStartup:
-                TryLaunchUri("ms-settings:startupapps", "Windows Başlangıç Uygulamaları açıldı.");
+                TryLaunchUri("ms-settings:startupapps", Strings.LogOpenedStartupSettings);
                 break;
             case AdvisorEngine.ActionGoOptimizations:
                 SelectTab(1);
@@ -782,21 +842,23 @@ public partial class MainWindow : Window
                     return Task.FromResult(decision);
                 }));
 
-            AppendLog($"Yenileme Hızı [{friendlyName}]: {result.Message}");
+            AppendLog(Strings.LogDisplayHzFormat(friendlyName, result.Message));
             if (result.Success)
             {
+                _session.RecordAppliedAction($"{Strings.HzBackupTitle}: {friendlyName}", result.Message, true);
                 ShowToast(result.Message, isError: false);
                 ShowPostActionBar(1, requiresReboot: false);
             }
             else if (result.Reverted)
             {
+                _session.RecordRevertedAction($"{Strings.HzBackupTitle}: {friendlyName}", result.Message, true);
                 ShowToast(result.Message, isError: false, isWarning: true);
             }
             else
             {
                 ShowToast(result.Message, isError: true);
             }
-        }, "Ekran yenileme hızı doğrulaması");
+        }, Strings.LogTriggerHzVerify);
     }
 
     // ---- B4 Oyun Sekmesi İşlemleri ----
@@ -819,7 +881,7 @@ public partial class MainWindow : Window
     private async Task RunGameReadinessCheckAsync()
     {
         var hw = _session.Hardware;
-        if (hw is null) return;
+        if (hw is null || _session.IsCheckingReadiness) return;
 
         _session.SetCheckingReadiness(true);
         try
@@ -827,7 +889,7 @@ public partial class MainWindow : Window
             var selected = _session.GetSelectedGame();
             var report = await Task.Run(() => GameReadinessService.RunLiveCheck(hw, selected, _session.Elevation));
             _session.SetReadinessReport(report);
-            AppendLog($"Oyuna Hazır mı? kontrolü tamamlandı ({report.ElapsedMs} ms) • {report.OkCount}/{report.Items.Count} uygun • {report.DetectedOverlays.Count} açık katman.");
+            AppendLog(Strings.LogReadinessDoneFormat(report.ElapsedMs, report.OkCount, report.Items.Count, report.DetectedOverlays.Count));
         }
         finally
         {
@@ -837,6 +899,7 @@ public partial class MainWindow : Window
 
     private async Task ScanInstalledGamesAsync(bool showToast, string? preferredSelectedId = null)
     {
+        if (_session.IsScanningGames) return;
         _session.SetScanningGames(true);
         try
         {
@@ -845,7 +908,7 @@ public partial class MainWindow : Window
             sw.Stop();
             _hasScannedGames = true;
             _session.UpdateInstalledGames(games, preferredSelectedId);
-            AppendLog($"Kurulu oyun taraması tamamlandı ({sw.ElapsedMilliseconds} ms) • {games.Count} oyun bulundu.");
+            AppendLog(Strings.LogGamesScannedFormat(sw.ElapsedMilliseconds, games.Count));
             if (showToast)
                 ShowToast(Strings.GameLibraryCountFormat(games.Count));
         }
@@ -857,6 +920,12 @@ public partial class MainWindow : Window
 
     private async Task AddGameFolderAsync()
     {
+        if (!GameLibraryScanner.CanModifyUserGameConfig(_session.Elevation.IsCrossAccountElevation, out string? blockReason))
+        {
+            ShowToast(blockReason ?? Strings.CrossAccountGameConfigBlocked, isError: false, isWarning: true);
+            return;
+        }
+
         var dlg = new OpenFolderDialog
         {
             Title = Strings.GameLibraryFolderPickerTitle
@@ -864,73 +933,109 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dlg.FolderName))
             return;
 
-        var added = await Task.Run(() => GameLibraryScanner.AddManualGameFromFolder(dlg.FolderName));
+        var added = await Task.Run(() => GameLibraryScanner.AddManualGameFromFolder(
+            dlg.FolderName,
+            isCrossAccountElevation: _session.Elevation.IsCrossAccountElevation));
         if (added is null)
         {
             ShowToast(Strings.GameLibraryFolderNoExeToast, isError: false, isWarning: true);
             return;
         }
 
-        AppendLog($"Oyun klasöründen otomatik eklendi: {added.Title} ({added.ExecutableFileName})");
+        AppendLog(Strings.LogGameFolderAddedFormat(added.Title, added.ExecutableFileName));
         ShowToast(Strings.GameManualAddedFormat(added.Title));
         await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: added.Id);
     }
 
     private async Task AddManualGameAsync()
     {
+        if (!GameLibraryScanner.CanModifyUserGameConfig(_session.Elevation.IsCrossAccountElevation, out string? blockReason))
+        {
+            ShowToast(blockReason ?? Strings.CrossAccountGameConfigBlocked, isError: false, isWarning: true);
+            return;
+        }
+
         var dlg = new OpenFileDialog
         {
             Title = Strings.GameLibraryAddManualButton,
-            Filter = "Uygulama (*.exe)|*.exe"
+            Filter = Strings.DialogExeFilter
         };
         if (dlg.ShowDialog(this) != true)
             return;
 
-        var added = await Task.Run(() => GameLibraryScanner.AddManualGame(dlg.FileName));
-        AppendLog($"Elle oyun eklendi: {added.Title} ({added.ExecutableFileName})");
+        var added = await Task.Run(() => GameLibraryScanner.AddManualGame(
+            dlg.FileName,
+            isCrossAccountElevation: _session.Elevation.IsCrossAccountElevation));
+        AppendLog(Strings.LogGameManualAddedFormat(added.Title, added.ExecutableFileName));
         ShowToast(Strings.GameManualAddedFormat(added.Title));
         await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: added.Id);
     }
 
     private async Task ConfirmGameExeAsync(string gameId)
     {
+        if (!GameLibraryScanner.CanModifyUserGameConfig(_session.Elevation.IsCrossAccountElevation, out string? blockReason))
+        {
+            ShowToast(blockReason ?? Strings.CrossAccountGameConfigBlocked, isError: false, isWarning: true);
+            return;
+        }
+
         var game = _session.InstalledGames.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
         if (game is null || string.IsNullOrWhiteSpace(game.ExecutablePath))
             return;
 
-        await Task.Run(() => GameLibraryScanner.ConfirmGameExecutable(game.Id, game.ExecutablePath));
-        AppendLog($"Oyun ana dosyası onaylandı: {game.Title} -> {game.ExecutableFileName}");
+        await Task.Run(() => GameLibraryScanner.ConfirmGameExecutable(
+            game.Id,
+            game.ExecutablePath,
+            isCrossAccountElevation: _session.Elevation.IsCrossAccountElevation));
+        AppendLog(Strings.LogGameExeConfirmedFormat(game.Title, game.ExecutableFileName));
         ShowToast(Strings.GameExeConfirmedFormat(game.Title, game.ExecutableFileName));
         await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
     }
 
     private async Task ChangeGameExeAsync(string gameId)
     {
+        if (!GameLibraryScanner.CanModifyUserGameConfig(_session.Elevation.IsCrossAccountElevation, out string? blockReason))
+        {
+            ShowToast(blockReason ?? Strings.CrossAccountGameConfigBlocked, isError: false, isWarning: true);
+            return;
+        }
+
         var game = _session.InstalledGames.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
         if (game is null) return;
 
         var dlg = new OpenFileDialog
         {
             Title = $"{game.Title} — {Strings.GameExeChangeButton}",
-            Filter = "Uygulama (*.exe)|*.exe",
+            Filter = Strings.DialogExeFilter,
             InitialDirectory = Directory.Exists(game.InstallDir) ? game.InstallDir : string.Empty
         };
         if (dlg.ShowDialog(this) != true)
             return;
 
-        await Task.Run(() => GameLibraryScanner.ConfirmGameExecutable(game.Id, dlg.FileName));
+        await Task.Run(() => GameLibraryScanner.ConfirmGameExecutable(
+            game.Id,
+            dlg.FileName,
+            isCrossAccountElevation: _session.Elevation.IsCrossAccountElevation));
         string fileName = Path.GetFileName(dlg.FileName);
-        AppendLog($"Oyun ana dosyası güncellendi: {game.Title} -> {fileName}");
+        AppendLog(Strings.LogGameExeUpdatedFormat(game.Title, fileName));
         ShowToast(Strings.GameExeConfirmedFormat(game.Title, fileName));
         await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
     }
 
     private async Task RemoveManualGameAsync(string gameId)
     {
-        bool removed = await Task.Run(() => GameLibraryScanner.RemoveManualGame(gameId));
+        if (!GameLibraryScanner.CanModifyUserGameConfig(_session.Elevation.IsCrossAccountElevation, out string? blockReason))
+        {
+            ShowToast(blockReason ?? Strings.CrossAccountGameConfigBlocked, isError: false, isWarning: true);
+            return;
+        }
+
+        bool removed = await Task.Run(() => GameLibraryScanner.RemoveManualGame(
+            gameId,
+            isCrossAccountElevation: _session.Elevation.IsCrossAccountElevation));
         if (removed)
         {
-            AppendLog($"Elle eklenen oyun kaldırıldı: {gameId}");
+            AppendLog(Strings.LogGameManualRemovedFormat(gameId));
             await ScanInstalledGamesAsync(showToast: false);
         }
     }
@@ -950,12 +1055,13 @@ public partial class MainWindow : Window
                 _session.BackupManager,
                 hw.IsHybridGpu,
                 _session.Elevation.IsCrossAccountElevation));
-            AppendLog($"Oyun GPU Tercihi [{game.Title}]: {res.Message}");
+            AppendLog(Strings.LogGameGpuApplyFormat(game.Title, res.Message));
+            _session.RecordAppliedAction($"{Strings.GameGpuBackupTitle}: {game.Title}", res.Message, res.Success);
             HandleOperationFeedback(res);
             await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
             if (_session.LastReadinessReport is not null)
                 await RunGameReadinessCheckAsync();
-        }, "Oyun GPU doğrulaması");
+        }, Strings.LogTriggerGameGpuVerify);
     }
 
     private async Task RevertGameGpuAsync(string gameId)
@@ -970,12 +1076,13 @@ public partial class MainWindow : Window
                 game.Title,
                 game.ExecutablePath,
                 _session.Elevation.IsCrossAccountElevation));
-            AppendLog($"Oyun GPU Geri Al [{game.Title}]: {res.Message}");
+            AppendLog(Strings.LogGameGpuRevertFormat(game.Title, res.Message));
+            _session.RecordRevertedAction($"{Strings.GameGpuBackupTitle}: {game.Title}", res.Message, res.Success);
             HandleOperationFeedback(res);
             await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
             if (_session.LastReadinessReport is not null)
                 await RunGameReadinessCheckAsync();
-        }, "Oyun GPU geri alma doğrulaması");
+        }, Strings.LogTriggerGameGpuRevertVerify);
     }
 
     // ---- B5 Bakım Sekmesi İşlemleri (Başlangıç Denetçisi, Sistem Sağlığı, Salt-Okunur MSI Mode) ----
@@ -989,6 +1096,7 @@ public partial class MainWindow : Window
 
     private async Task ScanStartupAuditAsync(bool showToast)
     {
+        if (_session.IsScanningStartup) return;
         _session.SetScanningStartup(true);
         try
         {
@@ -996,7 +1104,7 @@ public partial class MainWindow : Window
             var snapshot = await Task.Run(StartupAuditorService.ScanAll);
             sw.Stop();
             _session.UpdateStartupAudit(snapshot);
-            AppendLog($"Başlangıç denetimi tamamlandı ({sw.ElapsedMilliseconds} ms) • {snapshot.StartupEntries.Count} başlangıç girdisi, {snapshot.ScheduledTasks.Count} zamanlanmış görev (salt-okunur).");
+            AppendLog(Strings.LogStartupScannedFormat(sw.ElapsedMilliseconds, snapshot.StartupEntries.Count, snapshot.ScheduledTasks.Count));
             if (showToast)
                 ShowToast(Strings.StartupSummaryCountFormat(
                     snapshot.StartupEntries.Count(e => e.IsEnabled),
@@ -1018,14 +1126,16 @@ public partial class MainWindow : Window
                 _session.BackupManager,
                 OptimizationEngine.IsAdministrator(),
                 _session.Elevation.IsCrossAccountElevation));
-            AppendLog($"Başlangıç [{entry.Name}]: {res.Message}");
+            AppendLog(Strings.LogStartupToggleFormat(entry.Name, res.Message));
+            _session.RecordAppliedAction($"{Strings.StartupBackupTitle}: {entry.Name}", res.Message, res.Success);
             HandleOperationFeedback(res);
             await ScanStartupAuditAsync(showToast: false);
-        }, "Başlangıç denetimi doğrulaması");
+        }, Strings.LogTriggerStartupVerify);
     }
 
     private async Task ScanMsiDiagnosticsAsync(bool showToast)
     {
+        if (_session.IsScanningMsi) return;
         _session.SetScanningMsi(true);
         try
         {
@@ -1034,7 +1144,7 @@ public partial class MainWindow : Window
             sw.Stop();
             _session.UpdateMsiDiagnostics(devices);
             int enabled = devices.Count(d => d.MsiState == MsiInterruptState.MsiEnabled);
-            AppendLog($"MSI Mode salt-okunur taraması tamamlandı ({sw.ElapsedMilliseconds} ms) • {enabled}/{devices.Count} aygıtta MSI etkin.");
+            AppendLog(Strings.LogMsiScannedFormat(sw.ElapsedMilliseconds, enabled, devices.Count));
             if (showToast)
                 ShowToast(Strings.MsiSummaryCountFormat(enabled, devices.Count));
         }
@@ -1052,6 +1162,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        // UI thread üzerinde önceki çıktıyı anında temizle ve butonları hemen kilitle
+        _session.SetHealthProgress(new SystemHealthProgress(
+            SystemHealthOperationMode.QuickCheck,
+            Strings.HealthQuickCheckRunningElapsedFormat(TimeSpan.Zero),
+            10,
+            CanCancel: false,
+            Elapsed: TimeSpan.Zero,
+            LogEntries: Array.Empty<SystemHealthLogEntry>()));
+
         try
         {
             var res = await Task.Run(() => _healthService.RunQuickCheckAsync(
@@ -1059,13 +1178,18 @@ public partial class MainWindow : Window
                 p => _session.SetHealthProgress(p)));
 
             _session.SetHealthResult(res);
-            AppendLog($"Sistem Sağlığı (Hızlı Kontrol): {res.Summary}");
+            AppendLog(Strings.LogHealthQuickCheckFormat(res.GetLocalizedSummary()));
             if (res.RequiresElevation)
-                ShowToast(res.Summary + Strings.ElevationHintSuffix, isError: false, isWarning: true);
+                ShowToast(res.GetLocalizedSummary() + Strings.ElevationHintSuffix, isError: false, isWarning: true);
             else if (res.Verdict == SystemHealthVerdict.Healthy)
-                ShowToast(res.Summary, isError: false);
+                ShowToast(res.GetLocalizedSummary(), isError: false);
             else
-                ShowToast(res.Summary, isError: res.Verdict == SystemHealthVerdict.Failed, isWarning: res.Verdict == SystemHealthVerdict.CorruptionDetected);
+                ShowToast(res.GetLocalizedSummary(), isError: res.Verdict == SystemHealthVerdict.Failed, isWarning: res.Verdict == SystemHealthVerdict.CorruptionDetected);
+        }
+        catch
+        {
+            _session.SetHealthProgress(null);
+            throw;
         }
         finally
         {
@@ -1090,6 +1214,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        _session.SetHealthProgress(new SystemHealthProgress(
+            SystemHealthOperationMode.DeepVerify,
+            Strings.HealthDeepVerifyRunningElapsedFormat(0, TimeSpan.Zero),
+            0,
+            CanCancel: true,
+            Elapsed: TimeSpan.Zero,
+            LogEntries: Array.Empty<SystemHealthLogEntry>()));
+
         try
         {
             var res = await Task.Run(() => _healthService.RunDeepVerifyAsync(
@@ -1097,15 +1229,20 @@ public partial class MainWindow : Window
                 p => _session.SetHealthProgress(p)));
 
             _session.SetHealthResult(res);
-            AppendLog($"Sistem Sağlığı (Derin Doğrulama): {res.Summary}");
+            AppendLog(Strings.LogHealthDeepVerifyFormat(res.GetLocalizedSummary()));
             if (res.RequiresElevation)
-                ShowToast(res.Summary + Strings.ElevationHintSuffix, isError: false, isWarning: true);
+                ShowToast(res.GetLocalizedSummary() + Strings.ElevationHintSuffix, isError: false, isWarning: true);
             else if (res.Verdict == SystemHealthVerdict.Healthy)
-                ShowToast(res.Summary, isError: false);
+                ShowToast(res.GetLocalizedSummary(), isError: false);
             else if (res.Verdict is SystemHealthVerdict.Cancelled or SystemHealthVerdict.CorruptionDetected)
-                ShowToast(res.Summary, isError: false, isWarning: true);
+                ShowToast(res.GetLocalizedSummary(), isError: false, isWarning: true);
             else
-                ShowToast(res.Summary, isError: true);
+                ShowToast(res.GetLocalizedSummary(), isError: true);
+        }
+        catch
+        {
+            _session.SetHealthProgress(null);
+            throw;
         }
         finally
         {
@@ -1116,7 +1253,7 @@ public partial class MainWindow : Window
     private void CancelHealthVerifyOnly()
     {
         if (_healthService.TryCancelVerifyOnly())
-            AppendLog("Sistem Sağlığı: sfc /verifyonly iptal talebi gönderildi.");
+            AppendLog(Strings.LogHealthCancelVerify);
     }
 
     private async Task RunHealthRepairAsync()
@@ -1142,6 +1279,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        _session.SetHealthProgress(new SystemHealthProgress(
+            SystemHealthOperationMode.Repair,
+            Strings.HealthRepairRestorePointElapsedFormat(TimeSpan.Zero),
+            5,
+            CanCancel: false,
+            Elapsed: TimeSpan.Zero,
+            LogEntries: Array.Empty<SystemHealthLogEntry>(),
+            ActiveStep: 0));
+
         try
         {
             var res = await Task.Run(() => _healthService.RunRepairAsync(
@@ -1152,14 +1298,20 @@ public partial class MainWindow : Window
 
             _session.SetHealthResult(res);
             if (!string.IsNullOrWhiteSpace(res.RestorePointNote))
-                AppendLog($"  [Geri Yükleme Noktası] {res.RestorePointNote}");
-            AppendLog($"Sistem Sağlığı (Onarım): {res.Summary}");
+                AppendLog(Strings.LogRestorePointNoteFormat(res.RestorePointNote));
+            AppendLog(Strings.LogHealthRepairFormat(res.GetLocalizedSummary()));
+            _session.RecordAppliedAction(Strings.HealthRepairTitle, res.GetLocalizedSummary(), res.Verdict == SystemHealthVerdict.Repaired);
             if (res.RequiresElevation)
-                ShowToast(res.Summary + Strings.ElevationHintSuffix, isError: false, isWarning: true);
+                ShowToast(res.GetLocalizedSummary() + Strings.ElevationHintSuffix, isError: false, isWarning: true);
             else if (res.Verdict == SystemHealthVerdict.Repaired)
-                ShowToast(res.Summary, isError: false);
+                ShowToast(res.GetLocalizedSummary(), isError: false);
             else
-                ShowToast(res.Summary, isError: true);
+                ShowToast(res.GetLocalizedSummary(), isError: true);
+        }
+        catch
+        {
+            _session.SetHealthProgress(null);
+            throw;
         }
         finally
         {
@@ -1209,7 +1361,7 @@ public partial class MainWindow : Window
             }
         };
         _mouseTestTimer.Start();
-        AppendLog("Oyun Laboratuvarı: 5 sn Raw Input (WM_INPUT) fare yoklama hızı testi başlatıldı.");
+        AppendLog(Strings.LogLabMouseStarted);
     }
 
     private void StopMousePollingTest(bool finalizeResult)
@@ -1227,7 +1379,7 @@ public partial class MainWindow : Window
         {
             var res = GameLabService.AnalyzeMousePollingTimestampsUs(_mouseTestTimestampsUs, GameLabService.MouseTestDurationSeconds);
             _session.SetMousePollingResult(res);
-            AppendLog($"Oyun Laboratuvarı (Fare): ~{res.MeasuredHz:0.#} Hz (≈{res.EstimatedStandardHz} Hz), Jitter ±{res.JitterMs:0.###} ms, {res.SampleCount} örnek.");
+            AppendLog(Strings.LogLabMouseResultFormat(res.MeasuredHz, res.EstimatedStandardHz, res.JitterMs, res.SampleCount));
         }
         else
         {
@@ -1250,20 +1402,21 @@ public partial class MainWindow : Window
         var snap = GameLabService.QueryTimerResolution();
         _session.SetTimerResolution(snap);
         AppendLog(snap.IsSupported
-            ? $"Oyun Laboratuvarı (Timer): Güncel {snap.CurrentMs:0.###} ms (En İnce {snap.MaxMs:0.###} ms / En Kaba {snap.MinMs:0.###} ms)."
-            : "Oyun Laboratuvarı (Timer): Zamanlayıcı çözünürlüğü okunamadı.");
+            ? Strings.LogLabTimerResultFormat(snap.CurrentMs, snap.MaxMs, snap.MinMs)
+            : Strings.LogLabTimerUnavailable);
     }
 
     private async Task MeasureGatewayPingAsync()
     {
+        if (_session.IsPingingGateway) return;
         _session.SetPingingGateway(true);
         try
         {
             var res = await Task.Run(() => GameLabService.RunLocalGatewayPingAsync(GameLabService.GatewayPingSampleCount));
             _session.SetGatewayPingResult(res);
             AppendLog(res.Success
-                ? $"Oyun Laboratuvarı (Modem {res.GatewayIp}): Ort {res.AverageMs:0.##} ms, Jitter ±{res.JitterMs:0.##} ms, Kayıp %{res.LossPercent:0.#}."
-                : $"Oyun Laboratuvarı (Modem): {res.ErrorMessage}");
+                ? Strings.LogLabGatewayResultFormat(res.GatewayIp, res.AverageMs, res.JitterMs, res.LossPercent)
+                : Strings.LogLabGatewayErrorFormat(res.GetLocalizedErrorMessage()));
         }
         finally
         {
@@ -1311,6 +1464,19 @@ public partial class MainWindow : Window
 
     private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (ShouldBlockCloseDuringHealthOperation(_healthService.ActiveMode))
+        {
+            e.Cancel = true;
+            ThemedDialog.ShowError(
+                this,
+                Strings.HealthRepairCloseBlockedTitle,
+                Strings.HealthRepairCloseBlockedBody);
+            return;
+        }
+
+        if (ShouldCancelVerifyOnClose(_healthService.ActiveMode))
+            _healthService.TryCancelVerifyOnly();
+
         StopMousePollingTest(finalizeResult: false);
         if (_mouseRawInputHooked && _hwndSource is not null)
         {
@@ -1344,7 +1510,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowToast($"Ayarlar açılamadı: {ex.Message}", isError: true);
+            ShowToast(Strings.SettingsLaunchFailedToastFormat(ex.Message), isError: true);
         }
     }
 
@@ -1353,14 +1519,17 @@ public partial class MainWindow : Window
         if (_session.Hardware is null) return;
         try
         {
-            string md = _session.Engine.BuildDiagnosticMarkdownReport(_session.Hardware, _session.Modules);
+            string md = _session.Engine.BuildDiagnosticMarkdownReport(
+                _session.Hardware,
+                _session.Modules,
+                _session.BuildReportSessionContext(60));
             Clipboard.SetText(md);
             AppendLog(Strings.OverviewReportCopiedLog);
             ShowToast(Strings.OverviewReportCopiedToast);
         }
         catch (Exception ex)
         {
-            ShowToast($"Pano erişim hatası: {ex.Message}", isError: true);
+            ShowToast(Strings.ClipboardErrorToastFormat(ex.Message), isError: true);
         }
     }
 
@@ -1369,8 +1538,8 @@ public partial class MainWindow : Window
         if (_session.Hardware is null) return;
         var dlg = new SaveFileDialog
         {
-            Title = "Teşhis Raporunu Kaydet",
-            Filter = "Markdown Dosyası (*.md)|*.md|Metin Dosyası (*.txt)|*.txt",
+            Title = Strings.DialogReportSaveTitle,
+            Filter = Strings.DialogReportFilter,
             FileName = OptimizationEngine.BuildDefaultReportFileName(_session.Hardware)
         };
         if (dlg.ShowDialog(this) != true)
@@ -1378,14 +1547,17 @@ public partial class MainWindow : Window
 
         try
         {
-            string md = _session.Engine.BuildDiagnosticMarkdownReport(_session.Hardware, _session.Modules);
+            string md = _session.Engine.BuildDiagnosticMarkdownReport(
+                _session.Hardware,
+                _session.Modules,
+                _session.BuildReportSessionContext(60));
             File.WriteAllText(dlg.FileName, md, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            AppendLog($"Teşhis raporu kaydedildi: {Path.GetFileName(dlg.FileName)}");
-            ShowToast($"Rapor kaydedildi: {Path.GetFileName(dlg.FileName)}");
+            AppendLog(Strings.LogReportSavedFormat(Path.GetFileName(dlg.FileName)));
+            ShowToast(Strings.ReportSavedToastFormat(Path.GetFileName(dlg.FileName)));
         }
         catch (Exception ex)
         {
-            ShowToast($"Rapor kaydedilemedi: {ex.Message}", isError: true);
+            ShowToast(Strings.ReportSaveFailedToastFormat(ex.Message), isError: true);
         }
     }
 
@@ -1505,6 +1677,7 @@ public partial class MainWindow : Window
     private void BtnClearLog_Click(object sender, RoutedEventArgs e)
     {
         _logLines.Clear();
+        _session.ClearSessionLogLines();
         TxtLogConsole.Clear();
         TxtStatusLogLabel.Text = Strings.StatusLogFormat(0);
     }
@@ -1546,7 +1719,7 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             SelectTab(0);
-            SafeAsync.Run("MainWindow.ShortcutRescan", () => RunFullRefreshAsync("Kısayol sistem taraması"), OnAsyncError, Dispatcher);
+            SafeAsync.Run("MainWindow.ShortcutRescan", () => RunFullRefreshAsync(Strings.LogTriggerShortcutScan), OnAsyncError, Dispatcher);
         }
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.D1)
         {

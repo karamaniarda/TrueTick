@@ -256,11 +256,26 @@ public static class GameLibraryScanner
         BackupManager.WriteFileAtomic(path, json);
     }
 
+    public static bool CanModifyUserGameConfig(bool isCrossAccountElevation, out string? blockReason)
+    {
+        if (isCrossAccountElevation)
+        {
+            blockReason = Strings.CrossAccountGameConfigBlocked;
+            return false;
+        }
+        blockReason = null;
+        return true;
+    }
+
     public static InstalledGameEntry? AddManualGameFromFolder(
         string folderPath,
         string? customTitle = null,
-        string? configPathOverride = null)
+        string? configPathOverride = null,
+        bool isCrossAccountElevation = false)
     {
+        if (isCrossAccountElevation)
+            throw new InvalidOperationException(Strings.CrossAccountGameConfigBlocked);
+
         if (string.IsNullOrWhiteSpace(folderPath))
             return null;
 
@@ -281,13 +296,20 @@ public static class GameLibraryScanner
             ? customTitle.Trim()
             : (match.KnownGame?.DisplayName ?? titleHint);
 
-        return AddManualGame(match.ExecutablePath, finalTitle, configPathOverride);
+        return AddManualGame(match.ExecutablePath, finalTitle, configPathOverride, isCrossAccountElevation);
     }
 
-    public static InstalledGameEntry AddManualGame(string exePath, string? customTitle = null, string? configPathOverride = null)
+    public static InstalledGameEntry AddManualGame(
+        string exePath,
+        string? customTitle = null,
+        string? configPathOverride = null,
+        bool isCrossAccountElevation = false)
     {
+        if (isCrossAccountElevation)
+            throw new InvalidOperationException(Strings.CrossAccountGameConfigBlocked);
+
         if (string.IsNullOrWhiteSpace(exePath))
-            throw new ArgumentException("Geçerli bir .exe yolu belirtilmelidir.", nameof(exePath));
+            throw new ArgumentException("Valid .exe path is required.", nameof(exePath));
 
         string fullPath = Path.GetFullPath(exePath.Trim());
         string title = !string.IsNullOrWhiteSpace(customTitle)
@@ -318,8 +340,11 @@ public static class GameLibraryScanner
             CurrentGpuPreference: pref);
     }
 
-    public static bool RemoveManualGame(string gameId, string? configPathOverride = null)
+    public static bool RemoveManualGame(string gameId, string? configPathOverride = null, bool isCrossAccountElevation = false)
     {
+        if (isCrossAccountElevation)
+            return false;
+
         var cfg = LoadUserConfig(configPathOverride);
         int removed = cfg.ManualGames.RemoveAll(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
         if (removed > 0)
@@ -327,8 +352,11 @@ public static class GameLibraryScanner
         return removed > 0;
     }
 
-    public static void ConfirmGameExecutable(string gameId, string confirmedExePath, string? configPathOverride = null)
+    public static void ConfirmGameExecutable(string gameId, string confirmedExePath, string? configPathOverride = null, bool isCrossAccountElevation = false)
     {
+        if (isCrossAccountElevation)
+            throw new InvalidOperationException(Strings.CrossAccountGameConfigBlocked);
+
         if (string.IsNullOrWhiteSpace(gameId) || string.IsNullOrWhiteSpace(confirmedExePath))
             return;
 
@@ -524,7 +552,7 @@ public static class GameLibraryScanner
                 Success: true,
                 Message: Strings.GameGpuAppliedFormat(gameTitle),
                 BackupFilePath: savedPath,
-                ProofSummaryLines: new[] { $"{gameTitle} ({Path.GetFileName(normalizedExe)}): GpuPreference=2 (Yüksek Performans dGPU)" });
+                ProofSummaryLines: new[] { Strings.GameGpuProofFormat(gameTitle, Path.GetFileName(normalizedExe)) });
         }
         catch (Exception ex)
         {

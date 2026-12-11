@@ -5,7 +5,6 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -14,44 +13,46 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="BtnCopyReport"
                             Style="{StaticResource StandardButtonStyle}"
-                            ToolTip="{x:Static svc:Strings.OverviewCopyReportToolTip}"
+                            ToolTip="{Binding [OverviewCopyReportToolTip], Source={x:Static svc:Loc.Current}}"
                             Margin="0,0,6,0"
                             Click="BtnCopyReport_Click">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                            <TextBlock Text="{x:Static svc:Strings.OverviewCopyReport}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding [OverviewCopyReport], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="BtnExportReport"
                             Style="{StaticResource StandardButtonStyle}"
-                            ToolTip="{x:Static svc:Strings.OverviewExportReportToolTip}"
+                            ToolTip="{Binding [OverviewExportReportToolTip], Source={x:Static svc:Loc.Current}}"
                             Margin="0,0,6,0"
                             Click="BtnExportReport_Click">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                            <TextBlock Text="{x:Static svc:Strings.OverviewExportReport}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding [OverviewExportReport], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="BtnRescan"
                             Style="{StaticResource AccentButtonStyle}"
-                            ToolTip="{x:Static svc:Strings.OverviewScanToolTip}"
+                            ToolTip="{Binding [OverviewScanToolTip], Source={x:Static svc:Loc.Current}}"
                             Click="BtnRescan_Click">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBlock x:Name="TxtRescanLabel" Text="{x:Static svc:Strings.OverviewScanButton}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtRescanLabel" Text="{Binding [OverviewScanButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
 
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{x:Static svc:Strings.OverviewTitle}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                    <TextBlock x:Name="TxtScanMeta" Text="{x:Static svc:Strings.OverviewScanningHeadline}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,1,0,0"/>
+                    <TextBlock Text="{Binding [OverviewTitle], Source={x:Static svc:Loc.Current}}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                    <TextBlock x:Name="TxtScanMeta" Text="{Binding [OverviewScanningHeadline], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,1,0,0"/>
                 </StackPanel>
             </DockPanel>
 
+            <!-- Kaydırılabilir İçerik Alanı (1020x640'ta çift GPU + 3 bulgu durumunda kırpılma koruması) -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
             <!-- Özet Tepesi: Kişisel Brifing + En Fazla 3 Öncelikli Eylem (AdvisorEngine) -->
-            <Border Grid.Row="1"
-                    Background="{StaticResource BgSurface}"
+            <Border Background="{StaticResource BgSurface}"
                     BorderBrush="{StaticResource BorderSubtle}"
                     BorderThickness="1"
                     CornerRadius="7"
@@ -61,7 +62,7 @@
                     <DockPanel Margin="0,0,0,5">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="TxtOverviewBaseline"
-                                       Text="Güvenli Temel: 0 / 0 Hazır"
+                                       Text=""
                                        FontSize="11.5"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource TextSecondary}"
@@ -75,7 +76,7 @@
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                             <TextBlock x:Name="TxtBriefingHeadline"
-                                       Text="{x:Static svc:Strings.OverviewScanningHeadline}"
+                                       Text="{Binding [OverviewScanningHeadline], Source={x:Static svc:Loc.Current}}"
                                        FontSize="13"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource TextPrimary}"
@@ -98,7 +99,7 @@
                             Visibility="Visible">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock Text="{x:Static svc:Strings.OverviewNoFindings}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding [OverviewNoFindings], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Border>
 
@@ -159,7 +160,7 @@
             </Border>
 
             <!-- 6 Donanım Kimliği Kartı (2 Sütun × 3 Satır) -->
-            <UniformGrid Grid.Row="2" Columns="2" Margin="0,0,-8,0" VerticalAlignment="Top">
+            <UniformGrid Columns="2" Margin="0,0,-8,0" VerticalAlignment="Top">
                 <!-- 1. İşlemci -->
                 <Border Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,8,6">
                     <StackPanel>
@@ -167,7 +168,7 @@
                             <TextBlock x:Name="TxtCpuCoreBadge" DockPanel.Dock="Right" Text="—" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE950;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="İşlemci" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [OverviewCardCpu], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
                         <TextBlock x:Name="TxtCpuName" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
@@ -182,7 +183,7 @@
                             <TextBlock x:Name="TxtGpuTopologyBadge" DockPanel.Dock="Right" Text="—" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE7F8;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="Ekran Kartı" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [OverviewCardGpu], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
                         <ItemsControl x:Name="LstGpuDevices">
@@ -205,7 +206,7 @@
                             <TextBlock x:Name="TxtRamTotal" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xEEA0;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="Bellek (RAM)" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [OverviewCardRam], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel>
@@ -223,7 +224,7 @@
                             <TextBlock x:Name="TxtDiskInterface" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xEDA2;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="Depolama (C:)" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [OverviewCardStorage], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel>
@@ -241,7 +242,7 @@
                             <TextBlock x:Name="TxtUptime" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE770;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="Sistem &amp; Güç" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [OverviewCardSystemPower], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
                         <TextBlock x:Name="TxtOsVersion" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
@@ -256,7 +257,7 @@
                             <TextBlock x:Name="TxtStartupLine" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE704;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="Ağ, Ekran &amp; Başlangıç" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [OverviewCardNetDisplayStartup], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
                         <TextBlock x:Name="TxtNetworkLine" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
@@ -264,5 +265,7 @@
                     </StackPanel>
                 </Border>
             </UniformGrid>
+                </StackPanel>
+            </ScrollViewer>
     </Grid>
 </UserControl>

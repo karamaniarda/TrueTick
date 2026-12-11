@@ -82,12 +82,17 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
             _ = SystemParametersInfoW(SPI_SETMOUSE, 0, new[] { 0, 0, 0 }, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add($"Fare İvmesi (MouseSpeed): {before} -> 0 (SPI_SETMOUSE canlı uygulandı)");
-            return new OperationResult(true, "Windows fare ivmesi (EPP) canlı olarak kapatıldı.", BackupFilePath: savedPath);
+            proofLines?.Add(ModuleHelpers.T(
+                $"Fare İvmesi (MouseSpeed): {before} -> 0 (SPI_SETMOUSE canlı uygulandı)",
+                $"Pointer Acceleration (MouseSpeed): {before} -> 0 (SPI_SETMOUSE applied live)"));
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("Windows fare ivmesi (EPP) canlı olarak kapatıldı.", "Windows pointer acceleration (EPP) disabled live."),
+                BackupFilePath: savedPath);
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Fare ayarı uygulanamadı: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Fare ayarı uygulanamadı: {ex.Message}", $"Could not apply mouse setting: {ex.Message}"));
         }
     }
 
@@ -111,11 +116,13 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
             ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseThreshold1", "6");
             ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseThreshold2", "10");
             _ = SystemParametersInfoW(SPI_SETMOUSE, 0, new[] { 6, 10, 1 }, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
-            return new OperationResult(true, "Fare işaretçi hassasiyeti Windows 11 varsayılanına döndürüldü.");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("Fare işaretçi hassasiyeti Windows 11 varsayılanına döndürüldü.", "Mouse pointer precision restored to Windows 11 default."));
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Geri alma hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
         }
     }
 }

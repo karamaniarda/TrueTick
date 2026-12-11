@@ -124,10 +124,10 @@ public static class ServiceNative
     {
         0 => "Boot (0)",
         1 => "System (1)",
-        StartTypeAutomatic => "Otomatik (2)",
-        StartTypeManual => "Elle (3)",
-        StartTypeDisabled => "Devre Dışı (4)",
-        null => "Kurulu değil",
+        StartTypeAutomatic => Strings.ServiceStartAutomatic,
+        StartTypeManual => Strings.ServiceStartManual,
+        StartTypeDisabled => Strings.ServiceStartDisabled,
+        null => Strings.ServiceNotInstalled,
         _ => startType.Value.ToString()
     };
 
@@ -140,7 +140,7 @@ public static class ServiceNative
         int targetStartType)
     {
         if (currentStartType == StartTypeDisabled && targetStartType == StartTypeManual)
-            return (true, false, $"{FormatStartType(StartTypeDisabled)} (Korunur)");
+            return (true, false, $"{FormatStartType(StartTypeDisabled)}{Strings.ServicePreservedSuffix}");
 
         bool compliant = currentStartType == targetStartType;
         return (compliant, !compliant, FormatStartType(targetStartType));

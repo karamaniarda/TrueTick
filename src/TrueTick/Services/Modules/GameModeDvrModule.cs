@@ -98,12 +98,19 @@ public sealed class GameModeDvrModule : IOptimizationModule
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_Enabled", 0);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add($"Oyun Modu / GameDVR: AutoGameMode=1, AppCapture=0, GameDVR_Enabled {beforeDvr?.ToString() ?? "1"} -> 0");
-            return new OperationResult(true, "Oyun Modu etkinleştirildi, GameDVR arka plan kaydı kapatıldı.", BackupFilePath: savedPath);
+            proofLines?.Add(ModuleHelpers.T(
+                $"Oyun Modu / GameDVR: AutoGameMode=1, AppCapture=0, GameDVR_Enabled {beforeDvr?.ToString() ?? "1"} -> 0",
+                $"Game Mode / GameDVR: AutoGameMode=1, AppCapture=0, GameDVR_Enabled {beforeDvr?.ToString() ?? "1"} -> 0"));
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    "Oyun Modu etkinleştirildi, GameDVR arka plan kaydı kapatıldı.",
+                    "Game Mode enabled and GameDVR background capture disabled."),
+                BackupFilePath: savedPath);
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Uygulama hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"));
         }
     }
 
@@ -117,11 +124,15 @@ public sealed class GameModeDvrModule : IOptimizationModule
             ModuleHelpers.WriteRegDword("HKCU", GameBarKey, "AutoGameModeEnabled", 1);
             ModuleHelpers.DeleteRegValue("HKCU", GameDvrKey, "AppCaptureEnabled");
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_Enabled", 1);
-            return new OperationResult(true, "Oyun Modu ve GameDVR temiz Windows 11 varsayılanlarına döndürüldü.");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    "Oyun Modu ve GameDVR temiz Windows 11 varsayılanlarına döndürüldü.",
+                    "Game Mode and GameDVR restored to clean Windows 11 defaults."));
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Geri alma hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
         }
     }
 }

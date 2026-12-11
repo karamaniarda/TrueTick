@@ -247,7 +247,7 @@ public sealed class BackupManager
     {
         description ??= AppInfo.FullTitle;
         if (!isAdmin)
-            return "Geri yükleme noktası atlandı (Yönetici yetkisi gerekli).";
+            return Strings.RestorePointSkippedNonAdmin;
 
         try
         {
@@ -256,7 +256,7 @@ public sealed class BackupManager
                 string raw = File.ReadAllText(_restoreStatePath);
                 var state = JsonSerializer.Deserialize<RestorePointState>(raw, JsonOptions);
                 if (state is not null && (DateTime.UtcNow - state.LastSuccessUtc).TotalHours < 24.0)
-                    return "Geri yükleme noktası atlandı (son 24 saat içinde zaten oluşturuldu).";
+                    return Strings.RestorePointSkippedRecent;
             }
         }
         catch (Exception ex)
@@ -288,17 +288,17 @@ public sealed class BackupManager
                 {
                     DiagnosticLog.Warn("BackupManager.WriteRestorePointState", ex, _restoreStatePath);
                 }
-                return "Windows Sistem Geri Yükleme Noktası oluşturuldu.";
+                return Strings.RestorePointCreated;
             }
 
             if (status.nStatus == 1058u)
-                return "Sistem Koruması kapalı — işlem JSON yedeğiyle devam etti.";
+                return Strings.RestorePointProtectionOff;
 
-            return $"Sistem Geri Yükleme Noktası atlandı (durum={status.nStatus}) — işlem JSON yedeğiyle devam etti.";
+            return Strings.RestorePointSkippedStatusFormat(status.nStatus);
         }
         catch (Exception ex)
         {
-            return $"Sistem Geri Yükleme Noktası kullanılamadı ({ex.GetType().Name}) — işlem JSON yedeğiyle devam etti.";
+            return Strings.RestorePointUnavailableFormat(ex.GetType().Name);
         }
     }
 
@@ -447,34 +447,6 @@ public sealed class BackupManager
         return path;
     }
 
-    private static readonly Dictionary<string, string> FriendlyModuleNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["win_game_prio_net"] = "Oyun Zamanlayıcı Önceliği",
-        ["mouse_raw_precision"] = "Doğrudan Fare Hassasiyeti",
-        ["nvme_apst_latency"] = "Disk Gecikme Koruması",
-        ["usb_power_guard"] = "USB Çevre Birimi Güç Koruması",
-        ["usb_selective_suspend"] = "USB Çevre Birimi Güç Koruması",
-        ["hybrid_cpu_epp"] = "Hibrit İşlemci Dengesi",
-        ["gpu_presentation_hygiene"] = "Grafik Sunum & Sürücü Hijyeni",
-        ["game_mode_dvr"] = "Oyun Modu & Arka Plan Kaydı",
-        ["hybrid_gpu_routing"] = "Arka Plan Uygulama GPU Ayrımı",
-        ["ethernet_eee_guard"] = "Ethernet Enerji Tasarrufu Freni",
-        ["win_telemetry_edge_guard"] = "Telemetri, P2P & Edge Freni",
-        ["audio_pure_stereo"] = "Saf Stereo Ses Çıkışı",
-        ["global_timer_res"] = "Genel Zamanlayıcı Hassasiyeti",
-        ["nvidia_fvsvc_dgpu_sleep"] = "NVIDIA Boşta GPU Uyandırma Freni",
-        ["net_rsc_flowcontrol"] = "Ağ Paket Birleştirme Kapalı",
-        ["win11_ai_widgets_brake"] = "Windows 11 AI & Widgets Freni",
-        ["dwm_mpo_toggle"] = "Çoklu Ekran Akıcılık",
-        ["desktop_core_parking_off"] = "Çekirdek Park Etme Kapalı",
-        ["os_services_faststartup"] = "Hızlı Başlatma & Sistem Servisleri",
-        ["broken_tweak_repair"] = "Bozuk Eski Ayar Onarıcı",
-        ["safe_temp_cleanup"] = "Güvenli Geçici Dosya Temizliği",
-        ["display_refresh_rate"] = "Ekran Yenileme Hızı",
-        ["game_gpu_preference"] = "Oyun GPU Tercihi",
-        ["startup_auditor"] = "Başlangıç Denetçisi"
-    };
-
     internal static string BuildReadableModulesSummary(OptimizationBackup data)
     {
         var names = new List<string>();
@@ -483,10 +455,8 @@ public sealed class BackupManager
         void TryAdd(string? modId)
         {
             if (string.IsNullOrWhiteSpace(modId)) return;
-            if (FriendlyModuleNames.TryGetValue(modId.Trim(), out string? friendly))
-            {
-                if (seen.Add(friendly)) names.Add(friendly);
-            }
+            if (ModuleLocalization.TryGetModuleTitle(modId.Trim(), out string localized) && seen.Add(localized))
+                names.Add(localized);
         }
 
         foreach (var r in data.RegistryEntries ?? Enumerable.Empty<RegistryBackupEntry>()) TryAdd(r.SourceModuleId);
@@ -500,12 +470,12 @@ public sealed class BackupManager
             TryAdd(data.ModuleId);
 
         if (names.Count == 0)
-            return string.IsNullOrWhiteSpace(data.ModuleTitle) ? data.ModuleId : data.ModuleTitle;
+            return ModuleLocalization.TranslateBackupTitle(data.ModuleId, data.ModuleTitle, data.TotalEntryCount);
 
         if (names.Count <= 3)
             return string.Join(", ", names);
 
-        return $"{string.Join(", ", names.Take(3))} (+{names.Count - 3} modül)";
+        return $"{string.Join(", ", names.Take(3))}{Strings.BackupMoreModulesSuffixFormat(names.Count - 3)}";
     }
 
     public IReadOnlyList<BackupSummary> ListBackups()
@@ -521,9 +491,11 @@ public sealed class BackupManager
                 var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
                 if (data is null) continue;
 
-                string readableTitle = FriendlyModuleNames.TryGetValue(data.ModuleId ?? "", out string? mapped)
-                    ? mapped
-                    : (string.IsNullOrWhiteSpace(data.ModuleTitle) ? data.ModuleId ?? Path.GetFileNameWithoutExtension(file) : data.ModuleTitle);
+                string modId = data.ModuleId ?? string.Empty;
+                string fallbackName = string.IsNullOrWhiteSpace(data.ModuleTitle)
+                    ? (string.IsNullOrWhiteSpace(modId) ? Path.GetFileNameWithoutExtension(file) : modId)
+                    : data.ModuleTitle;
+                string readableTitle = ModuleLocalization.TranslateBackupTitle(modId, fallbackName, data.TotalEntryCount);
                 string modulesSummary = BuildReadableModulesSummary(data);
 
                 list.Add(new BackupSummary(
@@ -601,7 +573,7 @@ public sealed class BackupManager
     internal static string FormatRegistryEntryValue(RegistryBackupEntry r, bool forBackupDisplay)
     {
         if (!r.Existed)
-            return forBackupDisplay ? "(Yok — silinecek)" : "(Yok)";
+            return forBackupDisplay ? Strings.BackupValueMissingDelete : Strings.BackupValueMissing;
 
         if (string.Equals(r.Kind, "DWord", StringComparison.OrdinalIgnoreCase))
             return r.DWordValue?.ToString() ?? "—";
@@ -610,7 +582,7 @@ public sealed class BackupManager
         if (string.Equals(r.Kind, "MultiString", StringComparison.OrdinalIgnoreCase))
             return r.MultiStringValue is not null ? string.Join(" | ", r.MultiStringValue) : "";
         if (string.Equals(r.Kind, "Binary", StringComparison.OrdinalIgnoreCase))
-            return string.IsNullOrEmpty(r.BinaryBase64) ? "(boş binary)" : $"Binary({r.BinaryBase64.Length} b64)";
+            return string.IsNullOrEmpty(r.BinaryBase64) ? Strings.BackupValueEmptyBinary : $"Binary({r.BinaryBase64.Length} b64)";
         return r.StringValue ?? "";
     }
 
@@ -674,7 +646,7 @@ public sealed class BackupManager
                 if (string.IsNullOrWhiteSpace(s.ServiceName)) continue;
                 int? liveStart = ServiceNative.GetServiceStartType(s.ServiceName);
                 rows.Add(new BackupDiffRow(
-                    ItemName: $"Servis: {s.ServiceName}",
+                    ItemName: $"{Strings.BackupDiffServicePrefix}{s.ServiceName}",
                     BackupOriginalValue: ServiceNative.FormatStartType(s.OriginalStartType),
                     CurrentLiveValue: ServiceNative.FormatStartType(liveStart),
                     TargetPath: $@"SCM\{s.ServiceName}"));
@@ -684,9 +656,9 @@ public sealed class BackupManager
             {
                 if (string.IsNullOrWhiteSpace(t.TaskPath)) continue;
                 rows.Add(new BackupDiffRow(
-                    ItemName: $"Görev: {t.TaskPath}",
-                    BackupOriginalValue: t.WasEnabled ? "Etkin" : "Devre Dışı",
-                    CurrentLiveValue: "Zamanlanmış Görev",
+                    ItemName: $"{Strings.BackupDiffTaskPrefix}{t.TaskPath}",
+                    BackupOriginalValue: t.WasEnabled ? Strings.StartupStateEnabled : Strings.StartupStateDisabled,
+                    CurrentLiveValue: Strings.BackupDiffTaskType,
                     TargetPath: $"TaskScheduler\\{t.TaskPath}"));
             }
 
@@ -695,8 +667,8 @@ public sealed class BackupManager
                 if (string.IsNullOrWhiteSpace(f.FilePath)) continue;
                 rows.Add(new BackupDiffRow(
                     ItemName: Path.GetFileName(f.FilePath),
-                    BackupOriginalValue: f.Existed ? $"{f.OriginalContent?.Length ?? 0} karakter" : "(Yok — silinecek)",
-                    CurrentLiveValue: File.Exists(f.FilePath) ? "Mevcut" : "(Yok)",
+                    BackupOriginalValue: f.Existed ? Strings.BackupDiffFileCharsFormat(f.OriginalContent?.Length ?? 0) : Strings.BackupValueMissingDelete,
+                    CurrentLiveValue: File.Exists(f.FilePath) ? Strings.BackupDiffFilePresent : Strings.BackupValueMissing,
                     TargetPath: SanitizeProfilePath(f.FilePath)));
             }
 
@@ -706,7 +678,7 @@ public sealed class BackupManager
                 rows.Add(new BackupDiffRow(
                     ItemName: string.IsNullOrWhiteSpace(d.FriendlyName) ? d.DeviceName : d.FriendlyName,
                     BackupOriginalValue: $"{d.Width}x{d.Height} @ {d.OriginalHz} Hz",
-                    CurrentLiveValue: $"Hedef: {d.TargetHz} Hz",
+                    CurrentLiveValue: Strings.BackupDiffDisplayTargetFormat(d.TargetHz),
                     TargetPath: d.DeviceName));
             }
         }
@@ -771,7 +743,7 @@ public sealed class BackupManager
                     {
                         Id = data.Id,
                         ModuleId = moduleId,
-                        ModuleTitle = $"{moduleId} (paket yedeğinden)",
+                        ModuleTitle = Strings.BackupFromBundleFormat(moduleId),
                         CreatedAt = data.CreatedAt,
                         RequiresAdmin = regHits.Any(r => string.Equals(r.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
                             || pwrHits.Count > 0 || svcHits.Count > 0 || taskHits.Count > 0,
@@ -825,7 +797,7 @@ public sealed class BackupManager
     public OperationResult RestoreBackupFile(string filePath, bool isAdmin, bool isCrossAccountElevation = false)
     {
         if (!File.Exists(filePath))
-            return new OperationResult(false, "Seçili yedek dosyası bulunamadı.");
+            return new OperationResult(false, Strings.BackupFileNotFound);
 
         OptimizationBackup? backup;
         try
@@ -835,11 +807,11 @@ public sealed class BackupManager
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Yedek dosyası okunamadı: {ex.Message}");
+            return new OperationResult(false, Strings.BackupReadFailedFormat(ex.Message));
         }
 
         if (backup is null)
-            return new OperationResult(false, "Yedek içeriği geçersiz.");
+            return new OperationResult(false, Strings.BackupInvalidContent);
 
         return RestoreBackup(backup, isAdmin, isCrossAccountElevation);
     }
@@ -854,10 +826,11 @@ public sealed class BackupManager
         var displayEntries = backup.DisplayModeEntries ?? new List<DisplayModeBackupEntry>();
 
         if (regEntries.Count == 0 && pwrEntries.Count == 0 && svcEntries.Count == 0 && taskEntries.Count == 0 && fileEntries.Count == 0 && displayEntries.Count == 0)
-            return new OperationResult(false, "Yedek dosyasında geri yüklenecek geçerli kayıt bulunamadı.");
+            return new OperationResult(false, Strings.BackupNoValidEntries);
 
         bool hasHkcuEntries = regEntries.Any(r => string.Equals(r.Hive, "HKCU", StringComparison.OrdinalIgnoreCase));
-        if (isCrossAccountElevation && hasHkcuEntries)
+        bool hasUserProfileFileEntries = fileEntries.Any(f => !string.IsNullOrWhiteSpace(f.FilePath));
+        if (isCrossAccountElevation && (hasHkcuEntries || hasUserProfileFileEntries))
         {
             return new OperationResult(false, Strings.CrossAccountBackupBlocked, RequiresElevation: false);
         }
@@ -868,11 +841,12 @@ public sealed class BackupManager
             || svcEntries.Count > 0
             || taskEntries.Count > 0;
 
+        string displayTitle = ModuleLocalization.TranslateBackupTitle(backup.ModuleId, backup.ModuleTitle, backup.TotalEntryCount);
         if (needsAdmin && !isAdmin)
         {
             return new OperationResult(
                 false,
-                $"'{backup.ModuleTitle}' yedeğini geri yüklemek için Yönetici yetkisi gerekir.",
+                Strings.BackupRestoreAdminRequiredFormat(displayTitle),
                 RequiresElevation: true);
         }
 
@@ -977,17 +951,17 @@ public sealed class BackupManager
             }
 
             string doneMessage = fileDeleteWarnings > 0
-                ? $"'{backup.ModuleTitle}' yedeği geri yüklendi ({fileDeleteWarnings} geçici dosya silinemedi, günlüğe kaydedildi)."
-                : $"'{backup.ModuleTitle}' yedeği geri yüklendi.";
+                ? Strings.BackupRestoredWithWarningsFormat(displayTitle, fileDeleteWarnings)
+                : Strings.BackupRestoredFormat(displayTitle);
             return new OperationResult(true, doneMessage);
         }
         catch (UnauthorizedAccessException)
         {
-            return new OperationResult(false, "Erişim engellendi. Yönetici olarak yeniden başlatın.", RequiresElevation: true);
+            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Geri yükleme hatası: {ex.Message}");
+            return new OperationResult(false, Strings.BackupRestoreErrorFormat(ex.Message));
         }
     }
 
@@ -1120,7 +1094,7 @@ public sealed class BackupManager
         {
             Id = "consolidated_oldest",
             ModuleId = "consolidated_oldest",
-            ModuleTitle = $"Tüm Sistem ({total} en eski kayıt)",
+            ModuleTitle = Strings.BackupConsolidatedTitleFormat(total),
             CreatedAt = backups[0].CreatedAt,
             RequiresAdmin = requiresAdmin,
             RegistryEntries = regList,
@@ -1136,11 +1110,11 @@ public sealed class BackupManager
     {
         var backups = ListBackups();
         if (backups.Count == 0)
-            return new OperationResult(false, "Geri yüklenecek kayıtlı yedek bulunamadı.");
+            return new OperationResult(false, Strings.BackupNoneSaved);
 
         var consolidated = BuildConsolidatedOldestBackup();
         if (consolidated is null)
-            return new OperationResult(false, "Yedek dosyalarında geri yüklenecek geçerli kayıt bulunamadı.");
+            return new OperationResult(false, Strings.BackupNoValidEntries);
 
         return RestoreBackup(consolidated, isAdmin, isCrossAccountElevation);
     }
@@ -1176,7 +1150,7 @@ public sealed class BackupManager
     internal static string FormatReadableEntryLabel(string valueName, Dictionary<string, int> fileNameCounts)
     {
         if (valueName.StartsWith("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e}", StringComparison.OrdinalIgnoreCase))
-            return "Ses Efektleri (DisableSysFx)";
+            return LocalizationService.IsEnglish ? "Audio Effects (DisableSysFx)" : "Ses Efektleri (DisableSysFx)";
 
         if (valueName.Contains('\\'))
         {

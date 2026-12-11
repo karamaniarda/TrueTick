@@ -30,7 +30,11 @@ public sealed record PriorityAction(
     string? ActionKey,
     string? TargetDeviceName = null,
     int? CurrentHz = null,
-    int? TargetHz = null
+    int? TargetHz = null,
+    string? TargetFriendlyName = null,
+    int? Count = null,
+    string? RawTitle = null,
+    string? RawDetail = null
 );
 
 public sealed record OverviewBriefing(
@@ -157,7 +161,8 @@ public static class AdvisorEngine
                 ActionKey: BuildFixHzActionKey(d.DeviceName),
                 TargetDeviceName: d.DeviceName,
                 CurrentHz: d.CurrentHz,
-                TargetHz: d.MaxSupportedHz));
+                TargetHz: d.MaxSupportedHz,
+                TargetFriendlyName: d.FriendlyName));
         }
 
         // 3. Sürüklenen (drift) modüller
@@ -170,7 +175,8 @@ public static class AdvisorEngine
                 Title: Strings.BriefingDriftTitle(driftedCount),
                 Detail: Strings.BriefingDriftDetail,
                 ActionLabel: Strings.StatusRepairDrift,
-                ActionKey: ActionRepairDrift));
+                ActionKey: ActionRepairDrift,
+                Count: driftedCount));
         }
 
         // 4. Donanıma uygun uygulanabilir önerilen modüller
@@ -187,7 +193,8 @@ public static class AdvisorEngine
                 Title: Strings.BriefingImprovableTitle(autoImprovable),
                 Detail: Strings.BriefingImprovableDetail,
                 ActionLabel: Strings.BriefingGoOptimizationsAction,
-                ActionKey: ActionGoOptimizations));
+                ActionKey: ActionGoOptimizations,
+                Count: autoImprovable));
         }
 
         // 5. Diğer donanım bulguları (display_underclocked ve improvable_modules hariç)
@@ -209,10 +216,12 @@ public static class AdvisorEngine
             candidates.Add(new PriorityAction(
                 Key: f.Key,
                 Severity: sev,
-                Title: f.Title,
-                Detail: f.Detail,
-                ActionLabel: isBattery60 ? null : (string.IsNullOrWhiteSpace(f.ActionLabel) ? null : f.ActionLabel),
-                ActionKey: isBattery60 ? null : (string.IsNullOrWhiteSpace(f.ActionKey) ? null : f.ActionKey)));
+                Title: ModuleLocalization.TranslateSmartFindingTitle(f),
+                Detail: ModuleLocalization.TranslateSmartFindingDetail(f),
+                ActionLabel: isBattery60 ? null : ModuleLocalization.TranslateSmartFindingAction(f.ActionKey, string.IsNullOrWhiteSpace(f.ActionLabel) ? null : f.ActionLabel),
+                ActionKey: isBattery60 ? null : (string.IsNullOrWhiteSpace(f.ActionKey) ? null : f.ActionKey),
+                RawTitle: f.Title,
+                RawDetail: f.Detail));
         }
 
         var ordered = candidates
@@ -244,6 +253,34 @@ public static class AdvisorEngine
             PriorityActions: topActions,
             TotalFindingsCount: ordered.Count,
             HasCrossAccountWarning: hasCrossAccount);
+    }
+
+    public static (string Title, string Detail) ResolveInitialPriorityAction(InitialPriorityActionItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        switch (item.Key)
+        {
+            case "cross_account_hkcu_lock":
+                return (Strings.BriefingCrossAccountTitle, Strings.BriefingCrossAccountDetail);
+            case "fix_display_hz":
+                return (
+                    Strings.BriefingDisplayUnderclockTitle(item.TargetName ?? "Display"),
+                    Strings.BriefingDisplayUnderclockDetail(item.CurrentHz ?? 60, item.TargetHz ?? 144));
+            case "repair_drift":
+                return (Strings.BriefingDriftTitle(item.Count ?? 1), Strings.BriefingDriftDetail);
+            case "improvable_modules":
+                return (Strings.BriefingImprovableTitle(item.Count ?? 1), Strings.BriefingImprovableDetail);
+            default:
+                var smart = new SmartFindingRecord(
+                    item.Key,
+                    "Info",
+                    item.FallbackTitle ?? item.Key,
+                    item.FallbackDetail ?? string.Empty);
+                return (
+                    ModuleLocalization.TranslateSmartFindingTitle(smart),
+                    ModuleLocalization.TranslateSmartFindingDetail(smart));
+        }
     }
 
     public static string BuildFixHzActionKey(string deviceName) =>

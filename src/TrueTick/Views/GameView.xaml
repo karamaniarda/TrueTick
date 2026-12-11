@@ -12,22 +12,22 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,7">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="BtnSubTabReadiness"
-                        Content="{x:Static svc:Strings.GameSubTabReadiness}"
+                        Content="{Binding [GameSubTabReadiness], Source={x:Static svc:Loc.Current}}"
                         Style="{StaticResource TierPillButtonStyle}"
                         Click="BtnSubTabReadiness_Click"/>
                 <Button x:Name="BtnSubTabLab"
-                        Content="{x:Static svc:Strings.GameSubTabLab}"
+                        Content="{Binding [GameSubTabLab], Source={x:Static svc:Loc.Current}}"
                         Style="{StaticResource TierPillButtonStyle}"
                         Margin="0"
                         Click="BtnSubTabLab_Click"/>
             </StackPanel>
 
             <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                <TextBlock Text="{x:Static svc:Strings.GameTitle}"
+                <TextBlock Text="{Binding [GameTitle], Source={x:Static svc:Loc.Current}}"
                            FontSize="17"
                            FontWeight="SemiBold"
                            Foreground="{StaticResource TextPrimary}"/>
-                <TextBlock Text="{x:Static svc:Strings.GameSubtitle}"
+                <TextBlock Text="{Binding [GameSubtitle], Source={x:Static svc:Loc.Current}}"
                            FontSize="11.5"
                            Foreground="{StaticResource TextSecondary}"
                            TextTrimming="CharacterEllipsis"
@@ -40,7 +40,6 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- OYUNA HAZIR MI? -->
@@ -71,18 +70,18 @@
                                     Click="BtnCheckReadiness_Click">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <TextBlock x:Name="TxtCheckReadinessLabel" Text="{x:Static svc:Strings.GameReadinessCheckButton}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtCheckReadinessLabel" Text="{Binding [GameReadinessCheckButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
 
                         <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                            <TextBlock Text="{x:Static svc:Strings.GameReadinessTitle}"
+                            <TextBlock Text="{Binding [GameReadinessTitle], Source={x:Static svc:Loc.Current}}"
                                        FontSize="13"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource TextPrimary}"/>
                             <TextBlock x:Name="TxtReadinessSummary"
-                                       Text="{x:Static svc:Strings.GameReadinessDesc}"
+                                       Text="{Binding [GameReadinessDesc], Source={x:Static svc:Loc.Current}}"
                                        FontSize="11.5"
                                        Foreground="{StaticResource TextSecondary}"
                                        TextTrimming="CharacterEllipsis"
@@ -98,7 +97,7 @@
                             Padding="9,5">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock Text="{x:Static svc:Strings.GameReadinessIdleHint}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding [GameReadinessIdleHint], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Border>
 
@@ -155,7 +154,7 @@
             </Border>
 
             <!-- KURULU OYUNLAR & HİBRİT GPU TERCİHİ -->
-            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,0,7">
+            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -163,52 +162,53 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="BtnAddGameFolder"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    Padding="9,4"
-                                    FontSize="11.5"
-                                    Margin="0,0,6,0"
-                                    Click="BtnAddGameFolder_Click">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE8F4;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                    <TextBlock Text="{x:Static svc:Strings.GameLibraryAddFolderButton}" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
+                    <StackPanel Grid.Row="0" Margin="0,0,0,6">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <Button x:Name="BtnAddGameFolder"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Padding="9,4"
+                                        FontSize="11.5"
+                                        Margin="0,0,6,0"
+                                        Click="BtnAddGameFolder_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE8F4;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                        <TextBlock Text="{Binding [GameLibraryAddFolderButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
 
-                            <Button x:Name="BtnAddManualGame"
-                                    Style="{StaticResource StandardButtonStyle}"
-                                    Padding="8,4"
-                                    FontSize="11.5"
-                                    Foreground="{StaticResource TextSecondary}"
-                                    Margin="0,0,6,0"
-                                    Click="BtnAddManualGame_Click">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                    <TextBlock Text="{x:Static svc:Strings.GameLibraryAddManualButton}" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
+                                <Button x:Name="BtnAddManualGame"
+                                        Style="{StaticResource StandardButtonStyle}"
+                                        Padding="8,4"
+                                        FontSize="11.5"
+                                        Foreground="{StaticResource TextSecondary}"
+                                        Margin="0,0,6,0"
+                                        Click="BtnAddManualGame_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <TextBlock Text="{Binding [GameLibraryAddManualButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
 
-                            <Button x:Name="BtnScanGames"
-                                    Style="{StaticResource StandardButtonStyle}"
-                                    Padding="9,4"
-                                    FontSize="11.5"
-                                    Click="BtnScanGames_Click">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                    <TextBlock x:Name="TxtScanGamesLabel" Text="{x:Static svc:Strings.GameLibraryScanButton}" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
+                                <Button x:Name="BtnScanGames"
+                                        Style="{StaticResource StandardButtonStyle}"
+                                        Padding="9,4"
+                                        FontSize="11.5"
+                                        Click="BtnScanGames_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                        <TextBlock x:Name="TxtScanGamesLabel" Text="{Binding [GameLibraryScanButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
 
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="TxtGameLibraryTitle"
-                                           Text="{x:Static svc:Strings.GameLibraryTitle}"
+                                           Text="{Binding [GameLibraryTitle], Source={x:Static svc:Loc.Current}}"
                                            FontSize="13"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextPrimary}"
+                                           TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center"/>
                                 <TextBlock x:Name="TxtGameCountMeta"
                                            Text=""
@@ -217,19 +217,19 @@
                                            Margin="8,0,0,0"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtGameLibraryDesc"
-                                       Text="{x:Static svc:Strings.GameLibraryDesc}"
-                                       FontSize="11.5"
-                                       Foreground="{StaticResource TextSecondary}"
-                                       TextTrimming="CharacterEllipsis"
-                                       Margin="0,1,0,0"/>
-                        </StackPanel>
-                    </DockPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="TxtGameLibraryDesc"
+                                   Text="{Binding [GameLibraryDesc], Source={x:Static svc:Loc.Current}}"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3,0,0"/>
+                    </StackPanel>
 
                     <TextBlock x:Name="TxtSingleGpuNote"
                                Grid.Row="1"
                                Visibility="Collapsed"
-                               Text="{x:Static svc:Strings.GameGpuSingleGpuNote}"
+                               Text="{Binding [GameGpuSingleGpuNote], Source={x:Static svc:Loc.Current}}"
                                FontSize="11.5"
                                Foreground="{StaticResource TextMuted}"
                                Margin="0,0,0,5"/>
@@ -237,7 +237,7 @@
                     <Grid Grid.Row="2">
                         <TextBlock x:Name="TxtGamesEmpty"
                                    Visibility="Visible"
-                                   Text="{x:Static svc:Strings.GameLibraryEmpty}"
+                                   Text="{Binding [GameLibraryEmpty], Source={x:Static svc:Loc.Current}}"
                                    FontSize="11.5"
                                    Foreground="{StaticResource TextMuted}"
                                    VerticalAlignment="Center"
@@ -271,13 +271,13 @@
                                                                     Padding="7,2"
                                                                     Margin="0,0,6,0"
                                                                     VerticalAlignment="Center">
-                                                                <TextBlock Text="{x:Static svc:Strings.GameSelectForReadinessLabel}"
+                                                                <TextBlock Text="{Binding [GameSelectForReadinessLabel], Source={x:Static svc:Loc.Current}}"
                                                                            FontSize="10"
                                                                            FontWeight="SemiBold"
                                                                            Foreground="{StaticResource AccentBrush}"/>
                                                             </Border>
 
-                                                            <Button Content="{x:Static svc:Strings.GameSelectButton}"
+                                                            <Button Content="{Binding [GameSelectButton], Source={x:Static svc:Loc.Current}}"
                                                                     Visibility="{Binding SelectButtonVisibility}"
                                                                     Tag="{Binding Id}"
                                                                     Style="{StaticResource StandardButtonStyle}"
@@ -289,7 +289,7 @@
                                                             <StackPanel Orientation="Horizontal"
                                                                         Visibility="{Binding HybridGpuPanelVisibility}"
                                                                         VerticalAlignment="Center">
-                                                                <Button Content="{x:Static svc:Strings.GameGpuAssignButton}"
+                                                                <Button Content="{Binding [GameGpuAssignButton], Source={x:Static svc:Loc.Current}}"
                                                                         Visibility="{Binding GpuAssignButtonVisibility}"
                                                                         IsEnabled="{Binding CanModifyGpu}"
                                                                         ToolTip="{Binding GpuLockToolTip}"
@@ -303,13 +303,13 @@
                                                                 <StackPanel Orientation="Horizontal"
                                                                             Visibility="{Binding GpuAssignedPanelVisibility}"
                                                                             VerticalAlignment="Center">
-                                                                    <TextBlock Text="{x:Static svc:Strings.GameGpuAssignedBadge}"
+                                                                    <TextBlock Text="{Binding [GameGpuAssignedBadge], Source={x:Static svc:Loc.Current}}"
                                                                                FontSize="11.5"
                                                                                FontWeight="SemiBold"
                                                                                Foreground="{StaticResource StatusOkFg}"
                                                                                VerticalAlignment="Center"
                                                                                Margin="0,0,6,0"/>
-                                                                    <Button Content="{x:Static svc:Strings.CardRevert}"
+                                                                    <Button Content="{Binding [CardRevert], Source={x:Static svc:Loc.Current}}"
                                                                             IsEnabled="{Binding CanModifyGpu}"
                                                                             ToolTip="{Binding GpuLockToolTip}"
                                                                             Tag="{Binding Id}"
@@ -321,7 +321,7 @@
                                                                 </StackPanel>
                                                             </StackPanel>
 
-                                                            <Button Content="{x:Static svc:Strings.GameRemoveManualButton}"
+                                                            <Button Content="{Binding [GameRemoveManualButton], Source={x:Static svc:Loc.Current}}"
                                                                     Visibility="{Binding RemoveManualVisibility}"
                                                                     Tag="{Binding Id}"
                                                                     Style="{StaticResource StandardButtonStyle}"
@@ -368,21 +368,21 @@
                                                             Margin="0,5,0,0">
                                                         <DockPanel>
                                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                                <Button Content="{x:Static svc:Strings.GameExeConfirmYesButton}"
+                                                                <Button Content="{Binding [GameExeConfirmYesButton], Source={x:Static svc:Loc.Current}}"
                                                                         Tag="{Binding Id}"
                                                                         Style="{StaticResource StandardButtonStyle}"
                                                                         Padding="8,2"
                                                                         FontSize="10"
                                                                         Margin="0,0,5,0"
                                                                         Click="BtnConfirmExe_Click"/>
-                                                                <Button Content="{x:Static svc:Strings.GameExeChangeButton}"
+                                                                <Button Content="{Binding [GameExeChangeButton], Source={x:Static svc:Loc.Current}}"
                                                                         Tag="{Binding Id}"
                                                                         Style="{StaticResource StandardButtonStyle}"
                                                                         Padding="8,2"
                                                                         FontSize="10"
                                                                         Click="BtnChangeExe_Click"/>
                                                             </StackPanel>
-                                                            <TextBlock Text="{x:Static svc:Strings.GameExeConfirmPrompt}"
+                                                            <TextBlock Text="{Binding [GameExeConfirmPrompt], Source={x:Static svc:Loc.Current}}"
                                                                        FontSize="11.5"
                                                                        FontWeight="SemiBold"
                                                                        Foreground="{StaticResource StatusWarnFg}"
@@ -399,19 +399,6 @@
                     </Grid>
                 </Grid>
             </Border>
-
-            <!-- Sıfır Arka Plan İlke Notu -->
-            <Border Grid.Row="2"
-                    Background="{StaticResource BgSurfaceSubtle}"
-                    BorderBrush="{StaticResource BorderSubtle}"
-                    BorderThickness="1"
-                    CornerRadius="5"
-                    Padding="9,5">
-                <TextBlock Text="{x:Static svc:Strings.GameZeroBackgroundNote}"
-                           FontSize="11.5"
-                           Foreground="{StaticResource TextMuted}"
-                           TextTrimming="CharacterEllipsis"/>
-            </Border>
         </Grid>
 
         <!-- ================= ALT BÖLÜM 2: OYUN LABORATUVARI (B6) ================= -->
@@ -420,7 +407,6 @@
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- 1. Fare Yoklama Hızı & Jitter (Raw Input WM_INPUT — 5 sn) -->
@@ -433,20 +419,20 @@
                     <DockPanel Grid.Row="0" Margin="0,0,0,7">
                         <Button x:Name="BtnStartMouseTest"
                                 DockPanel.Dock="Right"
-                                Content="{x:Static svc:Strings.LabMouseStartButton}"
+                                Content="{Binding [LabMouseStartButton], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource AccentButtonStyle}"
                                 Padding="12,5"
                                 FontSize="11.5"
                                 VerticalAlignment="Center"
                                 Click="BtnStartMouseTest_Click"/>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock Text="{x:Static svc:Strings.LabMouseTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                            <TextBlock Text="{x:Static svc:Strings.LabMouseDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                            <TextBlock Text="{Binding [LabMouseTitle], Source={x:Static svc:Loc.Current}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{Binding [LabMouseDesc], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
                         </StackPanel>
                     </DockPanel>
                     <Border Grid.Row="1" Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="10,7" VerticalAlignment="Center">
                         <TextBlock x:Name="TxtLabMouseResult"
-                                   Text="{x:Static svc:Strings.LabMouseIdleHint}"
+                                   Text="{Binding [LabMouseIdleHint], Source={x:Static svc:Loc.Current}}"
                                    FontFamily="{StaticResource MonoFont}"
                                    FontSize="11.5"
                                    Foreground="{StaticResource TextSecondary}"
@@ -465,20 +451,20 @@
                     <DockPanel Grid.Row="0" Margin="0,0,0,7">
                         <Button x:Name="BtnMeasureTimer"
                                 DockPanel.Dock="Right"
-                                Content="{x:Static svc:Strings.LabTimerMeasureButton}"
+                                Content="{Binding [LabTimerMeasureButton], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource StandardButtonStyle}"
                                 Padding="12,5"
                                 FontSize="11.5"
                                 VerticalAlignment="Center"
                                 Click="BtnMeasureTimer_Click"/>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock Text="{x:Static svc:Strings.LabTimerTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                            <TextBlock Text="{x:Static svc:Strings.LabTimerDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                            <TextBlock Text="{Binding [LabTimerTitle], Source={x:Static svc:Loc.Current}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{Binding [LabTimerDesc], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
                         </StackPanel>
                     </DockPanel>
                     <Border Grid.Row="1" Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="10,7" VerticalAlignment="Center">
                         <TextBlock x:Name="TxtLabTimerResult"
-                                   Text="{x:Static svc:Strings.LabTimerIdleHint}"
+                                   Text="{Binding [LabTimerIdleHint], Source={x:Static svc:Loc.Current}}"
                                    FontFamily="{StaticResource MonoFont}"
                                    FontSize="11.5"
                                    Foreground="{StaticResource TextSecondary}"
@@ -488,7 +474,7 @@
             </Border>
 
             <!-- 3. Yerel Ağ Geçidi (Modem) Ping & Jitter -->
-            <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,8">
+            <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -497,39 +483,26 @@
                     <DockPanel Grid.Row="0" Margin="0,0,0,7">
                         <Button x:Name="BtnMeasureGateway"
                                 DockPanel.Dock="Right"
-                                Content="{x:Static svc:Strings.LabGatewayMeasureButton}"
+                                Content="{Binding [LabGatewayMeasureButton], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource StandardButtonStyle}"
                                 Padding="12,5"
                                 FontSize="11.5"
                                 VerticalAlignment="Center"
                                 Click="BtnMeasureGateway_Click"/>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock Text="{x:Static svc:Strings.LabGatewayTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                            <TextBlock Text="{x:Static svc:Strings.LabGatewayDesc}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                            <TextBlock Text="{Binding [LabGatewayTitle], Source={x:Static svc:Loc.Current}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{Binding [LabGatewayDesc], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
                         </StackPanel>
                     </DockPanel>
                     <Border Grid.Row="1" Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="10,7" VerticalAlignment="Center">
                         <TextBlock x:Name="TxtLabGatewayResult"
-                                   Text="{x:Static svc:Strings.LabGatewayIdleHint}"
+                                   Text="{Binding [LabGatewayIdleHint], Source={x:Static svc:Loc.Current}}"
                                    FontFamily="{StaticResource MonoFont}"
                                    FontSize="11.5"
                                    Foreground="{StaticResource TextSecondary}"
                                    TextWrapping="Wrap"/>
                     </Border>
                 </Grid>
-            </Border>
-
-            <!-- Laboratuvar İlke Notu -->
-            <Border Grid.Row="3"
-                    Background="{StaticResource BgSurfaceSubtle}"
-                    BorderBrush="{StaticResource BorderSubtle}"
-                    BorderThickness="1"
-                    CornerRadius="5"
-                    Padding="9,5">
-                <TextBlock Text="{x:Static svc:Strings.LabFooterNote}"
-                           FontSize="11.5"
-                           Foreground="{StaticResource TextMuted}"
-                           TextTrimming="CharacterEllipsis"/>
             </Border>
         </Grid>
     </Grid>

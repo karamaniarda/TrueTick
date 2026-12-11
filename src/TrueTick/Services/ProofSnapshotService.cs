@@ -104,12 +104,20 @@ public static class ProofSnapshotService
 
         var primaryDisplay = hw.Displays.FirstOrDefault(d => d.IsPrimary) ?? hw.Displays.FirstOrDefault();
         string displayVal = primaryDisplay is not null
-            ? $"{primaryDisplay.CurrentHz} Hz / maks. {primaryDisplay.MaxSupportedHz} Hz"
+            ? (LocalizationService.IsEnglish
+                ? $"{primaryDisplay.CurrentHz} Hz / max {primaryDisplay.MaxSupportedHz} Hz"
+                : $"{primaryDisplay.CurrentHz} Hz / maks. {primaryDisplay.MaxSupportedHz} Hz")
             : "—";
 
         string timerVal = timer.IsSupported
-            ? $"{timer.CurrentMs:0.###} ms (aralık: {timer.MaxMs:0.###}–{timer.MinMs:0.###} ms)"
+            ? (LocalizationService.IsEnglish
+                ? $"{timer.CurrentMs:0.###} ms (range: {timer.MaxMs:0.###}–{timer.MinMs:0.###} ms)"
+                : $"{timer.CurrentMs:0.###} ms (aralık: {timer.MaxMs:0.###}–{timer.MinMs:0.###} ms)")
             : Strings.ProofUnavailable;
+
+        string secVal = LocalizationService.IsEnglish
+            ? $"HVCI: {ModuleLocalization.TranslateSecurityFlag(hw.HvciStatus)} • BitLocker: {ModuleLocalization.TranslateSecurityFlag(hw.BitLockerStatus)}"
+            : $"HVCI: {hw.HvciStatus} • BitLocker: {hw.BitLockerStatus}";
 
         return new[]
         {
@@ -120,7 +128,7 @@ public static class ProofSnapshotService
             new DeterministicProofMetric("display_hz", Strings.ProofMetricDisplayHz, displayVal, primaryDisplay is null || !primaryDisplay.IsUnderclocked),
             new DeterministicProofMetric("power_plan", Strings.ProofMetricPowerPlan, hw.ActivePowerSchemeName, !PowerNative.IsEfficiencyOverlayLocked(hw.ActiveOverlayAcPowerScheme)),
             new DeterministicProofMetric("baseline", Strings.ProofMetricBaseline, $"{safeBaseline.Ready} / {safeBaseline.Total}", safeBaseline.Total > 0 && safeBaseline.Ready == safeBaseline.Total),
-            new DeterministicProofMetric("security", Strings.ProofMetricSecurity, $"HVCI: {hw.HvciStatus} • BitLocker: {hw.BitLockerStatus}", true)
+            new DeterministicProofMetric("security", Strings.ProofMetricSecurity, secVal, true)
         };
     }
 

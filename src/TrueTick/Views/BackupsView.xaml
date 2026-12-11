@@ -12,18 +12,18 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="BtnRestoreSelected"
-                        Content="{x:Static svc:Strings.BackupsRestoreSelected}"
+                        Content="{Binding [BackupsRestoreSelected], Source={x:Static svc:Loc.Current}}"
                         Style="{StaticResource AccentButtonStyle}"
                         Margin="0,0,6,0"
                         Click="BtnRestoreSelected_Click"/>
                 <Button x:Name="BtnRestoreAll"
-                        Content="{x:Static svc:Strings.BackupsRestoreAll}"
+                        Content="{Binding [BackupsRestoreAll], Source={x:Static svc:Loc.Current}}"
                         Style="{StaticResource StandardButtonStyle}"
                         Click="BtnRestoreAll_Click"/>
             </StackPanel>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{x:Static svc:Strings.BackupsTitle}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                <TextBlock x:Name="TxtBackupsPath" Text="{x:Static svc:Strings.BackupsDefaultPathLabel}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="0,1,0,0"/>
+                <TextBlock Text="{Binding [BackupsTitle], Source={x:Static svc:Loc.Current}}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                <TextBlock x:Name="TxtBackupsPath" Text="{Binding [BackupsDefaultPathLabel], Source={x:Static svc:Loc.Current}}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="0,1,0,0"/>
             </StackPanel>
         </DockPanel>
 
@@ -31,7 +31,7 @@
         <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
             <Grid>
                 <TextBlock x:Name="TxtBackupsEmpty"
-                           Text="{x:Static svc:Strings.BackupsEmpty}"
+                           Text="{Binding [BackupsEmpty], Source={x:Static svc:Loc.Current}}"
                            FontSize="13"
                            Foreground="{StaticResource TextMuted}"
                            VerticalAlignment="Center"
@@ -115,7 +115,7 @@
                 </Grid.RowDefinitions>
                 <TextBlock x:Name="TxtBackupDiffHeader"
                            Grid.Row="0"
-                           Text="{x:Static svc:Strings.BackupsPreviewSelect}"
+                           Text="{Binding [BackupsPreviewSelect], Source={x:Static svc:Loc.Current}}"
                            FontSize="13"
                            FontWeight="SemiBold"
                            Foreground="{StaticResource TextSecondary}"
@@ -132,15 +132,15 @@
                                         Margin="0,0,0,4">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="210"/>
+                                            <ColumnDefinition Width="1.2*" MinWidth="180"/>
                                             <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="1*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{Binding ItemName}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="0" Text="{Binding ItemName}" ToolTip="{Binding ItemName}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0">
-                                            <TextBlock Text="Yedek: " FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
+                                            <TextBlock Text="{Binding [BackupsDiffBackupLabel], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
                                             <TextBlock Text="{Binding BackupOriginalValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
-                                            <TextBlock Text="  |  Canlı: " FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
+                                            <TextBlock Text="{Binding [BackupsDiffLiveLabel], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
                                             <TextBlock Text="{Binding CurrentLiveValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
                                         </StackPanel>
                                         <TextBlock Grid.Column="2" Text="{Binding TargetPath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>

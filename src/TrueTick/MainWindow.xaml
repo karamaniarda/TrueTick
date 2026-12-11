@@ -4,7 +4,7 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:svc="clr-namespace:TrueTick.Services"
         xmlns:views="clr-namespace:TrueTick.Views"
-        Title="{x:Static svc:Strings.AppTitle}"
+        Title="{Binding [AppTitle], Source={x:Static svc:Loc.Current}}"
         Icon="pack://application:,,,/Assets/truetick.ico"
         Width="1020" Height="640"
         MinWidth="1020" MaxWidth="1020"
@@ -58,7 +58,7 @@
                                UseLayoutRounding="True"
                                SnapsToDevicePixels="True"
                                VerticalAlignment="Center"/>
-                        <TextBlock Text="{x:Static svc:Strings.AppTitle}"
+                        <TextBlock Text="{Binding [AppTitle], Source={x:Static svc:Loc.Current}}"
                                    FontSize="15"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource TextPrimary}"
@@ -79,42 +79,89 @@
                                 VerticalAlignment="Center"
                                 shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <Button x:Name="BtnTabOverview"
-                                Content="{x:Static svc:Strings.TabOverview}"
-                                ToolTip="{x:Static svc:Strings.TabOverviewToolTip}"
+                                Content="{Binding [TabOverview], Source={x:Static svc:Loc.Current}}"
+                                ToolTip="{Binding [TabOverviewToolTip], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource TopTabButtonStyle}"
                                 Click="BtnTabOverview_Click"/>
                         <Button x:Name="BtnTabOptimizations"
-                                Content="{x:Static svc:Strings.TabOptimizations}"
-                                ToolTip="{x:Static svc:Strings.TabOptimizationsToolTip}"
+                                Content="{Binding [TabOptimizations], Source={x:Static svc:Loc.Current}}"
+                                ToolTip="{Binding [TabOptimizationsToolTip], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource TopTabButtonStyle}"
                                 Click="BtnTabOptimizations_Click"/>
                         <Button x:Name="BtnTabGame"
-                                Content="{x:Static svc:Strings.TabGame}"
-                                ToolTip="{x:Static svc:Strings.TabGameToolTip}"
+                                Content="{Binding [TabGame], Source={x:Static svc:Loc.Current}}"
+                                ToolTip="{Binding [TabGameToolTip], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource TopTabButtonStyle}"
                                 Click="BtnTabGame_Click"/>
                         <Button x:Name="BtnTabMaintenance"
-                                Content="{x:Static svc:Strings.TabMaintenance}"
-                                ToolTip="{x:Static svc:Strings.TabMaintenanceToolTip}"
+                                Content="{Binding [TabMaintenance], Source={x:Static svc:Loc.Current}}"
+                                ToolTip="{Binding [TabMaintenanceToolTip], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource TopTabButtonStyle}"
                                 Click="BtnTabMaintenance_Click"/>
                         <Button x:Name="BtnTabBackups"
-                                Content="{x:Static svc:Strings.TabBackups}"
-                                ToolTip="{x:Static svc:Strings.TabBackupsToolTip}"
+                                Content="{Binding [TabBackups], Source={x:Static svc:Loc.Current}}"
+                                ToolTip="{Binding [TabBackupsToolTip], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource TopTabButtonStyle}"
                                 Click="BtnTabBackups_Click"/>
                     </StackPanel>
 
-                    <!-- Sağ: Yetki Rozeti/Hapı + Pencere Kontrol Düğmeleri -->
+                    <!-- Sağ: Dil Seçici (TR | EN) + Yetki Rozeti/Hapı + Pencere Kontrol Düğmeleri -->
                     <StackPanel Grid.Column="2"
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center"
                                 shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <!-- Kompakt TR | EN Dil Anahtarı -->
+                        <Border Background="{StaticResource BgSurface}"
+                                BorderBrush="{StaticResource BorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="11"
+                                Padding="2"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                ToolTip="{Binding [LanguageToggleToolTip], Source={x:Static svc:Loc.Current}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BtnLangTr"
+                                        Content="TR"
+                                        FontFamily="{StaticResource AppFont}"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Padding="7,2"
+                                        BorderThickness="0"
+                                        Cursor="Hand"
+                                        Click="BtnLangTr_Click">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                                <Button x:Name="BtnLangEn"
+                                        Content="EN"
+                                        FontFamily="{StaticResource AppFont}"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Padding="7,2"
+                                        BorderThickness="0"
+                                        Cursor="Hand"
+                                        Click="BtnLangEn_Click">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+
                         <Button x:Name="BtnTopAdminPill"
                                 Visibility="Collapsed"
                                 Cursor="Hand"
                                 Margin="0,0,10,0"
-                                ToolTip="{x:Static svc:Strings.AdminElevateToolTip}"
+                                ToolTip="{Binding [AdminElevateToolTip], Source={x:Static svc:Loc.Current}}"
                                 Click="BtnRestartAdmin_Click">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -126,7 +173,7 @@
                                             Padding="10,4">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Ellipse Width="6" Height="6" Fill="{StaticResource StatusWarnFg}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                            <TextBlock Text="{x:Static svc:Strings.AdminElevateButton}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarnFg}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding [AdminElevateButton], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarnFg}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Border>
                                     <ControlTemplate.Triggers>
@@ -149,7 +196,7 @@
                                 VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse Width="6" Height="6" Fill="{StaticResource StatusOkFg}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock Text="{x:Static svc:Strings.AdminBadge}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [AdminBadge], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
 
@@ -161,21 +208,21 @@
                                 CornerRadius="12"
                                 Padding="9,4"
                                 Margin="0,0,10,0"
-                                ToolTip="{x:Static svc:Strings.CrossAccountHkcuLockReason}"
+                                ToolTip="{Binding [CrossAccountHkcuLockReason], Source={x:Static svc:Loc.Current}}"
                                 VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse Width="6" Height="6" Fill="{StaticResource StatusWarnFg}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock Text="{x:Static svc:Strings.CrossAccountAdminBadge}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarnFg}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [CrossAccountAdminBadge], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarnFg}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
 
                         <Button Content="&#xE921;"
-                                ToolTip="{x:Static svc:Strings.MinimizeToolTip}"
+                                ToolTip="{Binding [MinimizeToolTip], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource ChromeButtonStyle}"
                                 Margin="0,0,2,0"
                                 Click="BtnMinimize_Click"/>
                         <Button Content="&#xE8BB;"
-                                ToolTip="{x:Static svc:Strings.CloseToolTip}"
+                                ToolTip="{Binding [CloseToolTip], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource ChromeCloseButtonStyle}"
                                 Click="BtnClose_Click"/>
                     </StackPanel>
@@ -206,14 +253,14 @@
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="BtnPostActionRestart"
                                     Visibility="Collapsed"
-                                    Content="{x:Static svc:Strings.PostActionRestartButton}"
+                                    Content="{Binding [PostActionRestartButton], Source={x:Static svc:Loc.Current}}"
                                     Style="{StaticResource AccentButtonStyle}"
                                     Padding="10,4"
                                     FontSize="11.5"
                                     Margin="0,0,6,0"
                                     Click="BtnPostActionRestart_Click"/>
                             <Button Content="&#xE8BB;"
-                                    ToolTip="{x:Static svc:Strings.PostActionCloseToolTip}"
+                                    ToolTip="{Binding [PostActionCloseToolTip], Source={x:Static svc:Loc.Current}}"
                                     Style="{StaticResource ChromeButtonStyle}"
                                     Width="26" Height="24"
                                     Click="BtnClosePostActionBar_Click"/>
@@ -267,25 +314,25 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="BtnShowProofLink"
                                 Visibility="Collapsed"
-                                Content="{x:Static svc:Strings.StatusShowProof}"
+                                Content="{Binding [StatusShowProof], Source={x:Static svc:Loc.Current}}"
                                 Foreground="{StaticResource AccentBrush}"
                                 Style="{StaticResource StatusLinkButtonStyle}"
                                 Margin="0,0,6,0"
                                 Click="BtnShowProofLink_Click"/>
                         <Button x:Name="BtnToggleLogOverlay"
-                                ToolTip="{x:Static svc:Strings.StatusLogToolTip}"
+                                ToolTip="{Binding [StatusLogToolTip], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource StatusLinkButtonStyle}"
                                 Click="BtnToggleLogOverlay_Click">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE756;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtStatusLogLabel" Text="Günlük (0)" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtStatusLogLabel" Text="{Binding [LogModalTitle], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="TxtStatusSummary"
-                                   Text="{x:Static svc:Strings.StatusReady}"
+                                   Text="{Binding [StatusReady], Source={x:Static svc:Loc.Current}}"
                                    FontSize="11.5"
                                    Foreground="{StaticResource TextSecondary}"
                                    VerticalAlignment="Center"/>
@@ -296,13 +343,13 @@
                                     Margin="12,0,0,0">
                             <Ellipse Width="6" Height="6" Fill="{StaticResource StatusWarnFg}" VerticalAlignment="Center" Margin="0,0,5,0"/>
                             <TextBlock x:Name="TxtStatusDriftLabel"
-                                       Text="{x:Static svc:Strings.StatusDriftDefault}"
+                                       Text="{Binding [StatusDriftDefault], Source={x:Static svc:Loc.Current}}"
                                        FontSize="11.5"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource StatusWarnFg}"
                                        VerticalAlignment="Center"/>
                             <Button x:Name="BtnStatusRepairDrift"
-                                    Content="{x:Static svc:Strings.StatusRepairDrift}"
+                                    Content="{Binding [StatusRepairDrift], Source={x:Static svc:Loc.Current}}"
                                     Foreground="{StaticResource AccentBrush}"
                                     FontWeight="SemiBold"
                                     Style="{StaticResource StatusLinkButtonStyle}"
@@ -341,7 +388,7 @@
                                     Content="&#xE8BB;"
                                     Style="{StaticResource ChromeButtonStyle}"
                                     Width="28" Height="28"
-                                    ToolTip="{x:Static svc:Strings.ModalCloseEscToolTip}"
+                                    ToolTip="{Binding [ModalCloseEscToolTip], Source={x:Static svc:Loc.Current}}"
                                     Click="BtnCloseDetailModal_Click"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="TxtDetailIcon" Text="&#xE9E9;" FontFamily="{StaticResource IconFont}" FontSize="17" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -359,10 +406,10 @@
 
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
-                                <TextBlock Text="1. Ne değiştirir?" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,4"/>
+                                <TextBlock Text="{Binding [DetailSectionWhatItDoes], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,4"/>
                                 <TextBlock x:Name="TxtDetailWhatItDoes" Text="" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
 
-                                <TextBlock Text="2. Kişisel ayarlara etkisi / Neden burada?" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,5"/>
+                                <TextBlock Text="{Binding [DetailSectionPersonalImpact], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,5"/>
                                 <Border x:Name="BorderDetailGuidance"
                                         Background="{StaticResource AccentSubtleBg}"
                                         BorderBrush="{StaticResource AccentSubtleBorder}"
@@ -387,7 +434,7 @@
                                     <TextBlock x:Name="TxtDetailWarning" Text="" FontSize="11.5" Foreground="{StaticResource StatusWarnFg}" TextWrapping="Wrap"/>
                                 </Border>
 
-                                <TextBlock Text="3. Teknik Detaylar" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,4"/>
+                                <TextBlock Text="{Binding [DetailSectionTechnical], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,4"/>
                                 <TextBlock x:Name="TxtDetailEngineeringNote" Text="" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                 <ItemsControl x:Name="LstDetailDiffRows">
                                     <ItemsControl.ItemTemplate>
@@ -419,7 +466,7 @@
                                 </ItemsControl>
 
                                 <StackPanel x:Name="PanelDetailAffected" Visibility="Collapsed" Margin="0,8,0,0">
-                                    <TextBlock Text="Tespit Edilen Hedefler" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{Binding [DetailSectionDetectedTargets], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="0,0,0,4"/>
                                     <ItemsControl x:Name="LstDetailAffected">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
@@ -432,15 +479,15 @@
                         </ScrollViewer>
 
                         <DockPanel Grid.Row="2" Margin="0,14,0,0">
-                            <Button DockPanel.Dock="Left" Content="{x:Static svc:Strings.ModalCloseButton}" Style="{StaticResource StandardButtonStyle}" Click="BtnCloseDetailModal_Click"/>
+                            <Button DockPanel.Dock="Left" Content="{Binding [ModalCloseButton], Source={x:Static svc:Loc.Current}}" Style="{StaticResource StandardButtonStyle}" Click="BtnCloseDetailModal_Click"/>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button x:Name="BtnDetailRevert"
-                                        Content="{x:Static svc:Strings.CardRevert}"
+                                        Content="{Binding [CardRevert], Source={x:Static svc:Loc.Current}}"
                                         Style="{StaticResource StandardButtonStyle}"
                                         Margin="0,0,8,0"
                                         Click="BtnDetailRevert_Click"/>
                                 <Button x:Name="BtnDetailApply"
-                                        Content="{x:Static svc:Strings.CardApply}"
+                                        Content="{Binding [CardApply], Source={x:Static svc:Loc.Current}}"
                                         Style="{StaticResource AccentButtonStyle}"
                                         Click="BtnDetailApply_Click"/>
                             </StackPanel>
@@ -472,10 +519,10 @@
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" Margin="0,0,0,10">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <Button Content="{x:Static svc:Strings.LogClearButton}" Style="{StaticResource StandardButtonStyle}" Padding="10,4" FontSize="11.5" Margin="0,0,6,0" Click="BtnClearLog_Click"/>
+                                <Button Content="{Binding [LogClearButton], Source={x:Static svc:Loc.Current}}" Style="{StaticResource StandardButtonStyle}" Padding="10,4" FontSize="11.5" Margin="0,0,6,0" Click="BtnClearLog_Click"/>
                                 <Button Content="&#xE8BB;" Style="{StaticResource ChromeButtonStyle}" Width="28" Height="28" Click="BtnCloseLogModal_Click"/>
                             </StackPanel>
-                            <TextBlock Text="{x:Static svc:Strings.LogModalTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding [LogModalTitle], Source={x:Static svc:Loc.Current}}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                         </DockPanel>
                         <Border Grid.Row="1" Background="{StaticResource BgBase}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10,8">
                             <TextBox x:Name="TxtLogConsole"
@@ -519,12 +566,12 @@
                             <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource ChromeButtonStyle}" Width="28" Height="28" Click="BtnCloseProofModal_Click"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <TextBlock x:Name="TxtProofTitle" Text="{x:Static svc:Strings.ProofModalDefaultTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock x:Name="TxtProofTitle" Text="{Binding [ProofModalDefaultTitle], Source={x:Static svc:Loc.Current}}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                             </StackPanel>
                         </DockPanel>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
-                                <TextBlock Text="{x:Static svc:Strings.ProofDeterministicHeader}"
+                                <TextBlock Text="{Binding [ProofDeterministicHeader], Source={x:Static svc:Loc.Current}}"
                                            FontSize="11.5"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextSecondary}"
@@ -552,13 +599,13 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
 
-                                <TextBlock Text="{x:Static svc:Strings.ProofAppliedChangesHeader}"
+                                <TextBlock Text="{Binding [ProofAppliedChangesHeader], Source={x:Static svc:Loc.Current}}"
                                            FontSize="11.5"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextSecondary}"
                                            Margin="0,0,0,5"/>
                                 <TextBlock x:Name="TxtProofNoChanges"
-                                           Text="{x:Static svc:Strings.ProofNoAppliedChangesYet}"
+                                           Text="{Binding [ProofNoAppliedChangesYet], Source={x:Static svc:Loc.Current}}"
                                            FontSize="11.5"
                                            Foreground="{StaticResource TextMuted}"
                                            Visibility="Visible"
@@ -574,7 +621,7 @@
                                 </ItemsControl>
                             </StackPanel>
                         </ScrollViewer>
-                        <Button Grid.Row="2" Content="{x:Static svc:Strings.ModalCloseButton}" Style="{StaticResource StandardButtonStyle}" HorizontalAlignment="Right" Margin="0,10,0,0" Click="BtnCloseProofModal_Click"/>
+                        <Button Grid.Row="2" Content="{Binding [ModalCloseButton], Source={x:Static svc:Loc.Current}}" Style="{StaticResource StandardButtonStyle}" HorizontalAlignment="Right" Margin="0,10,0,0" Click="BtnCloseProofModal_Click"/>
                     </Grid>
                 </Border>
             </Grid>
@@ -599,7 +646,7 @@
                                    Height="26"
                                    Margin="0,0,10,0"
                                    RenderOptions.BitmapScalingMode="HighQuality"/>
-                            <TextBlock Text="{x:Static svc:Strings.WelcomeTitle}"
+                            <TextBlock Text="{Binding [WelcomeTitle], Source={x:Static svc:Loc.Current}}"
                                        FontSize="15"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource TextPrimary}"
@@ -607,17 +654,17 @@
                         </StackPanel>
 
                         <Border Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="11,8" Margin="0,0,0,7">
-                            <TextBlock Text="{x:Static svc:Strings.WelcomeSentence1}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding [WelcomeSentence1], Source={x:Static svc:Loc.Current}}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
                         </Border>
                         <Border Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="11,8" Margin="0,0,0,7">
-                            <TextBlock Text="{x:Static svc:Strings.WelcomeSentence2}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding [WelcomeSentence2], Source={x:Static svc:Loc.Current}}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
                         </Border>
                         <Border Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="11,8" Margin="0,0,0,14">
-                            <TextBlock Text="{x:Static svc:Strings.WelcomeSentence3}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding [WelcomeSentence3], Source={x:Static svc:Loc.Current}}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
                         </Border>
 
                         <Button x:Name="BtnWelcomeContinue"
-                                Content="{x:Static svc:Strings.WelcomeContinueButton}"
+                                Content="{Binding [WelcomeContinueButton], Source={x:Static svc:Loc.Current}}"
                                 Style="{StaticResource AccentButtonStyle}"
                                 HorizontalAlignment="Right"
                                 Padding="16,6"

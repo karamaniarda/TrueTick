@@ -207,7 +207,10 @@
                                 </Setter>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.38"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgSurfaceSubtle}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderSubtle}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -253,7 +256,10 @@
                                 </Setter>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.38"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgSurfaceSubtle}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderSubtle}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

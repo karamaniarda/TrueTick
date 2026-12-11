@@ -280,7 +280,7 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
         List<string>? proofLines = null)
     {
         if (!hw.IsHybridGpu)
-            return new OperationResult(false, "Bu modül yalnızca çift GPU (hibrit) sistemlerde uygulanabilir.");
+            return new OperationResult(false, ModuleHelpers.T("Bu modül yalnızca çift GPU (hibrit) sistemlerde uygulanabilir.", "This module only applies to hybrid dual-GPU systems."));
 
         var targets = DiscoverInstalledTargets();
         var staleEntries = FindStaleEntriesInRegistry();
@@ -330,23 +330,31 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
             }
 
             if (staged.TotalEntryCount == 0)
-                return new OperationResult(true, "Tüm tespit edilen uygulamalar zaten iGPU (GpuPreference=1) durumunda.");
+                return new OperationResult(true, ModuleHelpers.T("Tüm tespit edilen uygulamalar zaten iGPU (GpuPreference=1) durumunda.", "All detected apps are already routed to iGPU (GpuPreference=1)."));
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add($"Hibrit GPU Yönlendirme: {updatedApps} uygulama -> GpuPreference=1"
+            proofLines?.Add(ModuleHelpers.T(
+                $"Hibrit GPU Yönlendirme: {updatedApps} uygulama -> GpuPreference=1"
                 + (cleanedStale > 0 ? $", {cleanedStale} eski kayıt temizlendi" : "")
-                + (fixedSpotify ? ", Spotify donanım hızlandırma=true" : ""));
+                + (fixedSpotify ? ", Spotify donanım hızlandırma=true" : ""),
+                $"Hybrid GPU Routing: {updatedApps} app(s) -> GpuPreference=1"
+                + (cleanedStale > 0 ? $", {cleanedStale} stale entry/entries cleaned" : "")
+                + (fixedSpotify ? ", Spotify hardware acceleration=true" : "")));
 
             return new OperationResult(
                 true,
-                $"{updatedApps} uygulama iGPU'ya yönlendirildi"
-                + (cleanedStale > 0 ? $", {cleanedStale} eski sürüm kaydı temizlendi" : "")
-                + (fixedSpotify ? ", Spotify prefs onarıldı." : "."),
+                ModuleHelpers.T(
+                    $"{updatedApps} uygulama iGPU'ya yönlendirildi"
+                    + (cleanedStale > 0 ? $", {cleanedStale} eski sürüm kaydı temizlendi" : "")
+                    + (fixedSpotify ? ", Spotify prefs onarıldı." : "."),
+                    $"{updatedApps} app(s) routed to iGPU"
+                    + (cleanedStale > 0 ? $", {cleanedStale} stale entry/entries cleaned" : "")
+                    + (fixedSpotify ? ", Spotify prefs repaired." : ".")),
                 BackupFilePath: savedPath);
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"GPU yönlendirme hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"GPU yönlendirme hatası: {ex.Message}", $"GPU routing error: {ex.Message}"));
         }
     }
 
@@ -367,11 +375,15 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
                 else
                     ModuleHelpers.WriteRegString("HKCU", UserGpuPrefsSubKey, t.RegistryValueName, remaining);
             }
-            return new OperationResult(true, "Uygulama GpuPreference jetonları diğer DirectX bayrakları korunarak kaldırıldı.");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    "Uygulama GpuPreference jetonları diğer DirectX bayrakları korunarak kaldırıldı.",
+                    "App GpuPreference tokens removed while preserving sibling DirectX flags."));
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Geri alma hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
         }
     }
 }

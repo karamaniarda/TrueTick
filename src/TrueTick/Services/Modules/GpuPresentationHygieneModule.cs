@@ -142,7 +142,7 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
         OptimizationBackup? bundleBackup = null,
         List<string>? proofLines = null)
     {
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         int? beforeHags = ModuleHelpers.ReadRegDword("HKLM", GraphicsDriversKey, "HwSchMode");
         var amdUlpsGpus = GetAmdUlpsTargetGpus(hw);
@@ -170,24 +170,31 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
                 ModuleHelpers.WriteRegDword("HKLM", $@"{DisplayClassBaseKey}\{amd.ClassSubKey}", "EnableUlps", 0);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add($"GPU Sunum: HwSchMode {beforeHags?.ToString() ?? "Varsayılan"} -> 2, FSO=Etkin"
+            proofLines?.Add(ModuleHelpers.T(
+                $"GPU Sunum: HwSchMode {beforeHags?.ToString() ?? "Varsayılan"} -> 2, FSO=Etkin",
+                $"GPU Presentation: HwSchMode {beforeHags?.ToString() ?? "Default"} -> 2, FSO=Enabled")
                 + (amdUlpsGpus.Count > 0 ? ", AMD EnableUlps=0" : ""));
-            return new OperationResult(true, "GPU sunum ve sürücü hijyeni uygulandı (HAGS değişikliği yeniden başlatma sonrası etkinleşir).", BackupFilePath: savedPath);
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    "GPU sunum ve sürücü hijyeni uygulandı (HAGS değişikliği yeniden başlatma sonrası etkinleşir).",
+                    "GPU presentation and driver hygiene applied (HAGS takes effect after restart)."),
+                BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)
         {
-            return new OperationResult(false, "Erişim engellendi. Yönetici olarak yeniden başlatın.", RequiresElevation: true);
+            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"GPU sunum ayarı uygulanamadı: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"GPU sunum ayarı uygulanamadı: {ex.Message}", $"Could not apply GPU presentation setting: {ex.Message}"));
         }
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         try
         {
@@ -196,11 +203,15 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode", 0);
             foreach (var amd in GetAmdUlpsTargetGpus(hw))
                 ModuleHelpers.WriteRegDword("HKLM", $@"{DisplayClassBaseKey}\{amd.ClassSubKey}", "EnableUlps", 1);
-            return new OperationResult(true, "GPU sunum ayarları Windows 11 varsayılanlarına döndürüldü.");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    "GPU sunum ayarları Windows 11 varsayılanlarına döndürüldü.",
+                    "GPU presentation settings restored to Windows 11 defaults."));
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Geri alma hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
         }
     }
 }

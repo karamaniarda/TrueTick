@@ -214,23 +214,32 @@ internal static class ModuleHelpers
         BackupManager.RunPowerCfg($"/setactive {schemeGuid}");
     }
 
-    public static OperationResult? RequireAdmin(bool isAdmin, string title)
+    public static string T(string tr, string en) => LocalizationService.IsEnglish ? en : tr;
+
+    public static OperationResult? RequireAdmin(bool isAdmin, string title, string? moduleId = null)
     {
         if (isAdmin) return null;
+        string displayTitle = !string.IsNullOrWhiteSpace(moduleId)
+            ? ModuleLocalization.TranslateModuleTitle(moduleId, title)
+            : title;
         return new OperationResult(
             false,
-            $"'{title}' için Yönetici yetkisi gerekir.",
+            Strings.EngineModuleAdminRequiredFormat(displayTitle),
             RequiresElevation: true);
     }
 
     public static OperationResult? TryRevertFromBackup(
         string moduleId,
         BackupManager backupManager,
-        bool isAdmin)
+        bool isAdmin,
+        bool? isCrossAccountElevation = null)
     {
         var saved = backupManager.FindLatestEntriesForModule(moduleId, out _);
         if (saved is not null)
-            return backupManager.RestoreBackup(saved, isAdmin);
+            return backupManager.RestoreBackup(
+                saved,
+                isAdmin,
+                isCrossAccountElevation ?? ElevationGuard.Current.IsCrossAccountElevation);
         return null;
     }
 

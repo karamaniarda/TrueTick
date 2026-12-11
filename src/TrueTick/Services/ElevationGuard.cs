@@ -192,6 +192,24 @@ public static class ElevationGuard
     }
 
     /// <summary>
+    /// Etkileşimli masaüstü oturum sahibinin kullanıcı adını WTS API ile salt-okunur okur.
+    /// OpenProcess kullanmaz.
+    /// </summary>
+    public static string? TryGetInteractiveSessionUserName()
+    {
+        try
+        {
+            int sessionId = Process.GetCurrentProcess().SessionId;
+            return QueryWtsString(sessionId, WTSUserName);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Debug("ElevationGuard.InteractiveSessionUserName", ex);
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Etkileşimli masaüstü oturum sahibinin (explorer oturumu) SID bilgisini WTS API ile salt-okunur okur.
     /// OpenProcess kullanmaz.
     /// </summary>

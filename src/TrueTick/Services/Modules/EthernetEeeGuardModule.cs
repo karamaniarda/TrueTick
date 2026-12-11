@@ -125,15 +125,15 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
         OptimizationBackup? bundleBackup = null,
         List<string>? proofLines = null)
     {
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
         if (!hw.Network.IsConnected || !string.Equals(hw.Network.ConnectionType, "Ethernet", StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(hw.Network.ClassSubKey))
-            return new OperationResult(false, "Aktif fiziksel Ethernet bağdaştırıcısı bulunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Aktif fiziksel Ethernet bağdaştırıcısı bulunamadı.", "No active physical Ethernet adapter found."));
 
         string subKey = $@"{NetClassBaseKey}\{hw.Network.ClassSubKey}";
         var present = FindPresentEeeParams(subKey);
         if (present.Count == 0)
-            return new OperationResult(false, "Ethernet bağdaştırıcısında ayarlanabilir EEE parametresi yok.");
+            return new OperationResult(false, ModuleHelpers.T("Ethernet bağdaştırıcısında ayarlanabilir EEE parametresi yok.", "No configurable EEE parameters found on Ethernet adapter."));
 
         var staged = new OptimizationBackup
         {
@@ -152,30 +152,39 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
             proofLines?.Add($"Ethernet EEE ({hw.Network.ClassSubKey}): {string.Join(", ", present)} -> 0");
-            return new OperationResult(true, $"Ethernet EEE güç tasarrufu kapatıldı ({present.Count} parametre).", BackupFilePath: savedPath);
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    $"Ethernet EEE güç tasarrufu kapatıldı ({present.Count} parametre).",
+                    $"Ethernet EEE power saving disabled ({present.Count} parameter(s))."),
+                BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)
         {
-            return new OperationResult(false, "Erişim engellendi. Yönetici olarak yeniden başlatın.", RequiresElevation: true);
+            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Ethernet ayarı uygulanamadı: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Ethernet ayarı uygulanamadı: {ex.Message}", $"Could not apply Ethernet setting: {ex.Message}"));
         }
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         if (string.IsNullOrWhiteSpace(hw.Network.ClassSubKey))
-            return new OperationResult(false, "Aktif Ethernet bağdaştırıcısı bulunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Aktif Ethernet bağdaştırıcısı bulunamadı.", "No active Ethernet adapter found."));
 
         string subKey = $@"{NetClassBaseKey}\{hw.Network.ClassSubKey}";
         foreach (string p in FindPresentEeeParams(subKey))
             ModuleHelpers.WriteRegString("HKLM", subKey, p, "1");
 
-        return new OperationResult(true, "Ethernet EEE parametreleri varsayılan (1) değerine döndürüldü.");
+        return new OperationResult(
+            true,
+            ModuleHelpers.T(
+                "Ethernet EEE parametreleri varsayılan (1) değerine döndürüldü.",
+                "Ethernet EEE parameters restored to default (1)."));
     }
 }

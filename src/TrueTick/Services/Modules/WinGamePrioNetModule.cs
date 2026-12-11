@@ -71,7 +71,7 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
         OptimizationBackup? bundleBackup = null,
         List<string>? proofLines = null)
     {
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         int? beforeW32 = ModuleHelpers.ReadRegDword("HKLM", PriorityControlKey, "Win32PrioritySeparation");
         int? beforeResp = ModuleHelpers.ReadRegDword("HKLM", SystemProfileKey, "SystemResponsiveness");
@@ -107,22 +107,25 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
             proofLines?.Add($"Win32PrioritySeparation: {beforeW32?.ToString() ?? "2"} -> 38 | SystemResponsiveness: {beforeResp?.ToString() ?? "20"} -> 10 | MMCSS Games: High/True");
-            return new OperationResult(true, "Oyun önceliği ve tam MMCSS ayarları uygulandı.", BackupFilePath: savedPath);
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("Oyun önceliği ve tam MMCSS ayarları uygulandı.", "Game scheduler priority and MMCSS settings applied."),
+                BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)
         {
-            return new OperationResult(false, "Erişim engellendi. Yönetici olarak yeniden başlatın.", RequiresElevation: true);
+            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Uygulama hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"));
         }
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         try
         {
@@ -135,11 +138,13 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
             ModuleHelpers.WriteRegString("HKLM", GamesTaskKey, "Scheduling Category", "Medium");
             ModuleHelpers.WriteRegString("HKLM", GamesTaskKey, "SFIO Priority", "Normal");
             ModuleHelpers.DeleteRegValue("HKLM", GamesTaskKey, "Latency Sensitive");
-            return new OperationResult(true, "Oyun önceliği ve MMCSS ayarları temiz Windows 11 varsayılanlarına döndürüldü.");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("Oyun önceliği ve MMCSS ayarları temiz Windows 11 varsayılanlarına döndürüldü.", "Game priority and MMCSS settings restored to clean Windows 11 defaults."));
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, $"Geri alma hatası: {ex.Message}");
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
         }
     }
 }

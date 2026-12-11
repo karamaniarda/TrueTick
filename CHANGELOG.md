@@ -3,6 +3,27 @@
 Bu projedeki tüm önemli değişiklikler bu dosyada belgelenir.
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) standardını ve [Anlamsal Sürümleme (SemVer)](https://semver.org/) ilkelerini izler.
 
+## [1.2.0] - 2026-12-11
+
+### Eklenenler
+* **5 Sekmeli Modüler Mimari (`Özet · Optimizasyon · Oyun · Bakım · Yedekler`):** Sekme başına `UserControl`, paylaşılan `AppSession`, tek `SafeAsync` hata sarmalayıcı ve merkezi `Strings` / `Loc` / `ModuleLocalization` tablosu.
+* **Canlı TR ↔ EN Dil Desteği:** Üst çubuktan yeniden başlatmasız canlı Türkçe/İngilizce geçişi (`%LOCALAPPDATA%\TrueTick\language.json` atomik kalıcılık); arayüz, 20 modül, işlem günlüğü, yedekler ve teşhis raporunun tamamı aktif dili izler.
+* **Refleksif Karar Motoru (`AdvisorEngine`) & Tek Tıkla Hz Düzeltme:** Özet sekmesinde kişisel brifing + en fazla 3 öncelikli eylem; Optimizasyon'da kapalı *"Sistemin için gerekmez (N)"* bölümü; `CDS_TEST` + 15 sn geri sayımlı otomatik geri dönüşlü ekran yenileme hızı (`DisplayRefreshService`, pilde gizli).
+* **Oyun Sekmesi & Oyun Laboratuvarı:** Steam, Epic, Riot, EA ve Battle.net yerel manifest tarayıcısı (ağ çağrısı yok, ~25 rekabetçi oyun bilinen `.exe` tablosu, klasör/elle `.exe` ekleme, hibrit GPU tercihi), ~200 ms salt-okunur *"Oyuna Hazır mı?"* 7 kriterli kontrol (üçüncü parti `Process.Kill` yok) ve 5 sn Raw Input (`WM_INPUT`) fare yoklama/jitter testi + anlık `NtQueryTimerResolution` + yalnızca yerel ağ geçidi (modem) ping/jitter ölçümü.
+* **Bakım Sekmesi:** Yedekli `StartupApproved` Başlangıç Denetçisi (kritik sürücü/güvenlik/OEM koruması + salt-okunur Zamanlanmış Görevler), 2 kademeli Sistem Sağlığı (`DISM /CheckHealth` + iptal edilebilir `sfc /verifyonly` + yalnızca bozulmada açılan iptal kilitli ve geri yükleme noktalı `DISM /RestoreHealth` → `sfc /scannow`) ve tamamen salt-okunur PCIe MSI Mode teşhisi.
+* **Deterministik Kanıt, Karşılama & Anonim Rapor Formatı:** `cfgmgr32.dll` PCIe BAR tabanlı ReBAR, HPET, TRIM ve Timer çözünürlüğü kanıt ekranı; ilk açılış / `v1.1 → v1.2` ürün sözü karşılama penceresi; `TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX` anonim kronolojik dosya adı ve ham HTML içermeyen kompakt özet/modül tablolu, oturum geçmişli (`İlk Tarama Önerileri`, `Uygulananlar`, `Geri Alınanlar`, son ~60 günlük satırı) Markdown raporu.
+* **Test Paketi:** `29` → `60` izole deterministik test (`60/60 PASS`).
+
+### Değişenler
+* **Sadeleştirilmiş `1020×640` Yerleşim:** `OverviewView` içerik alanına dikey kaydırma koruması eklendi; `GameView`/`MaintenanceView` alt tabanındaki tekrarlayan ilke şeritleri ve `OptimizationsView` içindeki ikinci `Güvenli Temel` çubuğu kaldırıldı; modül/yedek başlık eşlemeleri `ModuleLocalization` altında tek kaynakta birleştirildi.
+* **Sertleştirilmiş `TaskbarDa` & Farklı-Hesap Koruması:** Widgets için birincil resmi makine politikası `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` (`TaskbarDa` en-iyi-çaba, ACL atlamasında sahte `[DRIFT]` yok); farklı yönetici hesabıyla yükseltmede (`--elevating --caller-sid` veya WTS oturum SID doğrulaması) `HKCU`, `SafeTempCleanup`, `games_config.json` ve profil dosyası (`JsonFileEntries`) yedek geri yüklemeleri kilitlenir.
+
+### Düzeltilenler
+* **Sistem Sağlığı Canlı Akış & Kapanış Koruması:** `sfc.exe` UTF-16LE ve `\r`/`\n` parçalama okuyucusu, zaman damgalı TR/EN aşama günlüğü, onarım aşamasında pencere kapanış engeli ve kapanışta `/verifyonly` otomatik iptali.
+* **Farklı-Hesap Geri Yükleme & EN Uyarı Koruması:** `ModuleHelpers.TryRevertFromBackup` farklı-hesap bağlamını `BackupManager.RestoreBackup`'a iletir; EN modda `IsHkcuLocked` uyarısı masaüstü/X3D çakışma metniyle ezilmez.
+* **Zamanlanmış Görevler OEM Kod Sayfası & Boru Güvenliği:** `schtasks.exe` çıktısı `stdout`/`stderr` eşzamanlı okunarak sistem OEM kod sayfasıyla (ör. CP857) çözülür.
+* **Genişletilmiş Rapor Gizlilik Maskelemesi:** `%USERPROFILE%`, `<USER>` ve `<PC>` yanında Windows SID (`S-1-5-21-...` → `<SID>`), 8.3 kısa DOS kullanıcı yolları ve farklı-hesap etkileşimli masaüstü kullanıcısı da maskelenir.
+
 ## [1.1.1] - 2026-12-07
 
 ### Eklenenler

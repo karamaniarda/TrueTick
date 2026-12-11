@@ -50,11 +50,11 @@ public sealed class UsbPowerGuardModule : IOptimizationModule
         OptimizationBackup? bundleBackup = null,
         List<string>? proofLines = null)
     {
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
         if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, "Aktif güç planı GUID'i okunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
         int? sus = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubUsb, PowerNative.UsbSelectiveSuspend);
         int? lpm = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubUsb, PowerNative.Usb3LinkPowerManagement);
@@ -90,26 +90,31 @@ public sealed class UsbPowerGuardModule : IOptimizationModule
         }
 
         if (written == 0)
-            return new OperationResult(false, "USB güç ayarları yazılamadı.");
+            return new OperationResult(false, ModuleHelpers.T("USB güç ayarları yazılamadı.", "Could not write USB power settings."));
 
         ModuleHelpers.ReactivatePowerScheme(scheme);
         ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
         proofLines?.Add($"USB Suspend/LPM (AC): {sus?.ToString() ?? "?"}/{lpm?.ToString() ?? "?"} -> 0/0");
-        return new OperationResult(true, "USB Seçmeli Askıya Alma ve USB 3 LPM prizde kapatıldı.", BackupFilePath: savedPath);
+        return new OperationResult(
+            true,
+            ModuleHelpers.T("USB Seçmeli Askıya Alma ve USB 3 LPM prizde kapatıldı.", "USB Selective Suspend and USB 3 LPM disabled on AC."),
+            BackupFilePath: savedPath);
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
-        if (ModuleHelpers.RequireAdmin(isAdmin, Title) is { } adminErr) return adminErr;
+        if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
         if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, "Aktif güç planı GUID'i okunamadı.");
+            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.UsbSelectiveSuspend, 1);
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.Usb3LinkPowerManagement, 2);
         ModuleHelpers.ReactivatePowerScheme(scheme);
-        return new OperationResult(true, "USB güç ayarları Windows 11 varsayılanlarına (Suspend=1, LPM=2) döndürüldü.");
+        return new OperationResult(
+            true,
+            ModuleHelpers.T("USB güç ayarları Windows 11 varsayılanlarına (Suspend=1, LPM=2) döndürüldü.", "USB power settings restored to Windows 11 defaults (Suspend=1, LPM=2)."));
     }
 }

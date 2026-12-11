@@ -138,8 +138,9 @@ public partial class MaintenanceView : UserControl
                 bool lockedByCrossAccount = entry.IsHkcu && isCrossAccount;
                 bool canToggle = !busy && !_session.IsScanningStartup && !lockedByCritical && !lockedByCrossAccount;
 
+                string localizedCritReason = StartupAuditorService.LocalizeCriticalReason(entry.CriticalReason);
                 string tip = lockedByCritical
-                    ? Strings.StartupCriticalProtectedMessage(entry.Name, entry.CriticalReason ?? "Kritik")
+                    ? Strings.StartupCriticalProtectedMessage(entry.Name, localizedCritReason)
                     : (lockedByCrossAccount
                         ? Strings.CrossAccountHkcuLockReason
                         : (targetEnable ? Strings.StartupEnableButton : Strings.StartupDisableButton));
@@ -157,7 +158,7 @@ public partial class MaintenanceView : UserControl
                     StateForeground: entry.IsEnabled ? okFg : mutedFg,
                     LeftStripeBrush: stripe,
                     CriticalBadgeVisibility: entry.IsCritical ? Visibility.Visible : Visibility.Collapsed,
-                    CriticalReasonToolTip: entry.CriticalReason ?? Strings.StartupCriticalBadge,
+                    CriticalReasonToolTip: localizedCritReason,
                     ActionButtonText: targetEnable ? Strings.StartupEnableButton : Strings.StartupDisableButton,
                     CanToggle: canToggle,
                     ActionToolTip: tip,
@@ -201,7 +202,7 @@ public partial class MaintenanceView : UserControl
 
         if (progress is not null)
         {
-            TxtHealthStatusLine.Text = progress.StepLabel;
+            TxtHealthStatusLine.Text = progress.GetLocalizedStepLabel();
             TxtHealthStatusLine.Foreground = (Brush)FindResource(
                 progress.Mode == SystemHealthOperationMode.Repair ? "StatusWarnFg" : "AccentBrush");
             PbHealthProgress.Value = progress.Percent;
@@ -220,6 +221,13 @@ public partial class MaintenanceView : UserControl
             {
                 TxtHealthRestorePointNote.Visibility = Visibility.Collapsed;
             }
+
+            string liveLog = SystemHealthService.FormatLogEntries(progress.LogEntries);
+            if (!string.Equals(TxtHealthOutput.Text, liveLog, StringComparison.Ordinal))
+            {
+                TxtHealthOutput.Text = liveLog;
+                TxtHealthOutput.ScrollToEnd();
+            }
             return;
         }
 
@@ -232,10 +240,11 @@ public partial class MaintenanceView : UserControl
             TxtHealthStatusLine.Foreground = (Brush)FindResource("TextSecondary");
             PbHealthProgress.Value = 0;
             TxtHealthRestorePointNote.Visibility = Visibility.Collapsed;
+            TxtHealthOutput.Text = string.Empty;
             return;
         }
 
-        TxtHealthStatusLine.Text = last.Summary;
+        TxtHealthStatusLine.Text = last.GetLocalizedSummary();
         string fgKey = last.Verdict switch
         {
             SystemHealthVerdict.Healthy or SystemHealthVerdict.Repaired => "StatusOkFg",
@@ -256,7 +265,10 @@ public partial class MaintenanceView : UserControl
             TxtHealthRestorePointNote.Visibility = Visibility.Collapsed;
         }
 
-        TxtHealthOutput.Text = last.DetailOutput;
+        string finalLog = last.GetLocalizedLogOutput();
+        if (!string.Equals(TxtHealthOutput.Text, finalLog, StringComparison.Ordinal))
+            TxtHealthOutput.Text = finalLog;
+        TxtHealthOutput.ScrollToEnd();
     }
 
     private void RenderMsiSection()
@@ -296,11 +308,11 @@ public partial class MaintenanceView : UserControl
 
             return new MsiDeviceRowView(
                 DeviceName: d.DeviceName,
-                Category: d.Category,
+                Category: d.CategoryDisplay,
                 MsiStatusLabel: d.MsiStatusLabel,
                 StatusForeground: fg,
                 StatusBackground: bg,
-                PriorityLabel: d.PriorityLabel,
+                PriorityLabel: d.PriorityDisplay,
                 PnpInstancePath: d.PnpInstancePath);
         }).ToList();
 

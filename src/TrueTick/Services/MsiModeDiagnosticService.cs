@@ -14,15 +14,38 @@ public sealed record MsiDeviceDiagnostic(
     string Category,
     string PnpInstancePath,
     MsiInterruptState MsiState,
-    string PriorityLabel
+    string PriorityLabel,
+    int? PriorityDword = null
 )
 {
+    public string CategoryDisplay => LocalizationService.IsEnglish
+        ? Category switch
+        {
+            "Ekran Kartı" => "Graphics",
+            "Ağ" => "Network",
+            "Ses" => "Audio",
+            "Depolama" => "Storage",
+            _ => Category
+        }
+        : Category;
+
     public string MsiStatusLabel => MsiState switch
     {
         MsiInterruptState.MsiEnabled => Strings.MsiStateEnabled,
         MsiInterruptState.LineBased => Strings.MsiStateLineBased,
         _ => Strings.MsiStateUnknown
     };
+
+    public string PriorityDisplay => PriorityDword.HasValue
+        ? MsiModeDiagnosticService.InterpretDevicePriority(PriorityDword)
+        : PriorityLabel switch
+        {
+            "Düşük" or "Low" => Strings.MsiPriorityLow,
+            "Normal" => Strings.MsiPriorityNormal,
+            "Yüksek" or "High" => Strings.MsiPriorityHigh,
+            "Varsayılan" or "Default" => Strings.MsiPriorityDefault,
+            _ => PriorityLabel
+        };
 }
 
 /// <summary>
@@ -119,7 +142,8 @@ public static class MsiModeDiagnosticService
                             Category: category,
                             PnpInstancePath: $@"PCI\{devId}\{instId}",
                             MsiState: InterpretMsiSupportedValue(msiVal),
-                            PriorityLabel: InterpretDevicePriority(prioVal)));
+                            PriorityLabel: InterpretDevicePriority(prioVal),
+                            PriorityDword: prioVal));
                     }
                     catch (Exception ex)
                     {
