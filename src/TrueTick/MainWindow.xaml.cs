@@ -38,6 +38,8 @@ public partial class MainWindow : Window
     private int _activeTabIndex = -1;
     private int _tabAnimationGeneration;
     private bool _pendingRebootCloseAcknowledged;
+    private bool _logoIntroStarted;
+    private StartupOverlayPlan? _startupOverlayPlan;
 
     private string? _openDetailModuleId;
     private bool _hasScannedGames;
@@ -80,6 +82,7 @@ public partial class MainWindow : Window
 
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
+        ContentRendered += OnContentRendered;
         Closing += OnWindowClosing;
     }
 
@@ -182,6 +185,7 @@ public partial class MainWindow : Window
         var welcomeState = WelcomeStateService.LoadState();
         bool shouldShowWelcome = WelcomeStateService.ShouldShowWelcome(welcomeState.LastWelcomeVersion, AppInfo.Version);
         var introPlan = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome);
+        _startupOverlayPlan = introPlan;
 
         SelectTab(0, animate: !introPlan.ShowLogoIntro);
         OptimizationsViewControl.SelectTier(ModuleTier.Recommended);
@@ -195,24 +199,34 @@ public partial class MainWindow : Window
         // İlk tarama logo giriş animasyonu ile paralel başlar
         SafeAsync.Run("MainWindow.OnLoaded", () => RunFullRefreshAsync(Strings.LogTriggerStartupScan), OnAsyncError, Dispatcher);
 
-        if (introPlan.ShowLogoIntro)
+        if (!introPlan.ShowLogoIntro)
         {
-            UiMotionHelper.AnimateLogoIntro(
-                LogoIntroOverlay,
-                ImgLogoIntro,
-                onCompleted: () =>
-                {
-                    if (introPlan.DeferWelcomeUntilIntroComplete)
-                        ShowWelcomeModal();
-                });
-        }
-        else
-        {
+            _logoIntroStarted = true;
             LogoIntroOverlay.Visibility = Visibility.Collapsed;
             LogoIntroOverlay.IsHitTestVisible = false;
             if (introPlan.ShowWelcomeImmediately)
                 ShowWelcomeModal();
         }
+    }
+
+    private void OnContentRendered(object? sender, EventArgs e)
+    {
+        if (_logoIntroStarted)
+            return;
+
+        _logoIntroStarted = true;
+        var introPlan = _startupOverlayPlan ?? UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: false);
+        if (!introPlan.ShowLogoIntro)
+            return;
+
+        UiMotionHelper.AnimateLogoIntro(
+            LogoIntroOverlay,
+            ImgLogoIntro,
+            onCompleted: () =>
+            {
+                if (introPlan.DeferWelcomeUntilIntroComplete)
+                    ShowWelcomeModal();
+            });
     }
 
     private void ShowWelcomeModal()

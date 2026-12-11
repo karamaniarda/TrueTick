@@ -20,9 +20,9 @@ public static class UiMotionHelper
     public const int TabTransitionDurationMs = 135;
     public const double TabTransitionOffsetY = 7.0;
     public const int ContentFadeDurationMs = 150;
-    public const int LogoIntroFadeInMs = 180;
-    public const int LogoIntroHoldMs = 120;
-    public const int LogoIntroFadeOutMs = 180;
+    public const int LogoIntroFadeInMs = 260;
+    public const int LogoIntroHoldMs = 360;
+    public const int LogoIntroFadeOutMs = 280;
     public const int LogoIntroTotalDurationMs = LogoIntroFadeInMs + LogoIntroHoldMs + LogoIntroFadeOutMs;
 
     public static bool ShouldAnimate(bool? clientAreaAnimationOverride = null) =>
@@ -147,9 +147,9 @@ public static class UiMotionHelper
         logoElement.Opacity = 0.0;
 
         var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var easeIn = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var easeInOut = new CubicEase { EasingMode = EasingMode.EaseInOut };
 
-        // Aşama 1: Belirme (180 ms) + kısa duraklama (120 ms) = 300 ms
+        // Aşama 1: Belirme (260 ms) + sabit bekleme (360 ms) = 620 ms
         var logoFadeInAndHold = new DoubleAnimationUsingKeyFrames();
         logoFadeInAndHold.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(LogoIntroFadeInMs)), easeOut));
         logoFadeInAndHold.KeyFrames.Add(new DiscreteDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(LogoIntroFadeInMs + LogoIntroHoldMs))));
@@ -160,13 +160,11 @@ public static class UiMotionHelper
 
         logoFadeInAndHold.Completed += (_, _) =>
         {
-            // Aşama 2: Çıkış başlarken etkileşim hemen serbest bırakılır (180 ms)
+            // Aşama 2: Çıkış başlarken etkileşim hemen serbest bırakılır (280 ms)
             overlay.IsHitTestVisible = false;
 
             var fadeOutDuration = new Duration(TimeSpan.FromMilliseconds(LogoIntroFadeOutMs));
-            var overlayFadeOut = new DoubleAnimation(1.0, 0.0, fadeOutDuration) { EasingFunction = easeIn };
-            var scaleOutX = new DoubleAnimation(1.0, 1.03, fadeOutDuration) { EasingFunction = easeIn };
-            var scaleOutY = new DoubleAnimation(1.0, 1.03, fadeOutDuration) { EasingFunction = easeIn };
+            var overlayFadeOut = new DoubleAnimation(1.0, 0.0, fadeOutDuration) { EasingFunction = easeInOut };
 
             overlayFadeOut.Completed += (_, _) =>
             {
@@ -176,8 +174,6 @@ public static class UiMotionHelper
                 onCompleted?.Invoke();
             };
 
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleOutX);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleOutY);
             overlay.BeginAnimation(UIElement.OpacityProperty, overlayFadeOut);
         };
 

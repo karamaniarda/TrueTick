@@ -3444,10 +3444,13 @@ internal static class Program
 
     private static void Test64_LogoIntroWelcomeSequenceAndReducedMotion()
     {
-        // 1. Toplam logo giriş süresi ~450–500 ms aralığında olmalı
+        // 1. Toplam logo giriş süresi 900 ms (260 ms belirme + 360 ms bekleme + 280 ms çıkış) olmalı
+        int fadeInMs = UiMotionHelper.LogoIntroFadeInMs;
+        int holdMs = UiMotionHelper.LogoIntroHoldMs;
+        int fadeOutMs = UiMotionHelper.LogoIntroFadeOutMs;
         int logoIntroMs = UiMotionHelper.LogoIntroTotalDurationMs;
-        Assert(logoIntroMs is >= 450 and <= 500,
-            $"Logo giriş süresi 450–500 ms aralığında olmalıydı; gerçek={logoIntroMs}");
+        Assert(fadeInMs == 260 && holdMs == 360 && fadeOutMs == 280 && logoIntroMs == 900,
+            $"Logo giriş süresi 260/360/280 (toplam 900 ms) olmalıydı; gerçek={fadeInMs}/{holdMs}/{fadeOutMs} ({logoIntroMs})");
 
         // 2. Karşılama modalı sıralaması ve ClientAreaAnimation == false atlama planı
         var animWithWelcome = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: true, clientAreaAnimationOverride: true);
@@ -3538,6 +3541,9 @@ internal static class Program
         Assert(!swBody.Contains("AnimateTabEntrance", StringComparison.Ordinal)
             && !swBody.Contains("SelectTab", StringComparison.Ordinal),
             "TR|EN dil değişimi sekme geçiş animasyonunu tetiklememeliydi.");
+        Assert(mwText.Contains("ContentRendered += OnContentRendered", StringComparison.Ordinal)
+            && mwText.Contains("private void OnContentRendered(", StringComparison.Ordinal),
+            "Logo açılış animasyonu ilk-kare yutulmasını önlemek için ContentRendered üzerinden tek sefer tetiklenmeliydi.");
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

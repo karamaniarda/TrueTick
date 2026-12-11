@@ -307,16 +307,18 @@ public static class DisplayRefreshService
         bool confirmed = false;
         bool timedOut = false;
 
-        using (var cts = new CancellationTokenSource(effectiveTimeout))
+        using (var cts = new CancellationTokenSource())
+        using (var timeoutCts = new CancellationTokenSource())
         {
             try
             {
                 Task<DisplayConfirmDecision> promptTask = confirmPromptAsync(current, target, cts.Token);
-                Task timeoutTask = Task.Delay(effectiveTimeout, cts.Token);
+                Task timeoutTask = Task.Delay(effectiveTimeout, timeoutCts.Token);
                 Task finished = await Task.WhenAny(promptTask, timeoutTask);
 
                 if (finished == promptTask)
                 {
+                    timeoutCts.Cancel();
                     var decision = await promptTask;
                     confirmed = decision == DisplayConfirmDecision.Confirmed;
                     timedOut = decision == DisplayConfirmDecision.TimedOut
