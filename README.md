@@ -1,12 +1,19 @@
 # TrueTick
 
+[![CI & Release](https://github.com/karamaniarda/TrueTick/actions/workflows/ci-release.yml/badge.svg)](https://github.com/karamaniarda/TrueTick/actions/workflows/ci-release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/karamaniarda/TrueTick)](https://github.com/karamaniarda/TrueTick/releases/latest)
+![.NET 10 / Windows 11](https://img.shields.io/badge/.NET_10-Windows_11_x64-512BD4)
+[![MIT License](https://img.shields.io/badge/License-MIT-10E593.svg)](LICENSE)
+
 [English](README.md) · [Türkçe](README.tr.md)
 
 TrueTick is a lightweight Windows 11 (`x64`) desktop and CLI tool that inspects your hardware topology read-only via native Win32 APIs and applies reversible, tiered low-latency system tweaks—with zero background services and zero third-party dependencies.
 
 Built on `.NET 10` and `WPF` with **zero external NuGet packages**.
 
-**[Download TrueTick.exe (`v1.2.0`, 62.18 MB)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.0/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.0)
+**[Download TrueTick.exe (`v1.2.0`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.0/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.0)
+
+![TrueTick Overview — hardware summary and reflexive advisor](docs/screenshots/overview.png)
 
 ---
 
@@ -19,7 +26,15 @@ Built on `.NET 10` and `WPF` with **zero external NuGet packages**.
 * **Maintenance Tab:** Backup-protected `StartupApproved` Startup Auditor (critical driver/security/OEM guards + read-only Scheduled Tasks), 2-tier System Health (`DISM /CheckHealth`, cancellable `sfc /verifyonly`, corruption-gated non-cancellable `DISM /RestoreHealth` → `sfc /scannow` with restore point attempt & close protection), and strictly read-only PCIe MSI Mode diagnostics.
 * **Deterministic Proof & Anonymous Reports (`TT_YYMMDD_HHmm_LXXXX.md`):** `cfgmgr32.dll` PCIe BAR ReBAR/HPET/TRIM/Timer proof view, first-launch/upgrade welcome promise, deterministic anonymous hardware-code report filename (`LXXXX` / `DXXXX`), high-efficiency TR/EN summary & module tables, session history, and extended privacy masking (`%USERPROFILE%`, `<USER>`, `<PC>`, `<SID>`, 8.3 short paths, cross-account desktop user).
 * **Cross-Account Elevation Hardening & `TaskbarDa` Machine Policy:** Official `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` primary Widgets policy; cross-account elevated sessions lock all `HKCU` / user-profile (`SafeTempCleanup`, `games_config.json`, `JsonFileEntries`) mutations and restores.
-* **60/60** isolated deterministic tests pass.
+* **65/65** isolated deterministic tests pass.
+
+---
+
+## Screenshots
+
+![TrueTick Optimizations — tiered modules and status overview](docs/screenshots/optimizations.png)
+
+![TrueTick Module Detail — 3-part technical inspection overlay](docs/screenshots/detail.png)
 
 ---
 
@@ -55,7 +70,7 @@ TrueTick reads system state directly via Win32 P/Invoke (`powrprof.dll`, `cfgmgr
 3. `nvme_apst_latency` — Sets AC NVMe Idle/Primary/Secondary latency tolerance to `0 ms` via `powrprof.dll`.
 4. `usb_power_guard` — Disables AC USB Selective Suspend and USB 3 Link Power Management (`d4e98f31-...`).
 5. `hybrid_cpu_epp` — Hybrid CPUs: `PERFEPP=60%`, `PERFEPP1=20%`, Class 1 P-Core only `LATENCYHINTEPP1=0%` & `LATENCYHINTPERF1=100%` + `ActiveOverlayAcPowerScheme` Balanced alignment (manual on 3+ tier CPUs).
-6. `gpu_presentation_hygiene` — `HwSchMode=2` (HAGS — auto-recommended only on dGPU `>= 6 GB VRAM`), global FSO=0, NVIDIA `DwmDvrEnabledV1=0` (Instant Replay preserved), AMD iGPU `EnableUlps=0`.
+6. `gpu_presentation_hygiene` — `HwSchMode=2` (HAGS — auto-recommended only on dGPU `>= 6 GB VRAM`), global FSO=0 (`GameDVR_FSEBehaviorMode=0`), and AMD `EnableUlps=0` (real AMD dGPU or laptop AMD GPU only); leaves NVIDIA ShadowPlay / Instant Replay (`DwmDvrEnabledV1`) untouched.
 7. `game_mode_dvr` — `AutoGameModeEnabled=1`, `AppCaptureEnabled=0`, `GameDVR_Enabled=0` (HKCU only; auto-excluded on Dual-CCD Ryzen `7900X3D`/`7950X3D`/`9900X3D`/`9950X3D`).
 8. `hybrid_gpu_routing` — Token-preserving `GpuPreference=1;` (preserves `AutoHDREnable`/`SwapEffectUpgradeEnable`), Self-Healing cleanup of dead `Discord\app-*` & `Opera GX\*` paths, and Spotify `prefs` hardware acceleration repair when Spotify is closed.
 9. `ethernet_eee_guard` — Disables `*EEE`, `AdvancedEEE`, `PowerSavingMode`, `EnableGreenEthernet`, `GigaLite` on active physical Ethernet.
@@ -66,7 +81,7 @@ TrueTick reads system state directly via Win32 P/Invoke (`powrprof.dll`, `cfgmgr
 12. `global_timer_res` — `GlobalTimerResolutionRequests = 1` (restart required; laptop idle power note).
 13. `nvidia_fvsvc_dgpu_sleep` — Disables & stops `FvSvc` on NVIDIA hybrid laptops (never force-kills running `NVIDIA Overlay`; preserves Instant Replay).
 14. `net_rsc_flowcontrol` — Disables `*RscIPv4`/`*RscIPv6` on active Wi-Fi/Ethernet.
-15. `win11_ai_widgets_brake` — Official policies `DisableClickToDo=1`, `DisableAIDataAnalysis=1`, `TaskbarDa=0`, `WSAIFabricSvc=Manual`.
+15. `win11_ai_widgets_brake` — Official `HKLM` policies `DisableClickToDo=1`, `DisableAIDataAnalysis=1`, primary Widgets policy `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests=0`, best-effort `HKCU\...\TaskbarDa=0` (safely skipped without drift on ACL/UCPD or cross-account elevation), and `WSAIFabricSvc=Manual` (preserves `Disabled`).
 16. `dwm_mpo_toggle` — `OverlayTestMode = 5` (MPO toggle for mixed-Hz setups).
 17. `desktop_core_parking_off` — AC `CPMINCORES=100%`, `CPMINCORES1=100%`, `PCIe ASPM=0` (laptop heat/fan warning).
 18. `os_services_faststartup` — `HiberbootEnabled=0`, `NtfsDisableLastAccessUpdate`, `DiagTrack`/`WerSvc`/`InventorySvc`, and `SysMain` only when `IOCTL_STORAGE_QUERY_PROPERTY` confirms an SSD.
@@ -96,7 +111,7 @@ Export and import privacy-clean `.truetick.json` profiles (module IDs + optional
 Requirements: Windows 11 (`x64`) and the `.NET 10 SDK`.
 
 ```powershell
-# Build solution (0 errors, 0 warnings) and run all 60 deterministic tests
+# Build solution (0 errors, 0 warnings) and run all 65 deterministic tests
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
@@ -106,12 +121,13 @@ dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o 
 
 ---
 
-## Download & Checksum (`v1.2.0`)
+## Download & Checksum
 
-Grab `TrueTick.exe` from the [Releases](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.0) page. Since the open-source binary isn't signed with a commercial certificate, Windows SmartScreen may show a warning on first run; verify the file hash before launching or build from source above.
+Grab `TrueTick.exe` and its matching `TrueTick.exe.sha256` checksum asset from the [GitHub Releases](https://github.com/karamaniarda/TrueTick/releases/latest) page. Since the open-source binary isn't signed with a commercial certificate, Windows SmartScreen may show a warning on first run; verify the file hash against the release's `TrueTick.exe.sha256` before launching or build from source above:
 
-* **File:** `TrueTick.exe` (`win-x64`, self-contained, `62.18 MB`)
-* **SHA-256:** `697075D0C7DB7131A73440C23A7B3EA9A28A6579D815A811A62066014BE48C35`
+```powershell
+Get-FileHash .\TrueTick.exe -Algorithm SHA256
+```
 
 ---
 
