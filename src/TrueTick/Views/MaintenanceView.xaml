@@ -271,13 +271,14 @@
                                                                            Margin="6,0,0,0"
                                                                            VerticalAlignment="Center"/>
                                                             </Grid>
-                                                            <TextBlock Text="{Binding CommandDisplay}"
-                                                                       ToolTip="{Binding CommandDisplay}"
-                                                                       FontFamily="{StaticResource MonoFont}"
-                                                                       FontSize="10"
-                                                                       Foreground="{StaticResource TextMuted}"
-                                                                       TextTrimming="CharacterEllipsis"
-                                                                       Margin="0,1,0,0"/>
+                                                            <TextBox Style="{StaticResource SelectableTextStyle}"
+                                                                     Text="{Binding CommandDisplay, Mode=OneWay}"
+                                                                     ToolTip="{Binding CommandDisplay}"
+                                                                     FontFamily="{StaticResource MonoFont}"
+                                                                     FontSize="10"
+                                                                     Foreground="{StaticResource TextMuted}"
+                                                                     TextWrapping="NoWrap"
+                                                                     Margin="0,1,0,0"/>
                                                         </StackPanel>
                                                     </DockPanel>
                                                 </Grid>
@@ -362,13 +363,14 @@
                                                                    Foreground="{StaticResource TextPrimary}"
                                                                    TextTrimming="CharacterEllipsis"/>
                                                     </DockPanel>
-                                                    <TextBlock Text="{Binding CommandSummary}"
-                                                               ToolTip="{Binding CommandSummary}"
-                                                               FontFamily="{StaticResource MonoFont}"
-                                                               FontSize="10"
-                                                               Foreground="{StaticResource TextMuted}"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               Margin="0,1,0,0"/>
+                                                    <TextBox Style="{StaticResource SelectableTextStyle}"
+                                                             Text="{Binding CommandSummary, Mode=OneWay}"
+                                                             ToolTip="{Binding CommandSummary}"
+                                                             FontFamily="{StaticResource MonoFont}"
+                                                             FontSize="10"
+                                                             Foreground="{StaticResource TextMuted}"
+                                                             TextWrapping="NoWrap"
+                                                             Margin="0,1,0,0"/>
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>
@@ -584,8 +586,8 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="0" Text="{Binding Category}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0">
-                                                <TextBlock Text="{Binding DeviceName}" ToolTip="{Binding DeviceName}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding PnpInstancePath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding DeviceName, Mode=OneWay}" ToolTip="{Binding DeviceName}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="NoWrap"/>
+                                                <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding PnpInstancePath, Mode=OneWay}" ToolTip="{Binding PnpInstancePath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" TextWrapping="NoWrap"/>
                                             </StackPanel>
                                             <Border Grid.Column="2"
                                                     MinWidth="112"

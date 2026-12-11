@@ -23,7 +23,7 @@
             </StackPanel>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="{Binding [BackupsTitle], Source={x:Static svc:Loc.Current}}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                <TextBlock x:Name="TxtBackupsPath" Text="{Binding [BackupsDefaultPathLabel], Source={x:Static svc:Loc.Current}}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="0,1,0,0"/>
+                <TextBox x:Name="TxtBackupsPath" Style="{StaticResource SelectableTextStyle}" Text="{Binding [BackupsDefaultPathLabel], Source={x:Static svc:Loc.Current}, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="NoWrap" Margin="0,1,0,0"/>
             </StackPanel>
         </DockPanel>
 
@@ -136,14 +136,14 @@
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="1*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{Binding ItemName}" ToolTip="{Binding ItemName}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBox Grid.Column="0" Style="{StaticResource SelectableTextStyle}" Text="{Binding ItemName, Mode=OneWay}" ToolTip="{Binding ItemName}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="NoWrap"/>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0">
                                             <TextBlock Text="{Binding [BackupsDiffBackupLabel], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
-                                            <TextBlock Text="{Binding BackupOriginalValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding BackupOriginalValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="NoWrap"/>
                                             <TextBlock Text="{Binding [BackupsDiffLiveLabel], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
-                                            <TextBlock Text="{Binding CurrentLiveValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding CurrentLiveValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="NoWrap"/>
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="{Binding TargetPath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
+                                        <TextBox Grid.Column="2" Style="{StaticResource SelectableTextStyle}" Text="{Binding TargetPath, Mode=OneWay}" ToolTip="{Binding TargetPath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right" TextWrapping="NoWrap"/>
                                     </Grid>
                                 </Border>
                             </DataTemplate>

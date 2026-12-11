@@ -92,6 +92,7 @@ internal static class Program
         RunTest("62. GameReadinessService Windows Update sahte pozitif engeli (pasif süreçler Ok, gerçek aktif sinyal Warn)", Test62_WindowsUpdateFalsePositiveGuard);
         RunTest("63. Başlangıç snapshot'ına göre net yeniden başlatma takibi (apply->revert, revert->apply, TR/EN sabitlik)", Test63_NetPendingRebootSnapshotTracking);
         RunTest("64. Logo giriş katmanı + Karşılama sıralaması, ClientAreaAnimation=false atlama ve ilk sekme hazırlığı", Test64_LogoIntroWelcomeSequenceAndReducedMotion);
+        RunTest("65. Özet satır tıklama sınırı (yalnızca aksiyon düğmesi) ve SelectableTextStyle teknik metin kapsama kontrolü", Test65_OverviewRowClickGuardAndSelectableTechnicalText);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -3544,6 +3545,68 @@ internal static class Program
         Assert(mwText.Contains("ContentRendered += OnContentRendered", StringComparison.Ordinal)
             && mwText.Contains("private void OnContentRendered(", StringComparison.Ordinal),
             "Logo açılış animasyonu ilk-kare yutulmasını önlemek için ContentRendered üzerinden tek sefer tetiklenmeliydi.");
+    }
+
+    private static void Test65_OverviewRowClickGuardAndSelectableTechnicalText()
+    {
+        string? dir = AppContext.BaseDirectory;
+        string? srcDir = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "TrueTick");
+            if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+            {
+                srcDir = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+
+        // 1. OverviewView: Öncelikli eylem / çoklu ekran satırında satır geneli tıklama ve el imleci olmamalı;
+        //    aksiyon yalnızca düğme Click işleyicisinde olmalı.
+        string overviewXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "OverviewView.xaml"));
+        string overviewCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "OverviewView.xaml.cs"));
+        Assert(!overviewXaml.Contains("BorderFindingCard_MouseUp", StringComparison.Ordinal)
+            && !overviewXaml.Contains("MouseLeftButtonUp", StringComparison.Ordinal)
+            && !overviewXaml.Contains("CardCursor", StringComparison.Ordinal),
+            "OverviewView.xaml öncelikli eylem / çoklu ekran satırında satır geneli tıklama veya el imleci bulunmamalıydı.");
+        Assert(!overviewCs.Contains("BorderFindingCard_MouseUp", StringComparison.Ordinal),
+            "OverviewView.xaml.cs satır geneli tıklama işleyicisi kaldırılmış olmalıydı.");
+        Assert(overviewXaml.Contains("Click=\"BtnFindingAction_Click\"", StringComparison.Ordinal),
+            "OverviewView.xaml aksiyon düğmeleri BtnFindingAction_Click işleyicisine bağlı olmalıydı.");
+
+        // 2. App.xaml: SelectableTextStyle tanımı (IsReadOnly=True, BorderThickness=0, FocusVisualStyle=null, SelectionBrush)
+        string appXaml = File.ReadAllText(Path.Combine(srcDir!, "App.xaml"));
+        int styleStart = appXaml.IndexOf("x:Key=\"SelectableTextStyle\"", StringComparison.Ordinal);
+        Assert(styleStart >= 0, "App.xaml içinde SelectableTextStyle tanımı bulunamadı.");
+        int styleEnd = appXaml.IndexOf("</Style>", styleStart, StringComparison.Ordinal);
+        Assert(styleEnd > styleStart, "SelectableTextStyle kapanış etiketi bulunamadı.");
+        string styleBlock = appXaml[styleStart..styleEnd];
+        Assert(styleBlock.Contains("TargetType=\"TextBox\"", StringComparison.Ordinal)
+            && styleBlock.Contains("Property=\"IsReadOnly\" Value=\"True\"", StringComparison.Ordinal)
+            && styleBlock.Contains("Property=\"BorderThickness\" Value=\"0\"", StringComparison.Ordinal)
+            && styleBlock.Contains("Property=\"IsTabStop\" Value=\"False\"", StringComparison.Ordinal)
+            && styleBlock.Contains("Property=\"FocusVisualStyle\" Value=\"{x:Null}\"", StringComparison.Ordinal)
+            && styleBlock.Contains("Property=\"SelectionBrush\"", StringComparison.Ordinal),
+            "SelectableTextStyle gerekli salt-okunur, kenarlıksız ve odaksız özellikleri içermeliydi.");
+
+        // 3. İlgili teknik görünümlerde SelectableTextStyle kullanımı + konsolların salt-okunur TextBox teyidi
+        string mainWindowXaml = File.ReadAllText(Path.Combine(srcDir!, "MainWindow.xaml"));
+        string backupsXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "BackupsView.xaml"));
+        string maintenanceXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "MaintenanceView.xaml"));
+
+        Assert(overviewXaml.Contains("Style=\"{StaticResource SelectableTextStyle}\"", StringComparison.Ordinal),
+            "OverviewView.xaml donanım kimliği ve bulgu metinleri SelectableTextStyle kullanmalıydı.");
+        Assert(mainWindowXaml.Contains("Style=\"{StaticResource SelectableTextStyle}\"", StringComparison.Ordinal),
+            "MainWindow.xaml Detay ve Kanıt modalları SelectableTextStyle kullanmalıydı.");
+        Assert(backupsXaml.Contains("Style=\"{StaticResource SelectableTextStyle}\"", StringComparison.Ordinal),
+            "BackupsView.xaml yedek yolu ve fark satırları SelectableTextStyle kullanmalıydı.");
+        Assert(maintenanceXaml.Contains("Style=\"{StaticResource SelectableTextStyle}\"", StringComparison.Ordinal),
+            "MaintenanceView.xaml Başlangıç/MSI teknik satırları SelectableTextStyle kullanmalıydı.");
+        Assert(mainWindowXaml.Contains("x:Name=\"TxtLogConsole\"", StringComparison.Ordinal)
+            && maintenanceXaml.Contains("x:Name=\"TxtHealthOutput\"", StringComparison.Ordinal),
+            "İşlem Günlüğü ve Sistem Sağlığı konsol alanları mevcut olmalıydı.");
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

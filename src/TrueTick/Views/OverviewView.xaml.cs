@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using TrueTick.Services;
 
@@ -172,8 +171,7 @@ public partial class OverviewView : UserControl
                 ActionLabel: a.ActionLabel ?? string.Empty,
                 ActionKey: a.ActionKey ?? string.Empty,
                 AccentActionVisibility: hasAction && useAccentButton ? Visibility.Visible : Visibility.Collapsed,
-                StandardActionVisibility: hasAction && !useAccentButton ? Visibility.Visible : Visibility.Collapsed,
-                CardCursor: hasAction ? Cursors.Hand : Cursors.Arrow));
+                StandardActionVisibility: hasAction && !useAccentButton ? Visibility.Visible : Visibility.Collapsed));
         }
 
         return list;
@@ -188,11 +186,5 @@ public partial class OverviewView : UserControl
         if (sender is not Button btn || btn.Tag is not string actionKey || string.IsNullOrWhiteSpace(actionKey)) return;
         e.Handled = true;
         FindingActionRequested?.Invoke(actionKey);
-    }
-
-    private void BorderFindingCard_MouseUp(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.Tag is string actionKey && !string.IsNullOrWhiteSpace(actionKey))
-            FindingActionRequested?.Invoke(actionKey);
     }
 }

@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Media;
 using TrueTick.Services;
 
@@ -19,8 +18,7 @@ public sealed record PriorityActionView(
     string ActionLabel,
     string ActionKey,
     Visibility AccentActionVisibility,
-    Visibility StandardActionVisibility,
-    Cursor CardCursor
+    Visibility StandardActionVisibility
 );
 
 public sealed record ModuleCardView(

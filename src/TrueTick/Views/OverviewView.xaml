@@ -111,10 +111,7 @@
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         ClipToBounds="True"
-                                        Margin="0,0,0,4"
-                                        Cursor="{Binding CardCursor}"
-                                        Tag="{Binding ActionKey}"
-                                        MouseLeftButtonUp="BorderFindingCard_MouseUp">
+                                        Margin="0,0,0,4">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="2"/>
@@ -147,7 +144,7 @@
                                                            Margin="0,0,9,0"/>
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                                    <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,1,0,0"/>
+                                                    <TextBox Text="{Binding Detail, Mode=OneWay}" Style="{StaticResource SelectableTextStyle}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,1,0,0"/>
                                                 </StackPanel>
                                             </StackPanel>
                                         </DockPanel>
@@ -171,8 +168,8 @@
                                 <TextBlock Text="{Binding [OverviewCardCpu], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
-                        <TextBlock x:Name="TxtCpuName" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="TxtCpuCoresLine" Text="—" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBox x:Name="TxtCpuName" Style="{StaticResource SelectableTextStyle}" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="NoWrap"/>
+                        <TextBox x:Name="TxtCpuCoresLine" Style="{StaticResource SelectableTextStyle}" Text="—" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextWrapping="NoWrap"/>
                     </StackPanel>
                 </Border>
 
@@ -190,8 +187,8 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,1,0,1">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding DriverMeta}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        <TextBox DockPanel.Dock="Right" Style="{StaticResource SelectableTextStyle}" Text="{Binding DriverMeta, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="NoWrap"/>
+                                        <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding Name, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                     </DockPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -203,15 +200,15 @@
                 <Border Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,8,6">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,4">
-                            <TextBlock x:Name="TxtRamTotal" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="TxtRamTotal" DockPanel.Dock="Right" Style="{StaticResource SelectableTextStyle}" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xEEA0;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                                 <TextBlock Text="{Binding [OverviewCardRam], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel>
-                            <TextBlock x:Name="TxtRamSpeedSlots" DockPanel.Dock="Right" Text="—" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="TxtRamUsage" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="TxtRamSpeedSlots" DockPanel.Dock="Right" Style="{StaticResource SelectableTextStyle}" Text="—" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                            <TextBox x:Name="TxtRamUsage" Style="{StaticResource SelectableTextStyle}" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                         </DockPanel>
                         <ProgressBar x:Name="PbRamUsage" Style="{StaticResource FluentProgressBarStyle}" Minimum="0" Maximum="100" Value="0" Margin="0,6,0,0"/>
                     </StackPanel>
@@ -221,15 +218,15 @@
                 <Border Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,8,6">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,4">
-                            <TextBlock x:Name="TxtDiskInterface" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="TxtDiskInterface" DockPanel.Dock="Right" Style="{StaticResource SelectableTextStyle}" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xEDA2;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                                 <TextBlock Text="{Binding [OverviewCardStorage], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel>
-                            <TextBlock x:Name="TxtDiskSpace" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                            <TextBlock x:Name="TxtDiskModel" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <TextBox x:Name="TxtDiskSpace" DockPanel.Dock="Right" Style="{StaticResource SelectableTextStyle}" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="NoWrap"/>
+                            <TextBox x:Name="TxtDiskModel" Style="{StaticResource SelectableTextStyle}" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                         </DockPanel>
                         <ProgressBar x:Name="PbDiskUsage" Style="{StaticResource FluentProgressBarStyle}" Minimum="0" Maximum="100" Value="0" Margin="0,6,0,0"/>
                     </StackPanel>
@@ -239,14 +236,14 @@
                 <Border Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,8,0">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,4">
-                            <TextBlock x:Name="TxtUptime" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="TxtUptime" DockPanel.Dock="Right" Style="{StaticResource SelectableTextStyle}" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE770;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                                 <TextBlock Text="{Binding [OverviewCardSystemPower], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
-                        <TextBlock x:Name="TxtOsVersion" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="TxtDeviceAndPower" Text="—" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBox x:Name="TxtOsVersion" Style="{StaticResource SelectableTextStyle}" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="NoWrap"/>
+                        <TextBox x:Name="TxtDeviceAndPower" Style="{StaticResource SelectableTextStyle}" Text="—" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextWrapping="NoWrap"/>
                     </StackPanel>
                 </Border>
 
@@ -254,14 +251,14 @@
                 <Border Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,8,0">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,4">
-                            <TextBlock x:Name="TxtStartupLine" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="TxtStartupLine" DockPanel.Dock="Right" Style="{StaticResource SelectableTextStyle}" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE704;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                                 <TextBlock Text="{Binding [OverviewCardNetDisplayStartup], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DockPanel>
-                        <TextBlock x:Name="TxtNetworkLine" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="TxtDisplaysInline" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBox x:Name="TxtNetworkLine" Style="{StaticResource SelectableTextStyle}" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="NoWrap"/>
+                        <TextBox x:Name="TxtDisplaysInline" Style="{StaticResource SelectableTextStyle}" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextWrapping="NoWrap"/>
                     </StackPanel>
                 </Border>
             </UniformGrid>

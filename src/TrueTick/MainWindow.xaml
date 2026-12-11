@@ -435,7 +435,7 @@
                                 </Border>
 
                                 <TextBlock Text="{Binding [DetailSectionTechnical], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,4"/>
-                                <TextBlock x:Name="TxtDetailEngineeringNote" Text="" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <TextBox x:Name="TxtDetailEngineeringNote" Style="{StaticResource SelectableTextStyle}" Text="" FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="0,0,0,8"/>
                                 <ItemsControl x:Name="LstDetailDiffRows">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -452,13 +452,13 @@
                                                     </Grid.RowDefinitions>
                                                     <DockPanel Grid.Row="0">
                                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding CurrentValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding CurrentValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="NoWrap"/>
                                                             <TextBlock Text=" → " FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
-                                                            <TextBlock Text="{Binding TargetValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding TargetValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="NoWrap"/>
                                                         </StackPanel>
-                                                        <TextBlock Text="{Binding Label}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding Label, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="NoWrap"/>
                                                     </DockPanel>
-                                                    <TextBlock Grid.Row="1" Text="{Binding SourcePath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                    <TextBox Grid.Row="1" Style="{StaticResource SelectableTextStyle}" Text="{Binding SourcePath, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0"/>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>
@@ -470,7 +470,7 @@
                                     <ItemsControl x:Name="LstDetailAffected">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1"/>
+                                                <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,1"/>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -592,7 +592,7 @@
                                                     Margin="0,0,6,5">
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Label}" FontSize="10" Foreground="{StaticResource TextMuted}"/>
-                                                    <TextBlock Text="{Binding Value}" ToolTip="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding ValueForeground}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                    <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding Value, Mode=OneWay}" ToolTip="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding ValueForeground}" TextWrapping="NoWrap" Margin="0,2,0,0"/>
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>
@@ -614,7 +614,7 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Background="{StaticResource BgSurfaceSubtle}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="4" Padding="9,6" Margin="0,0,0,4">
-                                                <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                                <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}"/>
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
