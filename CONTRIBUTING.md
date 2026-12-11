@@ -10,7 +10,7 @@ Thank you for your interest in improving TrueTick. Keep changes focused, determi
 
 ## Build & Test
 
-Every pull request must build cleanly with warnings treated as errors and pass all **65/65** isolated unit tests:
+Every pull request must build cleanly with warnings treated as errors and pass all **70/70** isolated unit tests:
 
 ```powershell
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror

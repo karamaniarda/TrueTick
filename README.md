@@ -7,64 +7,68 @@
 
 [English](README.md) · [Türkçe](README.tr.md)
 
-TrueTick is a lightweight Windows 11 (`x64`) desktop and CLI tool that inspects your hardware topology read-only via native Win32 APIs and applies reversible, tiered low-latency system tweaks—with zero background services and zero third-party dependencies.
+TrueTick is a native Windows 11 (`x64`) desktop and CLI tool that inspects your hardware read-only via Win32 APIs and applies reversible, tiered system tweaks tailored to your machine—with zero background services, zero network traffic, and zero third-party NuGet packages (`.NET 10` + `WPF`).
 
-Built on `.NET 10` and `WPF` with **zero external NuGet packages**.
+It is not a magic FPS booster. If a setting does not fit your hardware or is already healthy, TrueTick tells you it is not needed and leaves it alone. Every module shows its plain summary, honest tradeoff, and exact `Current → Target` Registry, Service, or PowerCfg path before anything changes.
 
-**[Download TrueTick.exe (`v1.2.1`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.1/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.1)
+**[Download TrueTick.exe (`v1.2.1`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.1/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.1) · [Full Changelog (`v1.2.1`)](CHANGELOG.md)
 
-![TrueTick Overview — hardware summary and reflexive advisor](docs/screenshots/overview.png)
-
----
-
-## What's New in v1.2.1
-
-* **v1.2.1 Surgical Fixes & Session Impact:** Fixed post-revert false `[DRIFT]` across single/bundle/`RestoreAll` restores with archive separation in `Backups` and module name/ID details in drift repair logs; honest ACL-skip reporting for `Win11AiWidgetsBrake`; `10s` `schtasks.exe` timeout with explicit warning & clarified read-only log wording; clean `Maintenance` category in diagnostic reports; net session change tracking with auto-hiding post-action bar, tooltip, and net-impact reboot reminder on close.
-
-* **5-Tab Modular Architecture (`Overview · Optimizations · Game · Maintenance · Backups`):** Dedicated `UserControl` per tab, shared `AppSession`, unified `SafeAsync` error wrapper, and centralized bilingual `Strings` / `Loc` / `ModuleLocalization` tables.
-* **Live TR ↔ EN Language Switch:** Instant Turkish/English switching from the top bar with atomic persistence (`%LOCALAPPDATA%\TrueTick\language.json`) covering UI, all 20 modules, activity logs, backups, and exported reports.
-* **Reflexive Advisor (`AdvisorEngine`) & One-Click Display Hz Fix:** Personalized Overview briefing with up to 3 priority actions, collapsed *"Not needed for your system (N)"* section, and `CDS_TEST` + 15-second auto-reverting display refresh rate fix (hidden on battery).
-* **Game Tab & Game Lab:** Local manifest scanner for Steam, Epic, Riot, EA, and Battle.net (~25 competitive titles catalog + folder/manual `.exe` add + hybrid GPU routing), ~200 ms read-only *"Game Ready?"* 7-point check (zero third-party `Process.Kill`), 5s Raw Input (`WM_INPUT`) mouse polling/jitter test, live `NtQueryTimerResolution`, and local gateway (modem) ping/jitter.
-* **Maintenance Tab:** Backup-protected `StartupApproved` Startup Auditor (critical driver/security/OEM guards + read-only Scheduled Tasks), 2-tier System Health (`DISM /CheckHealth`, cancellable `sfc /verifyonly`, corruption-gated non-cancellable `DISM /RestoreHealth` → `sfc /scannow` with restore point attempt & close protection), and strictly read-only PCIe MSI Mode diagnostics.
-* **Deterministic Proof & Anonymous Reports (`TT_YYMMDD_HHmm_LXXXX.md`):** `cfgmgr32.dll` PCIe BAR ReBAR/HPET/TRIM/Timer proof view, first-launch/upgrade welcome promise, deterministic anonymous hardware-code report filename (`LXXXX` / `DXXXX`), high-efficiency TR/EN summary & module tables, session history, and extended privacy masking (`%USERPROFILE%`, `<USER>`, `<PC>`, `<SID>`, 8.3 short paths, cross-account desktop user).
-* **Cross-Account Elevation Hardening & `TaskbarDa` Machine Policy:** Official `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` primary Widgets policy; cross-account elevated sessions lock all `HKCU` / user-profile (`SafeTempCleanup`, `games_config.json`, `JsonFileEntries`) mutations and restores.
-* **70/70** isolated deterministic tests pass.
+![TrueTick Module Detail — plain summary, honest tradeoff, and exact Current to Target path before applying](docs/screenshots/detail.png)
 
 ---
 
 ## Screenshots
 
-![TrueTick Optimizations — tiered modules and status overview](docs/screenshots/optimizations.png)
+![TrueTick Overview — hardware summary and reflexive advisor](docs/screenshots/overview.png)
 
-![TrueTick Module Detail — 3-part technical inspection overlay](docs/screenshots/detail.png)
-
----
-
-## Design Principles
-
-* **Open, apply, close:** Leaves no background process, daemon, Windows service, scheduled task, or startup entry behind. Drift detection runs on-demand when you open the app.
-* **No hooks or anti-cheat conflicts:** Never calls `OpenProcess`, loads kernel drivers, alters `HVCI/VBS`, edits game `.ini`/`.cfg` files, deletes shader caches (`DXCache`/`D3DSCache`), or writes `MSISupported=1` to PCI audio controllers. Audio settings (`DisableSysFx`) use `SeBackupPrivilege` / `SeRestorePrivilege` without altering `TrustedInstaller` ACLs.
-* **Atomic, multi-type reversibility:** Captures all Registry value kinds (`DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`) plus `PowerCfg`, `ServiceStartType`, `ScheduledTask`, and `JsonFile` entries into `%LOCALAPPDATA%\TrueTick\Backups\`. Backups are committed atomically only after a verified mutation, and `RestoreAll` preserves your currently active power plan.
-* **No telemetry:** Nothing leaves your machine. Exported Markdown reports (`TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX`) use a one-way SHA-256 anonymous hardware code and strip `%USERPROFILE%`, path-bounded usernames, 8.3 short paths, Windows SIDs (`<SID>`), cross-account desktop usernames, and machine names without corrupting technical words like `Pro` or `AMD`.
+![TrueTick Optimizations — tiered modules and hardware-filtered Not needed section](docs/screenshots/optimizations.png)
 
 ---
 
-## Hardware Inspection & Smart Bottleneck Finder
+## Why Administrator?
 
-TrueTick reads system state directly via Win32 P/Invoke (`powrprof.dll`, `cfgmgr32.dll`, `IOCTL_STORAGE_QUERY_PROPERTY`, `QueryDisplayConfig`, `GetSystemCpuSetInformation`, SMBIOS Type 17):
+* **Read-only by default:** TrueTick opens as a standard user without forcing a UAC prompt. Hardware inspection, Game Ready checks, PCIe MSI Mode diagnostics, and anonymous report exports work without elevation.
+* **Elevation only when writing:** Administrator rights are requested only when you explicitly apply a system-level setting, adjust a Windows service or startup entry, run `DISM`/`SFC`, or restore a machine-level backup (`HKLM`, Service Control Manager, `powrprof.dll`).
+* **Cross-account safety lock:** If you elevate with a different administrator account than the signed-in user, TrueTick automatically locks all per-user (`HKCU` and user-profile) mutations and restores so it never writes to the wrong profile.
+* **Least-privilege audio writes:** Audio endpoint tweaks (`DisableSysFx`) use `SeBackupPrivilege` / `SeRestorePrivilege` without modifying `TrustedInstaller` ACL ownership.
+
+---
+
+## What TrueTick Does NOT Do
+
+* **No background service or startup agent:** Open, apply, close. Leaves no daemon, Windows service, scheduled task, or "Run at boot" entry behind. Drift checks run on-demand only when you launch the app.
+* **No network access or telemetry:** Nothing leaves your machine. Even exported Markdown reports (`TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX`) stay local, use a one-way SHA-256 anonymous hardware code, and strip `%USERPROFILE%`, usernames, 8.3 short paths, SIDs (`<SID>`), and machine names.
+* **No anti-cheat or process contact:** Never calls `OpenProcess`, loads kernel drivers, injects DLLs, kills third-party processes (`Process.Kill`), or weakens `HVCI`/`VBS`.
+* **No game-file or cache damage:** Never edits game `.ini`/`.cfg` files, deletes GPU shader caches (`DXCache`/`D3DSCache`), or writes `MSISupported=1` to PCI audio controllers.
+* **No weakening stricter user choices:** Existing stricter settings (such as `AllowTelemetry = 0` or a service already set to `Disabled`) are never loosened.
+
+---
+
+## Reversibility
+
+Every write creates an atomic JSON backup in `%LOCALAPPDATA%\TrueTick\Backups\` before mutating, covering all Registry value types (`DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`) plus `PowerCfg`, `ServiceStartType`, `ScheduledTask`, and `JsonFile` entries. Single-module reverts and `RestoreAll` preserve your active power plan and archive restored records cleanly.
+
+---
+
+## Tiered Optimization Engine (20 Modules)
+
+TrueTick organizes 20 hardware-aware modules across three tiers alongside read-only Game Lab diagnostics and backup-protected Maintenance tools:
+
+* **Recommended (10 modules):** Only modules with `AutoRecommended == true` for your detected hardware enter **"Apply Recommended"**. Inapplicable modules stay collapsed under *"Not needed for your system"*.
+* **Optional / Expert (8 modules):** Never auto-applied. Each requires explicit opt-in and documents its tradeoff (for example, idle power draw on laptops or mixed-Hz MPO behavior).
+* **Maintenance (2 modules):** Never auto-applied. Includes broken-tweak repair and shader-cache-safe temp cleanup.
+
+<details>
+<summary>Full 20-module & hardware inspection rule breakdown</summary>
+
+### Hardware Inspection Rules (Win32 P/Invoke)
+Reads system state directly via `powrprof.dll`, `cfgmgr32.dll`, `IOCTL_STORAGE_QUERY_PROPERTY`, `QueryDisplayConfig`, `GetSystemCpuSetInformation`, and SMBIOS Type 17:
 
 * Hybrid CPU topology (`P/E` and 3+ tier layouts) and Windows 11 `ActiveOverlayAcPowerScheme` efficiency-lock detection
 * Memory usage, installed capacity, populated slots, and `MT/s` speed (flags Single-Channel RAM, `>= 75%` idle usage, and `16 GB` APU/UMA pressure)
 * Physical GPUs, driver versions/dates, VRAM capacity (`>= 6 GB` HAGS gate), AMD `8050S`/`8060S`/`R7` APU iGPU recognition, and `cfgmgr32.dll` PCIe link width drop (desktop `< MaxLinkWidth`; laptops ignore normal `x8` and flag `<= x4`)
 * Direct `\\.\C:` `IOCTL_STORAGE_QUERY_PROPERTY` NVMe/SSD verification, TRIM (`DisableDeleteNotification`), and forced HPET (`useplatformclock`) checks
 * Power source (`AC`/Battery & Energy Saver) awareness (`Battery 60 Hz` as info vs `AC 60 Hz` as warning), `eDP`/`LVDS` internal panel labeling, MPO-aware Mixed-Hz multi-monitor info, `Uptime > 5 days` Fast Startup warning, and Default-Gateway physical network selection filtering out VPN/virtual adapters (`WireGuard`, `TAP`, `Radmin`, `Tailscale`, `ZeroTier`, `VMware`, `VirtualBox`, `Npcap`, `vEthernet`)
-* Fixed-size (`1020×640`) obsidian dark UI (`WindowChrome`, 5 top tabs, live TR ↔ EN toggle, scrollable tab content, and non-shifting `ⓘ` detail/log/proof overlays)
-
----
-
-## Tiered Optimization Engine (20 Modules)
-
-**"Apply Recommended"** executes **only** `Recommended` modules where `AutoRecommended == true`. `Optional` and `Maintenance` modules never enter the automated bundle.
 
 ### Recommended (10 Modules — 5×2)
 1. `win_game_prio_net` — `Win32PrioritySeparation=38`, `SystemResponsiveness=10`, `NetworkThrottlingIndex=10`, and full MMCSS `Tasks\Games` (`GPU Priority=8`, `Priority=6`, `Scheduling/SFIO=High`, `Latency Sensitive="True"`).
@@ -92,11 +96,13 @@ TrueTick reads system state directly via Win32 P/Invoke (`powrprof.dll`, `cfgmgr
 19. `broken_tweak_repair` — Repairs `IoPageLockLimit=1`, `<100` mouse/keyboard queue sizes, and stale `GameDVR_DXGIHonorFSEWindowsCompatible=1` with backups.
 20. `safe_temp_cleanup` — Cleans `%LOCALAPPDATA%\Temp` and `%LOCALAPPDATA%\CrashDumps` while strictly excluding `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, and locked files.
 
+</details>
+
 ---
 
 ## Portable Profiles (`.truetick.json`) & CLI
 
-Export and import privacy-clean `.truetick.json` profiles (module IDs + optional app names only, zero user paths) from the GUI or run headless via CLI:
+Export and import privacy-clean `.truetick.json` profiles (module IDs and optional app names only, zero user paths) from the GUI or run headless via CLI:
 
 ```powershell
 # Export a full Markdown diagnostic report without opening the GUI
@@ -125,10 +131,14 @@ dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o 
 
 ## Download & Checksum
 
-Grab `TrueTick.exe` and its matching `TrueTick.exe.sha256` checksum asset from the [GitHub Releases](https://github.com/karamaniarda/TrueTick/releases/latest) page. Since the open-source binary isn't signed with a commercial certificate, Windows SmartScreen may show a warning on first run; verify the file hash against the release's `TrueTick.exe.sha256` before launching or build from source above:
+Grab `TrueTick.exe` and its matching `TrueTick.exe.sha256` checksum asset from the [GitHub Releases](https://github.com/karamaniarda/TrueTick/releases/latest) page. Because this open-source binary is not signed with a commercial Authenticode certificate, Windows SmartScreen may warn on first launch. Verify the file hash and GitHub Build Provenance attestation before running—or build directly from source above:
 
 ```powershell
+# Verify SHA-256 hash against TrueTick.exe.sha256
 Get-FileHash .\TrueTick.exe -Algorithm SHA256
+
+# Verify CI build provenance attestation via GitHub CLI
+gh attestation verify TrueTick.exe -R karamaniarda/TrueTick
 ```
 
 ---

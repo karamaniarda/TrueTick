@@ -21,6 +21,7 @@ Bu kurallar yalnızca TrueTick'e özgüdür; her görevde istisnasız uygulanır
 - Kart başlığında ve yüzeyinde teknik kısaltma, kayıt anahtarı ve spesifik uygulama adı yasak; tüm teknik kanıt 3 bölümlü `ⓘ` detayındadır.
 - `v1.2` itibarıyla tek durum sözlüğü: `Aktif`, `İyileştirilebilir`, `Gerekmez`, `Manuel`.
 - Tüm refleksif donanım karar kuralları saf ve test edilebilir `AdvisorEngine` içinde toplanır; sekmelerin tepesine ayrı brifing çubuğu eklenmez.
+- UI ve dokümantasyonda sahte "AI/FPS booster" iddiası ve emoji başlık şablonu yasaktır; donanım eşikleri deterministik ve savunulabilir kalır.
 
 ## 4. Güvenlik & Geri Alma
 - Her yazmadan önce atomik yedek (`BackupManager`).
@@ -43,4 +44,5 @@ Bu kurallar yalnızca TrueTick'e özgüdür; her görevde istisnasız uygulanır
 
 ## 6. Kanıt & Repo Hijyeni
 - Öncesi/sonrası kanıt ekranında yalnızca deterministik metrikler gösterilir (anlık oynayan boşta RAM/süreç sayısı yok).
+- Uygulama içi ağ/telemetri geri bildirimi yasaktır; release çıktıları `SHA-256` ve GitHub Build Provenance ile doğrulanabilir sunulur.
 - `bin/`, `obj/`, `dist/`, `*.zip` ve kişisel raporlar git'e girmez.
