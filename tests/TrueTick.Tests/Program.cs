@@ -93,6 +93,11 @@ internal static class Program
         RunTest("63. Başlangıç snapshot'ına göre net yeniden başlatma takibi (apply->revert, revert->apply, TR/EN sabitlik)", Test63_NetPendingRebootSnapshotTracking);
         RunTest("64. Logo giriş katmanı + Karşılama sıralaması, ClientAreaAnimation=false atlama ve ilk sekme hazırlığı", Test64_LogoIntroWelcomeSequenceAndReducedMotion);
         RunTest("65. Özet satır tıklama sınırı (yalnızca aksiyon düğmesi) ve SelectableTextStyle teknik metin kapsama kontrolü", Test65_OverviewRowClickGuardAndSelectableTechnicalText);
+        RunTest("66. Geri Al -> Onar sahte drift engeli, başarısız geri alma koruması, RestoreAll/arşiv tutarlılığı ve drift onarım ad/ID mesajı", Test66_RevertClearsDriftAndPreservesArchiveAndFailureGuard);
+        RunTest("67. Win11AiWidgetsBrake dürüst başarı/atlama özeti (AllowNewsAndInterests ACL atlamasında yanıltıcı mesaj yok)", Test67_Win11AiWidgetsHonestApplyOutcomeSummary);
+        RunTest("68. Başlangıç denetimi 10 sn zaman aşımı eşiği, uyarı bayrağı ve salt-okunur log ifadesi ayrımı", Test68_StartupAuditTimeoutWarningAndLogWording);
+        RunTest("69. Teşhis raporunda Bakım (Bakım) / Maintenance (Maint) tekrarı engeli", Test69_DiagnosticReportNoDuplicateMaintenanceCategory);
+        RunTest("70. Oturum net değişim takibi, araç ipucu ve kapanış diyaloğunda yalnızca geri alınmamış modül etki özeti", Test70_SessionNetChangeAndCloseImpactSummary);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -2596,8 +2601,8 @@ internal static class Program
         Assert(!TrueTick.MainWindow.ShouldPromptPendingRebootOnClose(pendingReboot: false, alreadyAcknowledged: false),
             "Bekleyen yeniden başlatma yoksa hatırlatma çıkmamalıydı.");
 
-        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.2.0
-        Assert(AppInfo.Version == "1.2.0", $"Sürüm 1.2.0 olmalıydı; gerçek={AppInfo.Version}");
+        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.2.1
+        Assert(AppInfo.Version == "1.2.1", $"Sürüm 1.2.1 olmalıydı; gerçek={AppInfo.Version}");
         string? dir = AppContext.BaseDirectory;
         string? srcDir = null;
         for (int i = 0; i < 10 && dir is not null; i++)
@@ -3281,10 +3286,10 @@ internal static class Program
         Assert(AppInfo.FormatShortDisplayVersion("2.0.0") == "v2.0",
             $"2.0.0 -> v2.0 olmalıydı; gerçek={AppInfo.FormatShortDisplayVersion("2.0.0")}");
 
-        // Teknik sürüm 1.2.0 korunmalı, kısa sürüm üst bar için v1.2 olmalı
-        Assert(AppInfo.Version == "1.2.0", $"AppInfo.Version 1.2.0 kalmalıydı; gerçek={AppInfo.Version}");
-        Assert(AppInfo.DisplayVersion == "v1.2.0", $"AppInfo.DisplayVersion v1.2.0 kalmalıydı; gerçek={AppInfo.DisplayVersion}");
-        Assert(AppInfo.ShortDisplayVersion == "v1.2", $"AppInfo.ShortDisplayVersion v1.2 olmalıydı; gerçek={AppInfo.ShortDisplayVersion}");
+        // Teknik sürüm 1.2.1 korunmalı, kısa sürüm üst bar için v1.2.1 olmalı (1.2.0 -> v1.2 kuralı yukarıda doğrulandı)
+        Assert(AppInfo.Version == "1.2.1", $"AppInfo.Version 1.2.1 olmalıydı; gerçek={AppInfo.Version}");
+        Assert(AppInfo.DisplayVersion == "v1.2.1", $"AppInfo.DisplayVersion v1.2.1 olmalıydı; gerçek={AppInfo.DisplayVersion}");
+        Assert(AppInfo.ShortDisplayVersion == "v1.2.1", $"AppInfo.ShortDisplayVersion v1.2.1 olmalıydı; gerçek={AppInfo.ShortDisplayVersion}");
     }
 
     private static void Test62_WindowsUpdateFalsePositiveGuard()
@@ -3607,6 +3612,460 @@ internal static class Program
         Assert(mainWindowXaml.Contains("x:Name=\"TxtLogConsole\"", StringComparison.Ordinal)
             && maintenanceXaml.Contains("x:Name=\"TxtHealthOutput\"", StringComparison.Ordinal),
             "İşlem Günlüğü ve Sistem Sağlığı konsol alanları mevcut olmalıydı.");
+    }
+
+    private static void Test66_RevertClearsDriftAndPreservesArchiveAndFailureGuard()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), "TrueTick_Test66_" + Guid.NewGuid().ToString("N"));
+        string backupsDir = Path.Combine(tempDir, "Backups");
+        string targetA = Path.Combine(tempDir, "targetA.json");
+        string targetB = Path.Combine(tempDir, "targetB.json");
+        try
+        {
+            Directory.CreateDirectory(backupsDir);
+            File.WriteAllText(targetA, "{\"v\":1}");
+            File.WriteAllText(targetB, "{\"v\":1}");
+
+            var bm = new BackupManager(backupsDir);
+
+            // T0 bundle: mouse_raw_precision (A) + game_mode_dvr (B)
+            var t0Bundle = new OptimizationBackup
+            {
+                ModuleId = "recommended_bundle",
+                ModuleTitle = "Önerilenler Paketi (2 modül)",
+                CreatedAt = DateTime.Now.AddMinutes(-10),
+                RequiresAdmin = false,
+                JsonFileEntries = new List<JsonFileBackupEntry>
+                {
+                    new() { FilePath = targetA, Existed = true, OriginalContent = "{\"v\":0}", SourceModuleId = OptimizationEngine.ModMouseRawPrecision },
+                    new() { FilePath = targetB, Existed = true, OriginalContent = "{\"v\":0}", SourceModuleId = OptimizationEngine.ModGameModeDvr }
+                }
+            };
+            bm.SaveBackup(t0Bundle);
+
+            // T1 standalone: mouse_raw_precision (A) ikinci yedek dosyası
+            var t1Standalone = new OptimizationBackup
+            {
+                ModuleId = OptimizationEngine.ModMouseRawPrecision,
+                ModuleTitle = "Fare Hassasiyeti",
+                CreatedAt = DateTime.Now.AddMinutes(-5),
+                RequiresAdmin = false,
+                JsonFileEntries = new List<JsonFileBackupEntry>
+                {
+                    new() { FilePath = targetA, Existed = true, OriginalContent = "{\"v\":0}", SourceModuleId = OptimizationEngine.ModMouseRawPrecision }
+                }
+            };
+            bm.SaveBackup(t1Standalone);
+
+            var mockStatuses = new[]
+            {
+                new OptimizationModuleStatus(
+                    Id: OptimizationEngine.ModMouseRawPrecision,
+                    Title: "Fare",
+                    Category: "Giriş",
+                    ShortSummary: "Özet",
+                    EngineeringNote: "Not",
+                    State: ModuleState.Improvable,
+                    StateLabel: StateLabels.Iyilestirilebilir,
+                    RequiresAdmin: false,
+                    DiffRows: Array.Empty<SettingDiffRow>(),
+                    AffectedItems: Array.Empty<string>(),
+                    AutoRecommended: true,
+                    Tier: ModuleTier.Recommended,
+                    HasBackup: true),
+                new OptimizationModuleStatus(
+                    Id: OptimizationEngine.ModGameModeDvr,
+                    Title: "Oyun Modu",
+                    Category: "Oyun",
+                    ShortSummary: "Özet",
+                    EngineeringNote: "Not",
+                    State: ModuleState.Improvable,
+                    StateLabel: StateLabels.Iyilestirilebilir,
+                    RequiresAdmin: false,
+                    DiffRows: Array.Empty<SettingDiffRow>(),
+                    AffectedItems: Array.Empty<string>(),
+                    AutoRecommended: true,
+                    Tier: ModuleTier.Recommended,
+                    HasBackup: true)
+            };
+
+            Assert(bm.HasBackupForModule(OptimizationEngine.ModMouseRawPrecision) && bm.HasBackupForModule(OptimizationEngine.ModGameModeDvr),
+                "Başlangıçta her iki modül de aktif yedekli görünmeliydi.");
+            Assert(OptimizationEngine.DetectDriftedModules(mockStatuses, bm.GetBackedUpModuleIds()).Count == 2,
+                "Başlangıçta her iki modül de drift listesinde olmalıydı.");
+
+            // Ek Koruma 1: Başarısız geri alma (farklı hesap / yetki engeli) yedek JSON'larını geçersizlememeli
+            var failedRevert = bm.RestoreBackup(t1Standalone, isAdmin: false, isCrossAccountElevation: true);
+            Assert(!failedRevert.Success, "Farklı hesap yükseltmesinde dosya yedeği geri alma başarısız olmalıydı.");
+            Assert(bm.HasBackupForModule(OptimizationEngine.ModMouseRawPrecision),
+                "Başarısız geri alma sonrası modül yedek kaydı geçersizlenmemeliydi.");
+
+            // Tekil geri alma: mouse_raw_precision geri alınır -> hem T1 tekil hem T0 bundle içindeki A geçersizlenir, B aktif kalır
+            var partialEntry = bm.FindLatestEntriesForModule(OptimizationEngine.ModMouseRawPrecision, out _);
+            Assert(partialEntry is not null, "Aktif A yedeği bulunmalıydı.");
+            var revertA = bm.RestoreBackup(partialEntry!, isAdmin: false);
+            Assert(revertA.Success, $"A geri alma başarılı olmalıydı: {revertA.Message}");
+            Assert(!bm.HasBackupForModule(OptimizationEngine.ModMouseRawPrecision),
+                "Geri alınan modül (çoklu eski yedek dosyası olsa bile) artık aktif yedekli sayılmamalıydı.");
+            Assert(bm.HasBackupForModule(OptimizationEngine.ModGameModeDvr),
+                "Paket içi kısmi geri almada kardeş modül B aktif yedekli kalmalıydı.");
+            Assert(bm.FindLatestEntriesForModule(OptimizationEngine.ModMouseRawPrecision, out _) is null,
+                "Geri alınan modül FindLatestEntriesForModule tarafından aktif kayıt olarak dönmemeliydi.");
+
+            var driftedAfterA = OptimizationEngine.DetectDriftedModules(mockStatuses, bm.GetBackedUpModuleIds());
+            Assert(driftedAfterA.Count == 1 && driftedAfterA[0].Id == OptimizationEngine.ModGameModeDvr,
+                "Geri alınan A sürüklenmiş sayılmamalı, yalnızca B drift kalmalıydı.");
+
+            // Ek Koruma 2: Kısmen geri alınmış paketten A, BuildConsolidatedOldestBackup içine girmemeli; yalnızca B dahil olmalı
+            var consolidatedPartial = bm.BuildConsolidatedOldestBackup();
+            Assert(consolidatedPartial is not null
+                && consolidatedPartial.JsonFileEntries.Count == 1
+                && string.Equals(consolidatedPartial.JsonFileEntries[0].SourceModuleId, OptimizationEngine.ModGameModeDvr, StringComparison.OrdinalIgnoreCase),
+                "BuildConsolidatedOldestBackup önceden geri alınmış A girdisini tekrar dahil etmemeliydi.");
+
+            // ListBackups arşiv özetleri: T1 tamamen geri alındı, T0 kısmen geri alındı
+            var summariesAfterA = bm.ListBackups();
+            Assert(summariesAfterA.Count == 2, "Arşiv JSON dosyaları diskten silinmemeliydi.");
+            Assert(summariesAfterA.Any(s => s.ModuleId == OptimizationEngine.ModMouseRawPrecision && s.IsRestored),
+                "T1 tekil yedek özeti IsRestored=true olmalıydı.");
+            Assert(summariesAfterA.Any(s => s.ModuleId == "recommended_bundle" && !s.IsRestored && s.IsPartiallyRestored),
+                "T0 paket yedek özeti IsPartiallyRestored=true, IsRestored=false olmalıydı.");
+
+            // RestoreAll: kalan B geri alınır -> tüm dosyalar IsRestored=true, drift=0, arşiv korunur
+            var restoreAllRes = bm.RestoreAll(isAdmin: false);
+            Assert(restoreAllRes.Success, $"RestoreAll başarılı olmalıydı: {restoreAllRes.Message}");
+            Assert(bm.GetBackedUpModuleIds().Count == 0, "RestoreAll sonrası aktif yedekli modül kalmamalıydı.");
+            Assert(OptimizationEngine.DetectDriftedModules(mockStatuses, bm.GetBackedUpModuleIds()).Count == 0,
+                "RestoreAll sonrası sürüklenen modül kalmamalıydı.");
+            Assert(bm.ListBackups().Count == 2 && bm.ListBackups().All(s => s.IsRestored),
+                "RestoreAll sonrası arşiv dosyaları korunmalı ve tümü IsRestored=true olmalıydı.");
+
+            // Ek Koruma 2 (ikinci çağrı): Tüm arşivler geri alındıysa RestoreAll tekrar uygulama yapmamalı
+            Assert(bm.BuildConsolidatedOldestBackup() is null, "Tüm yedekler geri alındıktan sonra konsolide yedek null olmalıydı.");
+            var secondRestoreAll = bm.RestoreAll(isAdmin: false);
+            Assert(!secondRestoreAll.Success && secondRestoreAll.Message == Strings.BackupNoActiveToRestore,
+                $"Aktif yedek yokken RestoreAll reddetmeliydi; gerçek={secondRestoreAll.Message}");
+
+            // Yeniden uygulama: yeni SaveBackup ile modül tekrar aktif yedekli ve drift izlenebilir olur
+            bm.SaveBackup(new OptimizationBackup
+            {
+                ModuleId = OptimizationEngine.ModMouseRawPrecision,
+                ModuleTitle = "Fare Hassasiyeti",
+                CreatedAt = DateTime.Now,
+                JsonFileEntries = new List<JsonFileBackupEntry>
+                {
+                    new() { FilePath = targetA, Existed = true, OriginalContent = "{\"v\":0}", SourceModuleId = OptimizationEngine.ModMouseRawPrecision }
+                }
+            });
+            Assert(bm.HasBackupForModule(OptimizationEngine.ModMouseRawPrecision),
+                "Yeniden uygulanan modül yeni yedekle tekrar aktif yedekli olmalıydı.");
+
+            // Eski sürüm alan-sız JSON geriye dönük uyumluluğu
+            string legacyPath = Path.Combine(backupsDir, "backup_legacy_20250101_000000.json");
+            File.WriteAllText(legacyPath, "{\"Id\":\"legacy\",\"ModuleId\":\"win_game_prio_net\",\"ModuleTitle\":\"Legacy\",\"CreatedAt\":\"2025-01-01T00:00:00\",\"RequiresAdmin\":true,\"RegistryEntries\":[]}");
+            Assert(bm.HasBackupForModule(OptimizationEngine.ModWinGamePrioNet),
+                "RestoredAt/RestoredModuleIds içermeyen eski JSON yedekleri aktif olarak okunmalıydı.");
+
+            // Drift onarım mesajı TR/EN ad + ID detayı
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            string trOk = OptimizationEngine.FormatDriftRepairMessage(1, 2, new[] { "Fare Hassasiyeti (mouse_raw_precision)" }, new[] { "Oyun Modu (game_mode_dvr): Yetki" });
+            Assert(trOk.Contains("Fare Hassasiyeti (mouse_raw_precision)", StringComparison.Ordinal)
+                && trOk.Contains("Oyun Modu (game_mode_dvr)", StringComparison.Ordinal)
+                && trOk.Contains("Başarısız:", StringComparison.Ordinal),
+                $"TR drift onarım mesajı ad/ID ve başarısız detayını içermeliydi; gerçek={trOk}");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            string enOk = OptimizationEngine.FormatDriftRepairMessage(1, 1, new[] { "Raw Mouse Precision (mouse_raw_precision)" }, Array.Empty<string>());
+            Assert(enOk.Contains("Raw Mouse Precision (mouse_raw_precision)", StringComparison.Ordinal)
+                && enOk.Contains("1/1", StringComparison.Ordinal),
+                $"EN drift onarım mesajı ad/ID bilgisini içermeliydi; gerçek={enOk}");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test67_Win11AiWidgetsHonestApplyOutcomeSummary()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        try
+        {
+            foreach (var lang in new[] { AppLanguage.Tr, AppLanguage.En })
+            {
+                LocalizationService.SetLanguage(lang, persist: false);
+
+                // 1. AllowNewsAndInterests ACL ile atlandı + TaskbarDa ACL ile atlandı, yalnızca diğer 2 anahtar yazıldı
+                var (partialMsg, partialProof) = Win11AiWidgetsBrakeModule.BuildApplyOutcomeSummary(
+                    appliedParts: new[] { "DisableClickToDo=1", "DisableAIDataAnalysis=1" },
+                    dshPolicyApplied: false,
+                    dshSkippedByAcl: true,
+                    taskbarSkippedByAcl: true,
+                    taskbarSkippedByCrossAccount: false,
+                    skippedOtherHklmKeys: Array.Empty<string>());
+
+                Assert(!partialMsg.Contains("AllowNewsAndInterests=0", StringComparison.Ordinal)
+                    && !partialProof.Contains("AllowNewsAndInterests=0", StringComparison.Ordinal),
+                    $"[{lang}] AllowNewsAndInterests atlandığında mesaj/kanıt AllowNewsAndInterests=0 dememeliydi: {partialMsg} | {partialProof}");
+                Assert(!partialProof.Contains("HKLM politikası etkin", StringComparison.Ordinal)
+                    && !partialProof.Contains("HKLM policy active", StringComparison.Ordinal),
+                    $"[{lang}] Dsh politikası yazılmamışken HKLM politikası etkin denmemeliydi: {partialProof}");
+                Assert(partialMsg.Contains("DisableClickToDo=1", StringComparison.Ordinal)
+                    && partialMsg.Contains("AllowNewsAndInterests (ACL)", StringComparison.Ordinal)
+                    && partialMsg.Contains("TaskbarDa (ACL/UCPD)", StringComparison.Ordinal),
+                    $"[{lang}] Kısmi mesaj yalnızca yazılanları ve atlananları dürüstçe listelemeliydi: {partialMsg}");
+
+                // 2. AllowNewsAndInterests başarıyla yazıldı + yalnızca TaskbarDa ACL ile atlandı
+                var (dshOkMsg, dshOkProof) = Win11AiWidgetsBrakeModule.BuildApplyOutcomeSummary(
+                    appliedParts: new[] { "DisableClickToDo=1", "DisableAIDataAnalysis=1", "AllowNewsAndInterests=0" },
+                    dshPolicyApplied: true,
+                    dshSkippedByAcl: false,
+                    taskbarSkippedByAcl: true,
+                    taskbarSkippedByCrossAccount: false,
+                    skippedOtherHklmKeys: Array.Empty<string>());
+
+                Assert(dshOkMsg.Contains("AllowNewsAndInterests=0", StringComparison.Ordinal)
+                    && dshOkProof.Contains("TaskbarDa", StringComparison.Ordinal),
+                    $"[{lang}] Dsh politikası gerçekten yazıldığında dürüst makine politikası mesajı korunmalıydı: {dshOkMsg}");
+
+                // 3. Hiç atlanan yok
+                var (fullMsg, fullProof) = Win11AiWidgetsBrakeModule.BuildApplyOutcomeSummary(
+                    appliedParts: new[] { "DisableClickToDo=1", "AllowNewsAndInterests=0", "TaskbarDa=0" },
+                    dshPolicyApplied: true,
+                    dshSkippedByAcl: false,
+                    taskbarSkippedByAcl: false,
+                    taskbarSkippedByCrossAccount: false,
+                    skippedOtherHklmKeys: Array.Empty<string>());
+
+                Assert(!string.IsNullOrWhiteSpace(fullMsg) && fullProof.StartsWith("Win11 AI & Widgets:", StringComparison.Ordinal),
+                    $"[{lang}] Tam başarı mesajı ve kanıtı üretilmeliydi.");
+            }
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+        }
+    }
+
+    private static void Test68_StartupAuditTimeoutWarningAndLogWording()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        try
+        {
+            Assert(StartupAuditorService.ScheduledTasksTimeoutMs >= 10_000,
+                $"schtasks zaman aşımı en az 10000 ms olmalıydı; gerçek={StartupAuditorService.ScheduledTasksTimeoutMs}");
+
+            var okSnap = new StartupAuditSnapshot(DateTime.Now, Array.Empty<StartupEntry>(), Array.Empty<ReadOnlyScheduledTaskItem>());
+            Assert(!okSnap.HasScheduledTasksWarning && okSnap.GetLocalizedScheduledTasksWarning() is null,
+                "Normal taramada zamanlanmış görev uyarısı olmamalıydı.");
+
+            var timeoutSnap = new StartupAuditSnapshot(
+                DateTime.Now,
+                Array.Empty<StartupEntry>(),
+                Array.Empty<ReadOnlyScheduledTaskItem>(),
+                ScheduledTasksReadStatus.TimedOut,
+                $"timeout {StartupAuditorService.ScheduledTasksTimeoutMs} ms");
+
+            var failedSnap = new StartupAuditSnapshot(
+                DateTime.Now,
+                Array.Empty<StartupEntry>(),
+                Array.Empty<ReadOnlyScheduledTaskItem>(),
+                ScheduledTasksReadStatus.Failed,
+                "exit=1");
+
+            Assert(timeoutSnap.HasScheduledTasksWarning && failedSnap.HasScheduledTasksWarning,
+                "Zaman aşımı ve okuma hatası uyarı bayrağını set etmeliydi.");
+
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            string? trTimeout = timeoutSnap.GetLocalizedScheduledTasksWarning();
+            string? trFail = failedSnap.GetLocalizedScheduledTasksWarning();
+            Assert(trTimeout is not null && trTimeout.Contains("10000 ms", StringComparison.Ordinal),
+                $"TR zaman aşımı uyarısı süreyi içermeliydi; gerçek={trTimeout}");
+            Assert(trFail is not null && trFail.Contains("exit=1", StringComparison.Ordinal),
+                $"TR okuma hatası uyarısı detayı içermeliydi; gerçek={trFail}");
+            string trLog = Strings.LogStartupScannedFormat(120, 5, 3);
+            Assert(trLog.Contains("5 başlangıç girdisi (yönetilebilir)", StringComparison.Ordinal)
+                && trLog.Contains("3 salt-okunur zamanlanmış görev", StringComparison.Ordinal),
+                $"TR başlangıç log ifadesi salt-okunur kapsamını netleştirmeliydi; gerçek={trLog}");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            string? enTimeout = timeoutSnap.GetLocalizedScheduledTasksWarning();
+            string? enFail = failedSnap.GetLocalizedScheduledTasksWarning();
+            Assert(enTimeout is not null && enTimeout.Contains("10000 ms", StringComparison.Ordinal),
+                $"EN zaman aşımı uyarısı süreyi içermeliydi; gerçek={enTimeout}");
+            Assert(enFail is not null && enFail.Contains("exit=1", StringComparison.Ordinal),
+                $"EN okuma hatası uyarısı detayı içermeliydi; gerçek={enFail}");
+            string enLog = Strings.LogStartupScannedFormat(120, 5, 3);
+            Assert(enLog.Contains("5 startup entries (manageable)", StringComparison.Ordinal)
+                && enLog.Contains("3 read-only scheduled tasks", StringComparison.Ordinal),
+                $"EN başlangıç log ifadesi read-only kapsamını netleştirmeliydi; gerçek={enLog}");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+        }
+    }
+
+    private static void Test69_DiagnosticReportNoDuplicateMaintenanceCategory()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        try
+        {
+            Assert(OptimizationEngine.FormatReportCategoryCell("Bakım", ModuleTier.Maintenance, isEnglish: false) == "Bakım",
+                "TR bakım kategorisi Bakım (Bakım) tekrarını yapmamalıydı.");
+            Assert(OptimizationEngine.FormatReportCategoryCell("Maintenance", ModuleTier.Maintenance, isEnglish: true) == "Maintenance",
+                "EN bakım kategorisi Maintenance (Maint) tekrarını yapmamalıydı.");
+            Assert(OptimizationEngine.FormatReportCategoryCell("Giriş", ModuleTier.Recommended, isEnglish: false) == "Giriş (Önerilen)",
+                "TR önerilen katman etiketi korunmalıydı.");
+            Assert(OptimizationEngine.FormatReportCategoryCell("Input", ModuleTier.Recommended, isEnglish: true) == "Input (Rec)",
+                "EN önerilen katman etiketi korunmalıydı.");
+            Assert(OptimizationEngine.FormatReportCategoryCell("Sistem", ModuleTier.Optional, isEnglish: false) == "Sistem (İsteğe Bağlı)",
+                "TR isteğe bağlı katman etiketi korunmalıydı.");
+            Assert(OptimizationEngine.FormatReportCategoryCell("System", ModuleTier.Optional, isEnglish: true) == "System (Opt)",
+                "EN isteğe bağlı katman etiketi korunmalıydı.");
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "TrueTick_Test69_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var engine = new OptimizationEngine(new BackupManager(Path.Combine(tempDir, "Backups")));
+                var hw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
+                var modsTr = new[]
+                {
+                    new OptimizationModuleStatus(OptimizationEngine.ModSafeTempCleanup, "Geçici Dosya Temizliği", "Bakım", "Özet", "Not", ModuleState.Improvable, StateLabels.Iyilestirilebilir, false, Array.Empty<SettingDiffRow>(), Array.Empty<string>(), AutoRecommended: false, Tier: ModuleTier.Maintenance),
+                    new OptimizationModuleStatus(OptimizationEngine.ModMouseRawPrecision, "Fare Hassasiyeti", "Giriş", "Özet", "Not", ModuleState.Optimal, StateLabels.Aktif, false, Array.Empty<SettingDiffRow>(), Array.Empty<string>(), AutoRecommended: true, Tier: ModuleTier.Recommended)
+                };
+
+                LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+                string mdTr = engine.BuildDiagnosticMarkdownReport(hw, modsTr);
+                Assert(!mdTr.Contains("Bakım (Bakım)", StringComparison.Ordinal)
+                    && mdTr.Contains("| Bakım |", StringComparison.Ordinal)
+                    && mdTr.Contains("| Giriş (Önerilen) |", StringComparison.Ordinal),
+                    "TR teşhis raporunda Bakım (Bakım) tekrarı olmamalıydı.");
+
+                var modsEn = new[]
+                {
+                    new OptimizationModuleStatus(OptimizationEngine.ModSafeTempCleanup, "Safe Temp Cleanup", "Maintenance", "Summary", "Note", ModuleState.Improvable, "Improvable", false, Array.Empty<SettingDiffRow>(), Array.Empty<string>(), AutoRecommended: false, Tier: ModuleTier.Maintenance),
+                    new OptimizationModuleStatus(OptimizationEngine.ModMouseRawPrecision, "Raw Mouse Precision", "Input", "Summary", "Note", ModuleState.Optimal, "Active", false, Array.Empty<SettingDiffRow>(), Array.Empty<string>(), AutoRecommended: true, Tier: ModuleTier.Recommended)
+                };
+
+                LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+                string mdEn = engine.BuildDiagnosticMarkdownReport(hw, modsEn);
+                Assert(!mdEn.Contains("Maintenance (Maint)", StringComparison.Ordinal)
+                    && mdEn.Contains("| Maintenance |", StringComparison.Ordinal)
+                    && mdEn.Contains("| Input (Rec) |", StringComparison.Ordinal),
+                    "EN teşhis raporunda Maintenance (Maint) tekrarı olmamalıydı.");
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+        }
+    }
+
+    private static void Test70_SessionNetChangeAndCloseImpactSummary()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), "TrueTick_Test70_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var bm = new BackupManager(Path.Combine(tempDir, "Backups"));
+            var session = new AppSession(bm, new OptimizationEngine(bm));
+            var hw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
+
+            static OptimizationModuleStatus MakeMod(
+                string id,
+                string title,
+                ModuleState state,
+                string curVal,
+                string targetVal,
+                string? tradeoffNote) =>
+                new(
+                    Id: id,
+                    Title: title,
+                    Category: "Sistem",
+                    ShortSummary: "Özet",
+                    EngineeringNote: "Detay",
+                    State: state,
+                    StateLabel: state == ModuleState.Optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+                    RequiresAdmin: true,
+                    DiffRows: new[] { new SettingDiffRow("Val", curVal, targetVal, @"HKLM\Test") },
+                    AffectedItems: Array.Empty<string>(),
+                    AutoRecommended: false,
+                    Tier: ModuleTier.Optional,
+                    TradeoffNote: tradeoffNote,
+                    HasBackup: false);
+
+            var baseline = new[]
+            {
+                MakeMod(OptimizationEngine.ModOsServicesFastStartup, "Hızlı Başlatma Kapat", ModuleState.Improvable, "1", "0", "Ödünleşim: Soğuk açılış birkaç saniye uzayabilir."),
+                MakeMod(OptimizationEngine.ModWin11AiWidgetsBrake, "AI & Widgets Freni", ModuleState.Improvable, "1", "0", "Ödünleşim: Görev çubuğu Widgets paneli kapanır."),
+                MakeMod(OptimizationEngine.ModGlobalTimerRes, "Zamanlayıcı Kararlılığı", ModuleState.Improvable, "0", "1", "Ödünleşim: Boşta güç tüketimi hafifçe artabilir.")
+            };
+
+            session.UpdateSnapshot(hw, baseline, recomputeSortOrder: true);
+            Assert(session.NetChangedModuleIds.Count == 0 && !session.PendingReboot && session.BuildPostActionToolTip() is null,
+                "İlk taramada net değişim ve araç ipucu boş olmalıydı.");
+
+            // 1. Üç modül uygulanır (2 reboot + 1 anlık)
+            var allApplied = new[]
+            {
+                MakeMod(OptimizationEngine.ModOsServicesFastStartup, "Hızlı Başlatma Kapat", ModuleState.Optimal, "0", "0", "Ödünleşim: Soğuk açılış birkaç saniye uzayabilir."),
+                MakeMod(OptimizationEngine.ModWin11AiWidgetsBrake, "AI & Widgets Freni", ModuleState.Optimal, "0", "0", "Ödünleşim: Görev çubuğu Widgets paneli kapanır."),
+                MakeMod(OptimizationEngine.ModGlobalTimerRes, "Zamanlayıcı Kararlılığı", ModuleState.Optimal, "1", "1", "Ödünleşim: Boşta güç tüketimi hafifçe artabilir.")
+            };
+            session.UpdateSnapshot(hw, allApplied, recomputeSortOrder: false);
+            Assert(session.NetChangedModuleIds.Count == 3 && session.PendingRebootModuleIds.Count == 2 && session.PendingReboot,
+                "Üç modül uygulandığında net değişim=3, reboot=2 olmalıydı.");
+
+            // 2. Ek Koruma 3: AI & Widgets geri alınır -> NetChangedModuleIds'den düşer ve kapanış etki özetinde YER ALMAZ
+            var widgetsReverted = new[]
+            {
+                allApplied[0],
+                baseline[1],
+                allApplied[2]
+            };
+            session.UpdateSnapshot(hw, widgetsReverted, recomputeSortOrder: false);
+            Assert(session.NetChangedModuleIds.Count == 2
+                && !session.NetChangedModuleIds.Contains(OptimizationEngine.ModWin11AiWidgetsBrake)
+                && session.PendingRebootModuleIds.Count == 2,
+                "Geri alınan anlık modül NetChangedModuleIds listesinden düşmeliydi.");
+
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            string closeTr = session.BuildPendingRebootCloseBody();
+            Assert(closeTr.Contains(Strings.PendingRebootCloseModulesHeader, StringComparison.Ordinal)
+                && closeTr.Contains(Strings.PendingRebootCloseImpactHeader, StringComparison.Ordinal)
+                && closeTr.Contains("Soğuk açılış birkaç saniye uzayabilir.", StringComparison.Ordinal)
+                && closeTr.Contains("Boşta güç tüketimi hafifçe artabilir.", StringComparison.Ordinal)
+                && !closeTr.Contains("Görev çubuğu Widgets paneli kapanır.", StringComparison.Ordinal),
+                $"TR kapanış diyaloğu yalnızca geri alınmamış modüllerin etki özetini içermeliydi; gerçek:\n{closeTr}");
+
+            string? tipTr = session.BuildPostActionToolTip();
+            Assert(!string.IsNullOrWhiteSpace(tipTr) && tipTr.Contains(Strings.PendingRebootCloseModulesHeader, StringComparison.Ordinal),
+                $"PostActionBar araç ipucu bekleyen reboot modüllerini içermeliydi; gerçek={tipTr}");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            string closeEn = session.BuildPendingRebootCloseBody();
+            Assert(closeEn.Contains(Strings.PendingRebootCloseModulesHeader, StringComparison.Ordinal)
+                && closeEn.Contains(Strings.PendingRebootCloseImpactHeader, StringComparison.Ordinal)
+                && !closeEn.Contains("Widgets paneli", StringComparison.Ordinal),
+                $"EN kapanış diyaloğu EN başlıkları içermeliydi; gerçek:\n{closeEn}");
+
+            // 3. Tümü başlangıca dönünce NetChangedModuleIds=0, PendingReboot=false, ToolTip=null
+            session.UpdateSnapshot(hw, baseline, recomputeSortOrder: false);
+            Assert(session.NetChangedModuleIds.Count == 0 && !session.PendingReboot && session.BuildPostActionToolTip() is null,
+                "Tüm modüller başlangıca dönünce net değişim, reboot ve araç ipucu sıfırlanmalıydı.");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

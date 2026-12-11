@@ -43,7 +43,8 @@ public sealed class AppSession
 {
     private readonly Dictionary<ModuleTier, List<string>> _cachedTierOrder = new();
     private Dictionary<string, OptimizationModuleStatus> _moduleMap = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _initialRebootFingerprints = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _initialModuleFingerprints = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _netChangedModuleIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _pendingRebootModuleIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SessionHistoryEntry> _appliedHistory = new();
     private readonly List<SessionHistoryEntry> _revertedHistory = new();
@@ -102,6 +103,7 @@ public sealed class AppSession
 
     public bool IsScanning { get; private set; }
     public bool PendingReboot { get; private set; }
+    public IReadOnlyCollection<string> NetChangedModuleIds => _netChangedModuleIds;
     public IReadOnlyCollection<string> PendingRebootModuleIds => _pendingRebootModuleIds;
     public string? BusyModuleId { get; private set; }
     public bool IsBusyRevert { get; private set; }
@@ -286,37 +288,155 @@ public sealed class AppSession
 
     private void UpdateNetPendingRebootFromSnapshot(IReadOnlyList<OptimizationModuleStatus> modules)
     {
-        if (_initialRebootFingerprints.Count == 0)
+        if (_initialModuleFingerprints.Count == 0)
         {
             foreach (var m in modules)
             {
-                if (OptimizationEngine.RequiresRebootForModule(m.Id))
-                    _initialRebootFingerprints[m.Id] = BuildModuleRebootFingerprint(m);
+                if (m.Tier != ModuleTier.Maintenance)
+                    _initialModuleFingerprints[m.Id] = BuildModuleRebootFingerprint(m);
             }
+            _netChangedModuleIds.Clear();
             _pendingRebootModuleIds.Clear();
             PendingReboot = false;
             return;
         }
 
+        _netChangedModuleIds.Clear();
         _pendingRebootModuleIds.Clear();
         foreach (var m in modules)
         {
-            if (!OptimizationEngine.RequiresRebootForModule(m.Id))
+            if (m.Tier == ModuleTier.Maintenance)
                 continue;
 
             string currentFp = BuildModuleRebootFingerprint(m);
-            if (_initialRebootFingerprints.TryGetValue(m.Id, out string? baselineFp))
+            if (_initialModuleFingerprints.TryGetValue(m.Id, out string? baselineFp))
             {
                 if (!string.Equals(baselineFp, currentFp, StringComparison.Ordinal))
-                    _pendingRebootModuleIds.Add(m.Id);
+                {
+                    _netChangedModuleIds.Add(m.Id);
+                    if (OptimizationEngine.RequiresRebootForModule(m.Id))
+                        _pendingRebootModuleIds.Add(m.Id);
+                }
             }
             else
             {
-                _initialRebootFingerprints[m.Id] = currentFp;
+                _initialModuleFingerprints[m.Id] = currentFp;
             }
         }
 
         PendingReboot = _pendingRebootModuleIds.Count > 0;
+    }
+
+    public string BuildPendingRebootCloseBody()
+    {
+        var sb = new System.Text.StringBuilder(Strings.PendingRebootCloseBody);
+
+        var rebootTitles = ResolveOrderedModuleTitles(_pendingRebootModuleIds);
+        if (rebootTitles.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine();
+            sb.AppendLine(Strings.PendingRebootCloseModulesHeader);
+            int showCount = Math.Min(5, rebootTitles.Count);
+            for (int i = 0; i < showCount; i++)
+                sb.AppendLine($"• {rebootTitles[i]}");
+            if (rebootTitles.Count > showCount)
+                sb.AppendLine($"•{Strings.PendingRebootCloseMoreFormat(rebootTitles.Count - showCount)}");
+        }
+
+        // Kesin kural: Etki özeti YALNIZCA oturumda net olarak kalıcı değişmiş (geri alınmamış) modüllerden üretilir.
+        var impactNotes = new List<string>();
+        foreach (var m in Modules)
+        {
+            if (m.Tier == ModuleTier.Maintenance || !_netChangedModuleIds.Contains(m.Id))
+                continue;
+
+            string? note = CleanTradeoffNote(m.TradeoffNote);
+            if (string.IsNullOrWhiteSpace(note))
+                continue;
+
+            string title = ModuleLocalization.TranslateModuleTitle(m.Id, m.Title);
+            impactNotes.Add($"• {title}: {note}");
+            if (impactNotes.Count >= 3)
+                break;
+        }
+
+        if (impactNotes.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine();
+            sb.AppendLine(Strings.PendingRebootCloseImpactHeader);
+            foreach (string line in impactNotes)
+                sb.AppendLine(line);
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    public string? BuildPostActionToolTip()
+    {
+        if (_pendingRebootModuleIds.Count > 0)
+        {
+            var rebootTitles = ResolveOrderedModuleTitles(_pendingRebootModuleIds);
+            if (rebootTitles.Count == 0) return null;
+            int showCount = Math.Min(6, rebootTitles.Count);
+            var lines = rebootTitles.Take(showCount).Select(t => $"• {t}").ToList();
+            if (rebootTitles.Count > showCount)
+                lines.Add($"•{Strings.PendingRebootCloseMoreFormat(rebootTitles.Count - showCount)}");
+            return $"{Strings.PendingRebootCloseModulesHeader}\n{string.Join("\n", lines)}";
+        }
+
+        if (_netChangedModuleIds.Count > 0)
+        {
+            var changedTitles = ResolveOrderedModuleTitles(_netChangedModuleIds);
+            if (changedTitles.Count == 0) return null;
+            int showCount = Math.Min(6, changedTitles.Count);
+            var lines = changedTitles.Take(showCount).Select(t => $"• {t}").ToList();
+            if (changedTitles.Count > showCount)
+                lines.Add($"•{Strings.PendingRebootCloseMoreFormat(changedTitles.Count - showCount)}");
+            return $"{Strings.PostActionAppliedModulesHeader}\n{string.Join("\n", lines)}";
+        }
+
+        return null;
+    }
+
+    private List<string> ResolveOrderedModuleTitles(HashSet<string> moduleIds)
+    {
+        var titles = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var m in Modules)
+        {
+            if (moduleIds.Contains(m.Id) && seen.Add(m.Id))
+                titles.Add(ModuleLocalization.TranslateModuleTitle(m.Id, m.Title));
+        }
+
+        foreach (string id in moduleIds)
+        {
+            if (seen.Add(id))
+                titles.Add(ModuleLocalization.TranslateModuleTitle(id, id));
+        }
+
+        return titles;
+    }
+
+    private static string? CleanTradeoffNote(string? rawNote)
+    {
+        if (string.IsNullOrWhiteSpace(rawNote))
+            return null;
+
+        string trimmed = rawNote.Trim();
+        string[] prefixes = { "Ödünleşim:", "Tradeoff:", "Trade-off:" };
+        foreach (string prefix in prefixes)
+        {
+            if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                trimmed = trimmed[prefix.Length..].Trim();
+                break;
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
     }
 
     public void SetPendingReboot(bool pendingReboot)

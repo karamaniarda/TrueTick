@@ -61,11 +61,30 @@ public sealed record ReadOnlyScheduledTaskItem(
     string CommandSummary
 );
 
+public enum ScheduledTasksReadStatus
+{
+    Ok,
+    TimedOut,
+    Failed
+}
+
 public sealed record StartupAuditSnapshot(
     DateTime ScannedAt,
     IReadOnlyList<StartupEntry> StartupEntries,
-    IReadOnlyList<ReadOnlyScheduledTaskItem> ScheduledTasks
-);
+    IReadOnlyList<ReadOnlyScheduledTaskItem> ScheduledTasks,
+    ScheduledTasksReadStatus ScheduledTasksStatus = ScheduledTasksReadStatus.Ok,
+    string? ScheduledTasksErrorDetail = null
+)
+{
+    public bool HasScheduledTasksWarning => ScheduledTasksStatus != ScheduledTasksReadStatus.Ok;
+
+    public string? GetLocalizedScheduledTasksWarning() => ScheduledTasksStatus switch
+    {
+        ScheduledTasksReadStatus.TimedOut => Strings.StartupTasksTimeoutWarningFormat(StartupAuditorService.ScheduledTasksTimeoutMs),
+        ScheduledTasksReadStatus.Failed => Strings.StartupTasksReadFailedWarningFormat(ScheduledTasksErrorDetail),
+        _ => null
+    };
+}
 
 /// <summary>
 /// Başlangıç Denetçisi (B5):
@@ -77,6 +96,7 @@ public sealed record StartupAuditSnapshot(
 public static class StartupAuditorService
 {
     public const string BackupModuleId = "startup_auditor";
+    internal const int ScheduledTasksTimeoutMs = 10_000;
 
     public const string HkcuRunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public const string HklmRunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
@@ -242,8 +262,8 @@ public static class StartupAuditorService
             .ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
-        var scheduledTasks = ReadScheduledTasksReadOnly();
-        return new StartupAuditSnapshot(DateTime.Now, orderedEntries, scheduledTasks);
+        var (scheduledTasks, tasksStatus, tasksError) = ReadScheduledTasksReadOnly();
+        return new StartupAuditSnapshot(DateTime.Now, orderedEntries, scheduledTasks, tasksStatus, tasksError);
     }
 
     // ---- Backup-protected StartupApproved toggle ----
@@ -536,7 +556,7 @@ public static class StartupAuditorService
         return ResolveOemConsoleEncoding(codePageOverride).GetString(rawBytes);
     }
 
-    private static IReadOnlyList<ReadOnlyScheduledTaskItem> ReadScheduledTasksReadOnly()
+    private static (IReadOnlyList<ReadOnlyScheduledTaskItem> Tasks, ScheduledTasksReadStatus Status, string? ErrorDetail) ReadScheduledTasksReadOnly()
     {
         try
         {
@@ -551,15 +571,19 @@ public static class StartupAuditorService
                 StandardErrorEncoding = oemEncoding
             };
             using var proc = Process.Start(psi);
-            if (proc is null) return Array.Empty<ReadOnlyScheduledTaskItem>();
+            if (proc is null)
+            {
+                DiagnosticLog.Warn("StartupAuditorService.ReadScheduledTasks", "schtasks.exe süreci başlatılamadı.");
+                return (Array.Empty<ReadOnlyScheduledTaskItem>(), ScheduledTasksReadStatus.Failed, "Process.Start returned null");
+            }
 
             Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync();
             Task<string> stderrTask = proc.StandardError.ReadToEndAsync();
 
-            if (!proc.WaitForExit(4000))
+            if (!proc.WaitForExit(ScheduledTasksTimeoutMs))
             {
-                DiagnosticLog.Warn("StartupAuditorService.ReadScheduledTasks", "schtasks.exe 4000 ms zaman aşımına uğradı.");
-                return Array.Empty<ReadOnlyScheduledTaskItem>();
+                DiagnosticLog.Warn("StartupAuditorService.ReadScheduledTasks", $"schtasks.exe {ScheduledTasksTimeoutMs} ms zaman aşımına uğradı.");
+                return (Array.Empty<ReadOnlyScheduledTaskItem>(), ScheduledTasksReadStatus.TimedOut, $"timeout {ScheduledTasksTimeoutMs} ms");
             }
 
             try
@@ -572,12 +596,23 @@ public static class StartupAuditorService
             }
 
             string output = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
-            return ParseScheduledTasksCsv(output);
+            string errorText = stderrTask.IsCompletedSuccessfully ? stderrTask.Result.Trim() : string.Empty;
+
+            if (proc.ExitCode != 0 && string.IsNullOrWhiteSpace(output))
+            {
+                string detail = string.IsNullOrWhiteSpace(errorText)
+                    ? $"exit={proc.ExitCode}"
+                    : $"exit={proc.ExitCode}: {errorText}";
+                DiagnosticLog.Warn("StartupAuditorService.ReadScheduledTasks", $"schtasks.exe hata döndü ({detail}).");
+                return (Array.Empty<ReadOnlyScheduledTaskItem>(), ScheduledTasksReadStatus.Failed, detail);
+            }
+
+            return (ParseScheduledTasksCsv(output), ScheduledTasksReadStatus.Ok, null);
         }
         catch (Exception ex)
         {
-            DiagnosticLog.Debug("StartupAuditorService.ReadScheduledTasks", ex);
-            return Array.Empty<ReadOnlyScheduledTaskItem>();
+            DiagnosticLog.Warn("StartupAuditorService.ReadScheduledTasks", ex);
+            return (Array.Empty<ReadOnlyScheduledTaskItem>(), ScheduledTasksReadStatus.Failed, ex.Message);
         }
     }
 

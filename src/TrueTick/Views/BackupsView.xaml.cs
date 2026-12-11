@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using TrueTick.Services;
 
 namespace TrueTick.Views;
@@ -50,22 +51,48 @@ public partial class BackupsView : UserControl
         else
             TxtBackupsPath.Text = BackupManager.SanitizeProfilePath(dir);
 
+        var neutralFg = (Brush)FindResource("StatusNeutralFg");
+        var neutralBg = (Brush)FindResource("StatusNeutralBg");
+        var warnFg = (Brush)FindResource("StatusWarnFg");
+        var warnBg = (Brush)FindResource("StatusWarnBg");
+
         var list = _session.BackupManager.ListBackups()
-            .Select(b => new BackupRowView(
-                FilePath: b.FilePath,
-                FileName: b.FileName,
-                ReadableModules: string.IsNullOrWhiteSpace(b.ModulesSummary) ? b.ModuleTitle : b.ModulesSummary,
-                SubtleSubtitle: b.ModuleId is "recommended_bundle" or "profile_bundle" or "drift_repair_bundle"
+            .OrderBy(b => b.IsRestored ? 1 : 0)
+            .ThenByDescending(b => b.CreatedAt)
+            .Select(b =>
+            {
+                string baseSub = b.ModuleId is "recommended_bundle" or "profile_bundle" or "drift_repair_bundle"
                     ? $"{b.ModuleTitle} • {b.FileName}"
-                    : b.FileName,
-                MetaText: Strings.BackupsRowMetaFormat(b.ItemCount, b.CreatedAt)))
+                    : b.FileName;
+                string subtitle = b.RestoredAt.HasValue
+                    ? $"{baseSub} • {Strings.BackupsRestoredAtFormat(b.RestoredAt.Value)}"
+                    : baseSub;
+
+                string badgeText = b.IsRestored
+                    ? Strings.BackupsArchiveRestoredBadge
+                    : (b.IsPartiallyRestored ? Strings.BackupsPartiallyRestoredBadge : string.Empty);
+
+                return new BackupRowView(
+                    FilePath: b.FilePath,
+                    FileName: b.FileName,
+                    ReadableModules: string.IsNullOrWhiteSpace(b.ModulesSummary) ? b.ModuleTitle : b.ModulesSummary,
+                    SubtleSubtitle: subtitle,
+                    MetaText: Strings.BackupsRowMetaFormat(b.ItemCount, b.CreatedAt),
+                    IsRestored: b.IsRestored,
+                    StatusBadgeText: badgeText,
+                    StatusBadgeVisibility: string.IsNullOrEmpty(badgeText) ? Visibility.Collapsed : Visibility.Visible,
+                    StatusBadgeForeground: b.IsRestored ? neutralFg : warnFg,
+                    StatusBadgeBackground: b.IsRestored ? neutralBg : warnBg,
+                    RowOpacity: b.IsRestored ? 0.62 : 1.0);
+            })
             .ToList();
 
         bool anyBusy = _session.BusyModuleId is not null;
+        bool hasActiveBackups = list.Any(r => !r.IsRestored);
         LstBackups.ItemsSource = list;
         TxtBackupsEmpty.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         BtnRestoreSelected.IsEnabled = list.Count > 0 && !anyBusy;
-        BtnRestoreAll.IsEnabled = list.Count > 0 && !anyBusy;
+        BtnRestoreAll.IsEnabled = hasActiveBackups && !anyBusy;
 
         if (list.Count == 0)
         {

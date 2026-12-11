@@ -54,7 +54,13 @@ public sealed record BackupRowView(
     string FileName,
     string ReadableModules,
     string SubtleSubtitle,
-    string MetaText
+    string MetaText,
+    bool IsRestored,
+    string StatusBadgeText,
+    Visibility StatusBadgeVisibility,
+    Brush StatusBadgeForeground,
+    Brush StatusBadgeBackground,
+    double RowOpacity
 );
 
 public sealed record GameReadinessItemView(

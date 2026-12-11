@@ -454,9 +454,12 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         };
 
         int appliedCount = 0;
+        bool dshPolicyApplied = false;
+        bool dshSkippedByAcl = false;
         bool taskbarSkippedByAcl = false;
         bool taskbarSkippedByCrossAccount = IsCrossAccountActive;
         var appliedParts = new List<string>();
+        var skippedOtherHklmKeys = new List<string>();
 
         try
         {
@@ -468,7 +471,11 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
                 appliedParts.Add("DisableClickToDo=1");
                 appliedCount++;
             }
-            catch (UnauthorizedAccessException) when (isAdmin) { }
+            catch (UnauthorizedAccessException ex) when (isAdmin)
+            {
+                skippedOtherHklmKeys.Add("DisableClickToDo");
+                DiagnosticLog.Debug("Win11AiWidgetsBrake.ClickToDoSkipped", ex, "DisableClickToDo ACL nedeniyle atlandı");
+            }
 
             try
             {
@@ -478,7 +485,11 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
                 appliedParts.Add("DisableAIDataAnalysis=1");
                 appliedCount++;
             }
-            catch (UnauthorizedAccessException) when (isAdmin) { }
+            catch (UnauthorizedAccessException ex) when (isAdmin)
+            {
+                skippedOtherHklmKeys.Add("DisableAIDataAnalysis");
+                DiagnosticLog.Debug("Win11AiWidgetsBrake.AiDataSkipped", ex, "DisableAIDataAnalysis ACL nedeniyle atlandı");
+            }
 
             // Birincil Widgets makine politikası: HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0
             try
@@ -487,9 +498,14 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
                 ModuleHelpers.WriteRegDword("HKLM", DshPolicyKey, "AllowNewsAndInterests", 0);
                 staged.RegistryEntries.Add(dshBackup);
                 appliedParts.Add("AllowNewsAndInterests=0");
+                dshPolicyApplied = true;
                 appliedCount++;
             }
-            catch (UnauthorizedAccessException) when (isAdmin) { }
+            catch (UnauthorizedAccessException ex) when (isAdmin)
+            {
+                dshSkippedByAcl = true;
+                DiagnosticLog.Debug("Win11AiWidgetsBrake.DshSkipped", ex, "AllowNewsAndInterests ACL nedeniyle atlandı");
+            }
 
             // HKCU\...\Explorer\Advanced\TaskbarDa yalnızca en-iyi-çaba; farklı yönetici hesabında veya ACL/UCPD kilidinde atlanır ve drift üretmez.
             if (!taskbarSkippedByCrossAccount)
@@ -541,23 +557,14 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
             }
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            string skipSuffix = taskbarSkippedByCrossAccount
-                ? ModuleHelpers.T(
-                    " (Farklı yönetici hesabı nedeniyle TaskbarDa atlandı; HKLM politikası etkin)",
-                    " (TaskbarDa skipped due to cross-account elevation; HKLM policy active)")
-                : (taskbarSkippedByAcl
-                    ? ModuleHelpers.T(
-                        " (TaskbarDa ACL/UCPD nedeniyle atlandı; HKLM politikası etkin)",
-                        " (TaskbarDa skipped due to ACL/UCPD; HKLM policy active)")
-                    : "");
-            proofLines?.Add($"Win11 AI & Widgets: {string.Join(", ", appliedParts)}{skipSuffix}");
-            string msg = taskbarSkippedByAcl || taskbarSkippedByCrossAccount
-                ? ModuleHelpers.T(
-                    "Windows 11 AI ve Widgets makine politikası (AllowNewsAndInterests=0) uygulandı; kullanıcı katmanı TaskbarDa güvenli biçimde atlandı.",
-                    "Windows 11 AI and Widgets machine policy (AllowNewsAndInterests=0) applied; user-level TaskbarDa safely skipped.")
-                : ModuleHelpers.T(
-                    "Windows 11 AI ve Widgets arka plan politikaları uygulandı.",
-                    "Windows 11 AI and Widgets background policies applied.");
+            var (msg, proofLine) = BuildApplyOutcomeSummary(
+                appliedParts,
+                dshPolicyApplied,
+                dshSkippedByAcl,
+                taskbarSkippedByAcl,
+                taskbarSkippedByCrossAccount,
+                skippedOtherHklmKeys);
+            proofLines?.Add(proofLine);
             return new OperationResult(true, msg, RequiresElevation: false, BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)
@@ -570,6 +577,85 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         {
             return new OperationResult(false, ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"));
         }
+    }
+
+    internal static (string Message, string ProofLine) BuildApplyOutcomeSummary(
+        IReadOnlyList<string> appliedParts,
+        bool dshPolicyApplied,
+        bool dshSkippedByAcl,
+        bool taskbarSkippedByAcl,
+        bool taskbarSkippedByCrossAccount,
+        IReadOnlyList<string>? skippedOtherHklmKeys = null)
+    {
+        string appliedText = string.Join(", ", appliedParts);
+        var skippedNotes = new List<string>();
+
+        if (dshSkippedByAcl)
+            skippedNotes.Add("AllowNewsAndInterests (ACL)");
+
+        if (skippedOtherHklmKeys is not null)
+        {
+            foreach (string key in skippedOtherHklmKeys)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                    skippedNotes.Add($"{key} (ACL)");
+            }
+        }
+
+        if (taskbarSkippedByCrossAccount)
+        {
+            skippedNotes.Add(ModuleHelpers.T(
+                "TaskbarDa (farklı yönetici hesabı)",
+                "TaskbarDa (cross-account elevation)"));
+        }
+        else if (taskbarSkippedByAcl)
+        {
+            skippedNotes.Add("TaskbarDa (ACL/UCPD)");
+        }
+
+        if (skippedNotes.Count == 0)
+        {
+            return (
+                ModuleHelpers.T(
+                    "Windows 11 AI ve Widgets arka plan politikaları uygulandı.",
+                    "Windows 11 AI and Widgets background policies applied."),
+                $"Win11 AI & Widgets: {appliedText}"
+            );
+        }
+
+        bool onlyTaskbarSkippedWithDshActive =
+            dshPolicyApplied
+            && !dshSkippedByAcl
+            && (skippedOtherHklmKeys is null || skippedOtherHklmKeys.Count == 0)
+            && (taskbarSkippedByAcl || taskbarSkippedByCrossAccount);
+
+        if (onlyTaskbarSkippedWithDshActive)
+        {
+            string skipSuffix = taskbarSkippedByCrossAccount
+                ? ModuleHelpers.T(
+                    " (Farklı yönetici hesabı nedeniyle TaskbarDa atlandı; HKLM politikası etkin)",
+                    " (TaskbarDa skipped due to cross-account elevation; HKLM policy active)")
+                : ModuleHelpers.T(
+                    " (TaskbarDa ACL/UCPD nedeniyle atlandı; HKLM politikası etkin)",
+                    " (TaskbarDa skipped due to ACL/UCPD; HKLM policy active)");
+
+            return (
+                ModuleHelpers.T(
+                    "Windows 11 AI ve Widgets makine politikası (AllowNewsAndInterests=0) uygulandı; kullanıcı katmanı TaskbarDa güvenli biçimde atlandı.",
+                    "Windows 11 AI and Widgets machine policy (AllowNewsAndInterests=0) applied; user-level TaskbarDa safely skipped."),
+                $"Win11 AI & Widgets: {appliedText}{skipSuffix}"
+            );
+        }
+
+        string skippedSummary = string.Join(", ", skippedNotes);
+        string partialMsg = ModuleHelpers.T(
+            $"Windows 11 AI ve Widgets politikaları kısmen uygulandı ({appliedText}); atlanan katmanlar: {skippedSummary}.",
+            $"Windows 11 AI and Widgets policies partially applied ({appliedText}); skipped layers: {skippedSummary}.");
+        string partialProof = ModuleHelpers.T(
+            $"Win11 AI & Widgets: {appliedText} (atlandı: {skippedSummary})",
+            $"Win11 AI & Widgets: {appliedText} (skipped: {skippedSummary})");
+
+        return (partialMsg, partialProof);
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)

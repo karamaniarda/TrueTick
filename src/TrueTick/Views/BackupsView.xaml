@@ -79,7 +79,7 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <DockPanel ToolTip="{Binding FileName}">
+                            <DockPanel ToolTip="{Binding FileName}" Opacity="{Binding RowOpacity}">
                                 <TextBlock DockPanel.Dock="Right"
                                            Text="{Binding MetaText}"
                                            FontFamily="{StaticResource MonoFont}"
@@ -88,11 +88,26 @@
                                            VerticalAlignment="Center"
                                            Margin="10,0,0,0"/>
                                 <StackPanel>
-                                    <TextBlock Text="{Binding ReadableModules}"
-                                               FontSize="13"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource TextPrimary}"
-                                               TextTrimming="CharacterEllipsis"/>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right"
+                                                Visibility="{Binding StatusBadgeVisibility}"
+                                                Background="{Binding StatusBadgeBackground}"
+                                                CornerRadius="4"
+                                                Padding="6,1"
+                                                Margin="8,0,0,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding StatusBadgeText}"
+                                                       FontSize="10"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{Binding StatusBadgeForeground}"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding ReadableModules}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"/>
+                                    </DockPanel>
                                     <TextBlock Text="{Binding SubtleSubtitle}"
                                                FontSize="11.5"
                                                Foreground="{StaticResource TextMuted}"

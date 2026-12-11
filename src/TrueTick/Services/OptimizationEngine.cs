@@ -215,7 +215,10 @@ public sealed class OptimizationEngine
         if (mod.WritesHkcu && IsCrossAccountElevated)
             return new OperationResult(false, Strings.CrossAccountHkcuBlockedMessage(displayTitle), RequiresElevation: false);
 
-        return mod.Revert(hw, _backupManager, IsAdministrator());
+        var res = mod.Revert(hw, _backupManager, IsAdministrator());
+        if (res.Success)
+            _backupManager.MarkModulesRestored(new[] { moduleId });
+        return res;
     }
 
     /// <summary>
@@ -285,6 +288,29 @@ public sealed class OptimizationEngine
             ProofSummaryLines: proof);
     }
 
+    internal static string FormatDriftRepairMessage(
+        int okCount,
+        int totalCount,
+        IReadOnlyList<string> repairedLabels,
+        IReadOnlyList<string> failedLabels)
+    {
+        if (okCount <= 0)
+        {
+            return failedLabels.Count > 0
+                ? Strings.EngineDriftRepairFailedFormat(totalCount, string.Join(" | ", failedLabels))
+                : Strings.EngineDriftRepairedFormat(0, totalCount);
+        }
+
+        string baseMsg = repairedLabels.Count > 0
+            ? Strings.EngineDriftRepairedWithModulesFormat(okCount, totalCount, string.Join(", ", repairedLabels))
+            : Strings.EngineDriftRepairedFormat(okCount, totalCount);
+
+        if (failedLabels.Count > 0)
+            return baseMsg + Strings.EngineDriftPartialFailedSuffixFormat(string.Join(" | ", failedLabels));
+
+        return baseMsg;
+    }
+
     public OperationResult RepairDriftedModules(HardwareSnapshot hw, IReadOnlyList<OptimizationModuleStatus> statuses)
     {
         var drifted = statuses.Where(m => m.IsDrifted && m.Tier != ModuleTier.Maintenance && !m.IsHkcuLocked).ToList();
@@ -313,18 +339,29 @@ public sealed class OptimizationEngine
         };
 
         var proof = new List<string>();
+        var repairedLabels = new List<string>();
+        var failedLabels = new List<string>();
         int okCount = 0;
         foreach (var d in drifted)
         {
             if (!_moduleMap.TryGetValue(d.Id, out var mod)) continue;
             var res = mod.Apply(hw, _backupManager, isAdmin, bundle, proof);
-            if (res.Success) okCount++;
+            string label = $"{d.Title} ({d.Id})";
+            if (res.Success)
+            {
+                okCount++;
+                repairedLabels.Add(label);
+            }
+            else
+            {
+                failedLabels.Add($"{label}: {res.Message}");
+            }
         }
 
         string? savedPath = bundle.TotalEntryCount > 0 ? _backupManager.SaveBackup(bundle) : null;
         return new OperationResult(
             Success: okCount > 0,
-            Message: Strings.EngineDriftRepairedFormat(okCount, drifted.Count),
+            Message: FormatDriftRepairMessage(okCount, drifted.Count, repairedLabels, failedLabels),
             BackupFilePath: savedPath,
             ProofSummaryLines: proof);
     }
@@ -706,19 +743,14 @@ public sealed class OptimizationEngine
 
         foreach (var tier in new[] { ModuleTier.Recommended, ModuleTier.Optional, ModuleTier.Maintenance })
         {
-            string tierShort = tier switch
-            {
-                ModuleTier.Recommended => en ? "Rec" : "Önerilen",
-                ModuleTier.Optional => en ? "Opt" : "İsteğe Bağlı",
-                _ => en ? "Maint" : "Bakım"
-            };
             foreach (var m in modules.Where(x => x.Tier == tier))
             {
                 string driftTag = m.IsDrifted ? " [DRIFT]" : "";
                 string autoTag = tier == ModuleTier.Recommended && !m.AutoRecommended ? (en ? " [Manual]" : " [Manuel]") : "";
                 string lockTag = m.IsHkcuLocked ? (en ? " [HKCU Locked]" : " [HKCU Kilitli]") : "";
                 string statusCell = $"{m.StateLabel}{driftTag}{autoTag}{lockTag}";
-                sb.AppendLine($"| **{EscapeMdCell(m.Title)}** (`{m.Id}`) | {EscapeMdCell(m.Category)} ({tierShort}) | {EscapeMdCell(statusCell)} | {EscapeMdCell(m.ShortSummary)} |");
+                string categoryCell = FormatReportCategoryCell(m.Category, tier, en);
+                sb.AppendLine($"| **{EscapeMdCell(m.Title)}** (`{m.Id}`) | {EscapeMdCell(categoryCell)} | {EscapeMdCell(statusCell)} | {EscapeMdCell(m.ShortSummary)} |");
             }
         }
         sb.AppendLine();
@@ -888,6 +920,26 @@ public sealed class OptimizationEngine
             or ModBrokenTweakRepair => true,
         _ => false
     };
+
+    internal static string FormatReportCategoryCell(string category, ModuleTier tier, bool isEnglish)
+    {
+        string cleanCategory = string.IsNullOrWhiteSpace(category) ? string.Empty : category.Trim();
+        string tierShort = tier switch
+        {
+            ModuleTier.Recommended => isEnglish ? "Rec" : "Önerilen",
+            ModuleTier.Optional => isEnglish ? "Opt" : "İsteğe Bağlı",
+            _ => isEnglish ? "Maint" : "Bakım"
+        };
+
+        if (tier == ModuleTier.Maintenance
+            || string.IsNullOrEmpty(cleanCategory)
+            || string.Equals(cleanCategory, tierShort, StringComparison.OrdinalIgnoreCase))
+        {
+            return string.IsNullOrEmpty(cleanCategory) ? tierShort : cleanCategory;
+        }
+
+        return $"{cleanCategory} ({tierShort})";
+    }
 
     public static string BuildRecommendedApplyToolTip(IReadOnlyList<OptimizationModuleStatus> mods)
     {

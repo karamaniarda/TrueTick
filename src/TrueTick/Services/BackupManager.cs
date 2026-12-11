@@ -75,6 +75,8 @@ public sealed class OptimizationBackup
     public string ModuleId { get; set; } = string.Empty;
     public string ModuleTitle { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime? RestoredAt { get; set; }
+    public List<string>? RestoredModuleIds { get; set; }
     public bool RequiresAdmin { get; set; }
     public List<RegistryBackupEntry> RegistryEntries { get; set; } = new();
     public List<PowerCfgBackupEntry> PowerCfgEntries { get; set; } = new();
@@ -100,8 +102,13 @@ public sealed record BackupSummary(
     DateTime CreatedAt,
     bool RequiresAdmin,
     int ItemCount,
-    string ModulesSummary = ""
-);
+    string ModulesSummary = "",
+    DateTime? RestoredAt = null,
+    bool IsPartiallyRestored = false
+)
+{
+    public bool IsRestored => RestoredAt.HasValue;
+}
 
 public sealed record BackupDiffRow(
     string ItemName,
@@ -497,6 +504,12 @@ public sealed class BackupManager
                     : data.ModuleTitle;
                 string readableTitle = ModuleLocalization.TranslateBackupTitle(modId, fallbackName, data.TotalEntryCount);
                 string modulesSummary = BuildReadableModulesSummary(data);
+                var allIds = ExtractAllModuleIds(data);
+                var activeIds = ExtractActiveModuleIds(data);
+                bool isPartiallyRestored = !data.RestoredAt.HasValue
+                    && allIds.Count > 0
+                    && activeIds.Count > 0
+                    && activeIds.Count < allIds.Count;
 
                 list.Add(new BackupSummary(
                     FilePath: file,
@@ -506,7 +519,9 @@ public sealed class BackupManager
                     CreatedAt: data.CreatedAt,
                     RequiresAdmin: data.RequiresAdmin,
                     ItemCount: data.TotalEntryCount,
-                    ModulesSummary: modulesSummary));
+                    ModulesSummary: modulesSummary,
+                    RestoredAt: data.RestoredAt,
+                    IsPartiallyRestored: isPartiallyRestored));
             }
             catch (Exception ex)
             {
@@ -518,17 +533,218 @@ public sealed class BackupManager
         return list;
     }
 
+    internal static bool IsBundleOrSyntheticModuleId(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return true;
+        return string.Equals(id, "recommended_bundle", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, "profile_bundle", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, "drift_repair_bundle", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, "consolidated_oldest", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsModuleIdInCollection(string? candidate, IEnumerable<string>? collection)
+    {
+        if (string.IsNullOrWhiteSpace(candidate) || collection is null)
+            return false;
+        foreach (string item in collection)
+        {
+            if (MatchesModuleId(candidate, item))
+                return true;
+        }
+        return false;
+    }
+
+    internal static HashSet<string> ExtractAllModuleIds(OptimizationBackup data)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (data is null) return ids;
+
+        if (!IsBundleOrSyntheticModuleId(data.ModuleId))
+            ids.Add(data.ModuleId.Trim());
+
+        foreach (var r in data.RegistryEntries ?? Enumerable.Empty<RegistryBackupEntry>())
+            if (!IsBundleOrSyntheticModuleId(r.SourceModuleId)) ids.Add(r.SourceModuleId!.Trim());
+        foreach (var p in data.PowerCfgEntries ?? Enumerable.Empty<PowerCfgBackupEntry>())
+            if (!IsBundleOrSyntheticModuleId(p.SourceModuleId)) ids.Add(p.SourceModuleId!.Trim());
+        foreach (var s in data.ServiceEntries ?? Enumerable.Empty<ServiceStartTypeBackupEntry>())
+            if (!IsBundleOrSyntheticModuleId(s.SourceModuleId)) ids.Add(s.SourceModuleId!.Trim());
+        foreach (var t in data.ScheduledTaskEntries ?? Enumerable.Empty<ScheduledTaskBackupEntry>())
+            if (!IsBundleOrSyntheticModuleId(t.SourceModuleId)) ids.Add(t.SourceModuleId!.Trim());
+        foreach (var f in data.JsonFileEntries ?? Enumerable.Empty<JsonFileBackupEntry>())
+            if (!IsBundleOrSyntheticModuleId(f.SourceModuleId)) ids.Add(f.SourceModuleId!.Trim());
+        foreach (var d in data.DisplayModeEntries ?? Enumerable.Empty<DisplayModeBackupEntry>())
+            if (!IsBundleOrSyntheticModuleId(d.SourceModuleId)) ids.Add(d.SourceModuleId!.Trim());
+
+        return ids;
+    }
+
+    internal static HashSet<string> ExtractActiveModuleIds(OptimizationBackup data)
+    {
+        var active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (data is null || data.RestoredAt.HasValue)
+            return active;
+
+        foreach (string id in ExtractAllModuleIds(data))
+        {
+            if (!IsModuleIdInCollection(id, data.RestoredModuleIds))
+                active.Add(id);
+        }
+        return active;
+    }
+
+    private static bool IsEntryRestored(OptimizationBackup data, string? sourceModuleId)
+    {
+        if (data.RestoredAt.HasValue)
+            return true;
+        if (data.RestoredModuleIds is null || data.RestoredModuleIds.Count == 0)
+            return false;
+
+        string? effectiveId = !IsBundleOrSyntheticModuleId(sourceModuleId)
+            ? sourceModuleId!.Trim()
+            : (!IsBundleOrSyntheticModuleId(data.ModuleId) ? data.ModuleId.Trim() : null);
+
+        return !string.IsNullOrWhiteSpace(effectiveId)
+            && IsModuleIdInCollection(effectiveId, data.RestoredModuleIds);
+    }
+
+    public void MarkModulesRestored(IEnumerable<string> moduleIds, DateTime? restoredAt = null)
+    {
+        if (moduleIds is null || !Directory.Exists(BackupsDirectory))
+            return;
+
+        var targets = moduleIds
+            .Where(id => !IsBundleOrSyntheticModuleId(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (targets.Count == 0)
+            return;
+
+        DateTime stamp = restoredAt ?? DateTime.Now;
+        foreach (string file in Directory.GetFiles(BackupsDirectory, "*.json"))
+        {
+            try
+            {
+                string raw = File.ReadAllText(file);
+                var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
+                if (data is null || data.RestoredAt.HasValue)
+                    continue;
+
+                var allIds = ExtractAllModuleIds(data);
+                if (allIds.Count == 0)
+                    continue;
+
+                var matched = allIds.Where(id => IsModuleIdInCollection(id, targets)).ToList();
+                if (matched.Count == 0)
+                    continue;
+
+                data.RestoredModuleIds ??= new List<string>();
+                bool changed = false;
+                foreach (string id in matched)
+                {
+                    if (!IsModuleIdInCollection(id, data.RestoredModuleIds))
+                    {
+                        data.RestoredModuleIds.Add(id);
+                        changed = true;
+                    }
+                }
+
+                if (ExtractActiveModuleIds(data).Count == 0 && !data.RestoredAt.HasValue)
+                {
+                    data.RestoredAt = stamp;
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    string updatedJson = JsonSerializer.Serialize(data, JsonOptions);
+                    WriteFileAtomic(file, updatedJson);
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn("BackupManager.MarkModulesRestored", ex, file);
+            }
+        }
+    }
+
+    public void MarkAllBackupsRestored(DateTime? restoredAt = null)
+    {
+        if (!Directory.Exists(BackupsDirectory))
+            return;
+
+        DateTime stamp = restoredAt ?? DateTime.Now;
+        foreach (string file in Directory.GetFiles(BackupsDirectory, "*.json"))
+        {
+            try
+            {
+                string raw = File.ReadAllText(file);
+                var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
+                if (data is null || data.RestoredAt.HasValue)
+                    continue;
+
+                data.RestoredAt = stamp;
+                var allIds = ExtractAllModuleIds(data);
+                if (allIds.Count > 0)
+                {
+                    data.RestoredModuleIds ??= new List<string>();
+                    foreach (string id in allIds)
+                    {
+                        if (!IsModuleIdInCollection(id, data.RestoredModuleIds))
+                            data.RestoredModuleIds.Add(id);
+                    }
+                }
+
+                string updatedJson = JsonSerializer.Serialize(data, JsonOptions);
+                WriteFileAtomic(file, updatedJson);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn("BackupManager.MarkAllBackupsRestored", ex, file);
+            }
+        }
+    }
+
+    private void MarkBackupFileRestored(string filePath, DateTime? restoredAt = null)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return;
+
+        try
+        {
+            string raw = File.ReadAllText(filePath);
+            var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
+            if (data is null || data.RestoredAt.HasValue)
+                return;
+
+            data.RestoredAt = restoredAt ?? DateTime.Now;
+            var allIds = ExtractAllModuleIds(data);
+            if (allIds.Count > 0)
+            {
+                data.RestoredModuleIds ??= new List<string>();
+                foreach (string id in allIds)
+                {
+                    if (!IsModuleIdInCollection(id, data.RestoredModuleIds))
+                        data.RestoredModuleIds.Add(id);
+                }
+            }
+
+            string updatedJson = JsonSerializer.Serialize(data, JsonOptions);
+            WriteFileAtomic(filePath, updatedJson);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Warn("BackupManager.MarkBackupFileRestored", ex, filePath);
+        }
+    }
+
     public HashSet<string> GetBackedUpModuleIds()
     {
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var summary in ListBackups())
         {
-            if (!string.IsNullOrWhiteSpace(summary.ModuleId)
-                && !string.Equals(summary.ModuleId, "recommended_bundle", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(summary.ModuleId, "profile_bundle", StringComparison.OrdinalIgnoreCase))
-            {
-                ids.Add(summary.ModuleId);
-            }
+            if (summary.IsRestored)
+                continue;
 
             try
             {
@@ -536,18 +752,8 @@ public sealed class BackupManager
                 var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
                 if (data is null) continue;
 
-                foreach (var r in data.RegistryEntries ?? Enumerable.Empty<RegistryBackupEntry>())
-                    if (!string.IsNullOrWhiteSpace(r.SourceModuleId)) ids.Add(r.SourceModuleId);
-                foreach (var p in data.PowerCfgEntries ?? Enumerable.Empty<PowerCfgBackupEntry>())
-                    if (!string.IsNullOrWhiteSpace(p.SourceModuleId)) ids.Add(p.SourceModuleId);
-                foreach (var s in data.ServiceEntries ?? Enumerable.Empty<ServiceStartTypeBackupEntry>())
-                    if (!string.IsNullOrWhiteSpace(s.SourceModuleId)) ids.Add(s.SourceModuleId);
-                foreach (var t in data.ScheduledTaskEntries ?? Enumerable.Empty<ScheduledTaskBackupEntry>())
-                    if (!string.IsNullOrWhiteSpace(t.SourceModuleId)) ids.Add(t.SourceModuleId);
-                foreach (var f in data.JsonFileEntries ?? Enumerable.Empty<JsonFileBackupEntry>())
-                    if (!string.IsNullOrWhiteSpace(f.SourceModuleId)) ids.Add(f.SourceModuleId);
-                foreach (var d in data.DisplayModeEntries ?? Enumerable.Empty<DisplayModeBackupEntry>())
-                    if (!string.IsNullOrWhiteSpace(d.SourceModuleId)) ids.Add(d.SourceModuleId);
+                foreach (string activeId in ExtractActiveModuleIds(data))
+                    ids.Add(activeId);
             }
             catch (Exception ex)
             {
@@ -711,11 +917,15 @@ public sealed class BackupManager
         filePath = null;
         foreach (var summary in ListBackups())
         {
+            if (summary.IsRestored)
+                continue;
+
             try
             {
                 string raw = File.ReadAllText(summary.FilePath);
                 var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
-                if (data is null) continue;
+                if (data is null || data.RestoredAt.HasValue) continue;
+                if (IsModuleIdInCollection(moduleId, data.RestoredModuleIds)) continue;
 
                 if (MatchesModuleId(data.ModuleId, moduleId))
                 {
@@ -813,7 +1023,10 @@ public sealed class BackupManager
         if (backup is null)
             return new OperationResult(false, Strings.BackupInvalidContent);
 
-        return RestoreBackup(backup, isAdmin, isCrossAccountElevation);
+        var result = RestoreBackup(backup, isAdmin, isCrossAccountElevation);
+        if (result.Success)
+            MarkBackupFileRestored(filePath, DateTime.Now);
+        return result;
     }
 
     public OperationResult RestoreBackup(OptimizationBackup backup, bool isAdmin, bool isCrossAccountElevation = false)
@@ -950,6 +1163,18 @@ public sealed class BackupManager
                     DiagnosticLog.Warn("BackupManager.RestoreDisplayMode", $"Ekran modu geri yüklenemedi: {d.DeviceName} @ {d.OriginalHz} Hz");
             }
 
+            // Yalnızca başarılı geri alımda ilgili yedek kayıtlarını geçersizle (arşiv dosyaları diskte korunur)
+            if (string.Equals(backup.ModuleId, "consolidated_oldest", StringComparison.OrdinalIgnoreCase))
+            {
+                MarkAllBackupsRestored(DateTime.Now);
+            }
+            else
+            {
+                var restoredIds = ExtractAllModuleIds(backup);
+                if (restoredIds.Count > 0)
+                    MarkModulesRestored(restoredIds, DateTime.Now);
+            }
+
             string doneMessage = fileDeleteWarnings > 0
                 ? Strings.BackupRestoredWithWarningsFormat(displayTitle, fileDeleteWarnings)
                 : Strings.BackupRestoredFormat(displayTitle);
@@ -1000,6 +1225,7 @@ public sealed class BackupManager
     internal OptimizationBackup? BuildConsolidatedOldestBackup()
     {
         var backups = ListBackups()
+            .Where(b => !b.IsRestored)
             .OrderBy(b => b.CreatedAt)
             .ThenBy(b => b.FileName, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -1025,10 +1251,11 @@ public sealed class BackupManager
             {
                 string raw = File.ReadAllText(summary.FilePath);
                 var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
-                if (data is null) continue;
+                if (data is null || data.RestoredAt.HasValue) continue;
 
                 foreach (var r in data.RegistryEntries ?? Enumerable.Empty<RegistryBackupEntry>())
                 {
+                    if (IsEntryRestored(data, r.SourceModuleId)) continue;
                     if (string.IsNullOrWhiteSpace(r.SubKey) || r.ValueName is null) continue;
                     if (!string.Equals(r.Hive, "HKCU", StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(r.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
@@ -1041,6 +1268,7 @@ public sealed class BackupManager
 
                 foreach (var p in data.PowerCfgEntries ?? Enumerable.Empty<PowerCfgBackupEntry>())
                 {
+                    if (IsEntryRestored(data, p.SourceModuleId)) continue;
                     if (!IsValidGuid(p.SchemeGuid) || !IsValidGuid(p.SubGroupGuid) || !IsValidGuid(p.SettingGuid) || p.AcValueIndex < 0)
                         continue;
 
@@ -1051,6 +1279,7 @@ public sealed class BackupManager
 
                 foreach (var s in data.ServiceEntries ?? Enumerable.Empty<ServiceStartTypeBackupEntry>())
                 {
+                    if (IsEntryRestored(data, s.SourceModuleId)) continue;
                     if (string.IsNullOrWhiteSpace(s.ServiceName)) continue;
                     if (seenSvc.Add(s.ServiceName.Trim()))
                         svcList.Add(s);
@@ -1058,6 +1287,7 @@ public sealed class BackupManager
 
                 foreach (var t in data.ScheduledTaskEntries ?? Enumerable.Empty<ScheduledTaskBackupEntry>())
                 {
+                    if (IsEntryRestored(data, t.SourceModuleId)) continue;
                     if (string.IsNullOrWhiteSpace(t.TaskPath)) continue;
                     if (seenTask.Add(t.TaskPath.Trim()))
                         taskList.Add(t);
@@ -1065,6 +1295,7 @@ public sealed class BackupManager
 
                 foreach (var f in data.JsonFileEntries ?? Enumerable.Empty<JsonFileBackupEntry>())
                 {
+                    if (IsEntryRestored(data, f.SourceModuleId)) continue;
                     if (string.IsNullOrWhiteSpace(f.FilePath)) continue;
                     if (seenFile.Add(f.FilePath.Trim()))
                         fileList.Add(f);
@@ -1072,6 +1303,7 @@ public sealed class BackupManager
 
                 foreach (var d in data.DisplayModeEntries ?? Enumerable.Empty<DisplayModeBackupEntry>())
                 {
+                    if (IsEntryRestored(data, d.SourceModuleId)) continue;
                     if (string.IsNullOrWhiteSpace(d.DeviceName)) continue;
                     if (seenDisplay.Add(d.DeviceName.Trim()))
                         displayList.Add(d);
@@ -1112,9 +1344,12 @@ public sealed class BackupManager
         if (backups.Count == 0)
             return new OperationResult(false, Strings.BackupNoneSaved);
 
+        if (!backups.Any(b => !b.IsRestored))
+            return new OperationResult(false, Strings.BackupNoActiveToRestore);
+
         var consolidated = BuildConsolidatedOldestBackup();
         if (consolidated is null)
-            return new OperationResult(false, Strings.BackupNoValidEntries);
+            return new OperationResult(false, Strings.BackupNoActiveToRestore);
 
         return RestoreBackup(consolidated, isAdmin, isCrossAccountElevation);
     }

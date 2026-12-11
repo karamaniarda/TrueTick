@@ -3,6 +3,18 @@
 Bu projedeki tüm önemli değişiklikler bu dosyada belgelenir.
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) standardını ve [Anlamsal Sürümleme (SemVer)](https://semver.org/) ilkelerini izler.
 
+## [1.2.1] - 2026-12-11
+
+### Düzeltilenler
+* **Geri Al → Onar Sahte Drift & Arşiv Ayrımı:** Tekil, paket içi kısmi ve `RestoreAll` geri alımları yalnızca başarılı olduğunda ilgili tüm eski yedek JSON kayıtlarını geçersizler (başarısız geri alımda dokunulmaz, arşiv dosyaları diskte korunur); `RestoreAll` geri alınmış kayıtları tekrar uygulamaz ve `Yedekler` sekmesi aktif yedeklerle arşivleri görsel/işlevsel olarak ayırır. Drift onarım sonucu ve oturum günlüğü artık onarılan/başarısız modüllerin ad ve ID bilgisini içerir.
+* **`Win11AiWidgetsBrake` Dürüst Sonuç Mesajı:** `AllowNewsAndInterests` yazımı ACL nedeniyle atlandığında yanıltıcı `AllowNewsAndInterests=0` / `HKLM politikası etkin` mesajı yerine yalnızca gerçekten yazılan parçalar ve atlanan katmanlar TR/EN raporlanır.
+* **Başlangıç Denetimi Soğuk Açılış Zaman Aşımı & Log Netliği:** `schtasks.exe` zaman aşımı `10 s` eşiğine yükseltildi; zaman aşımı veya okuma hatasında sessiz boş liste yerine uyarı bayrağı ve oturum günlüğü uyarısı üretilir. Log ifadesinde `(salt-okunur)` niteliği yalnızca zamanlanmış görevleri kapsayacak şekilde netleştirildi.
+* **Teşhis Raporu Kategori Temizliği:** Bakım modülleri için tablodaki `Bakım (Bakım)` / `Maintenance (Maint)` tekrarı kaldırıldı.
+
+### Değişenler
+* **Oturum Bazlı Net Değişim Takibi & Kapanış Özeti:** `AppSession` tüm bakım-dışı modüller için net değişimleri izler; geri alma ile net değişim sıfırlandığında işlem sonrası şerit (`PanelPostActionBar`) otomatik kapanır ve araç ipucunda değişen modülleri listeler. Kapanıştaki yeniden başlatma hatırlatması bekleyen modül listesi ile yalnızca geri alınmamış modüllerin kısa etki özetini (`TradeoffNote`) gösterir.
+* **Test Paketi:** `65` → `70` izole deterministik test (`70/70 PASS`).
+
 ## [1.2.0] - 2026-12-11
 
 ### Eklenenler

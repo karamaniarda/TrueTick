@@ -173,12 +173,17 @@ public partial class MaintenanceView : UserControl
         TxtTasksCount.Text = $"({audit.ScheduledTasks.Count})";
         if (audit.ScheduledTasks.Count == 0)
         {
+            string? warnText = audit.GetLocalizedScheduledTasksWarning();
+            TxtTasksEmpty.Text = !string.IsNullOrWhiteSpace(warnText) ? warnText : Strings.StartupTasksEmpty;
+            TxtTasksEmpty.Foreground = (Brush)FindResource(audit.HasScheduledTasksWarning ? "StatusWarnFg" : "TextMuted");
             TxtTasksEmpty.Visibility = Visibility.Visible;
             LstScheduledTasks.Visibility = Visibility.Collapsed;
             LstScheduledTasks.ItemsSource = null;
         }
         else
         {
+            TxtTasksEmpty.Text = Strings.StartupTasksEmpty;
+            TxtTasksEmpty.Foreground = mutedFg;
             TxtTasksEmpty.Visibility = Visibility.Collapsed;
             LstScheduledTasks.Visibility = Visibility.Visible;
             LstScheduledTasks.ItemsSource = audit.ScheduledTasks;

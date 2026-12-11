@@ -11,13 +11,15 @@ TrueTick is a lightweight Windows 11 (`x64`) desktop and CLI tool that inspects 
 
 Built on `.NET 10` and `WPF` with **zero external NuGet packages**.
 
-**[Download TrueTick.exe (`v1.2.0`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.0/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.0)
+**[Download TrueTick.exe (`v1.2.1`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.1/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.1)
 
 ![TrueTick Overview — hardware summary and reflexive advisor](docs/screenshots/overview.png)
 
 ---
 
-## What's New in v1.2.0
+## What's New in v1.2.1
+
+* **v1.2.1 Surgical Fixes & Session Impact:** Fixed post-revert false `[DRIFT]` across single/bundle/`RestoreAll` restores with archive separation in `Backups` and module name/ID details in drift repair logs; honest ACL-skip reporting for `Win11AiWidgetsBrake`; `10s` `schtasks.exe` timeout with explicit warning & clarified read-only log wording; clean `Maintenance` category in diagnostic reports; net session change tracking with auto-hiding post-action bar, tooltip, and net-impact reboot reminder on close.
 
 * **5-Tab Modular Architecture (`Overview · Optimizations · Game · Maintenance · Backups`):** Dedicated `UserControl` per tab, shared `AppSession`, unified `SafeAsync` error wrapper, and centralized bilingual `Strings` / `Loc` / `ModuleLocalization` tables.
 * **Live TR ↔ EN Language Switch:** Instant Turkish/English switching from the top bar with atomic persistence (`%LOCALAPPDATA%\TrueTick\language.json`) covering UI, all 20 modules, activity logs, backups, and exported reports.
@@ -26,7 +28,7 @@ Built on `.NET 10` and `WPF` with **zero external NuGet packages**.
 * **Maintenance Tab:** Backup-protected `StartupApproved` Startup Auditor (critical driver/security/OEM guards + read-only Scheduled Tasks), 2-tier System Health (`DISM /CheckHealth`, cancellable `sfc /verifyonly`, corruption-gated non-cancellable `DISM /RestoreHealth` → `sfc /scannow` with restore point attempt & close protection), and strictly read-only PCIe MSI Mode diagnostics.
 * **Deterministic Proof & Anonymous Reports (`TT_YYMMDD_HHmm_LXXXX.md`):** `cfgmgr32.dll` PCIe BAR ReBAR/HPET/TRIM/Timer proof view, first-launch/upgrade welcome promise, deterministic anonymous hardware-code report filename (`LXXXX` / `DXXXX`), high-efficiency TR/EN summary & module tables, session history, and extended privacy masking (`%USERPROFILE%`, `<USER>`, `<PC>`, `<SID>`, 8.3 short paths, cross-account desktop user).
 * **Cross-Account Elevation Hardening & `TaskbarDa` Machine Policy:** Official `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` primary Widgets policy; cross-account elevated sessions lock all `HKCU` / user-profile (`SafeTempCleanup`, `games_config.json`, `JsonFileEntries`) mutations and restores.
-* **65/65** isolated deterministic tests pass.
+* **70/70** isolated deterministic tests pass.
 
 ---
 
@@ -111,12 +113,12 @@ Export and import privacy-clean `.truetick.json` profiles (module IDs + optional
 Requirements: Windows 11 (`x64`) and the `.NET 10 SDK`.
 
 ```powershell
-# Build solution (0 errors, 0 warnings) and run all 65 deterministic tests
+# Build solution (0 errors, 0 warnings) and run all 70 deterministic tests
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
 # Publish a self-contained single-file binary (compressed profile)
-dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.0_Portable
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.1_Portable
 ```
 
 ---

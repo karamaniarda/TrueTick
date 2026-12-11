@@ -9,7 +9,7 @@ labels: bug
 A concise description of the issue and what you expected to happen.
 
 ## Environment
-- **TrueTick version:** (e.g., `v1.2.0`)
+- **TrueTick version:** (e.g., `v1.2.1`)
 - **Windows 11 build:** (e.g., `24H2 / 26100.xxxx`)
 - **Hardware summary:** (CPU, GPU, Laptop/Desktop)
 

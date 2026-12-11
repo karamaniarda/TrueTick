@@ -271,10 +271,12 @@ public partial class MainWindow : Window
         if (!_session.PendingReboot)
         {
             _pendingRebootCloseAcknowledged = false;
-            if (PanelPostActionBar.Visibility == Visibility.Visible && _lastPostActionRequiresReboot)
+            if (PanelPostActionBar.Visibility == Visibility.Visible
+                && (_lastPostActionRequiresReboot || _session.NetChangedModuleIds.Count == 0))
             {
                 PanelPostActionBar.Visibility = Visibility.Collapsed;
                 BtnPostActionRestart.Visibility = Visibility.Collapsed;
+                TxtPostActionSummary.ToolTip = null;
                 _lastPostActionRequiresReboot = false;
                 _lastPostActionCount = 0;
             }
@@ -285,6 +287,7 @@ public partial class MainWindow : Window
             TxtPostActionSummary.Text = _lastPostActionRequiresReboot
                 ? Strings.PostActionRebootFormat(_lastPostActionCount)
                 : Strings.PostActionImmediateFormat(_lastPostActionCount);
+            TxtPostActionSummary.ToolTip = _session.BuildPostActionToolTip();
             BtnPostActionRestart.Visibility = _lastPostActionRequiresReboot ? Visibility.Visible : Visibility.Collapsed;
         }
         TxtStatusLogLabel.Text = Strings.StatusLogFormat(_logLines.Count);
@@ -451,6 +454,7 @@ public partial class MainWindow : Window
         TxtPostActionSummary.Text = requiresReboot
             ? Strings.PostActionRebootFormat(appliedCount)
             : Strings.PostActionImmediateFormat(appliedCount);
+        TxtPostActionSummary.ToolTip = _session.BuildPostActionToolTip();
         BtnPostActionRestart.Visibility = requiresReboot ? Visibility.Visible : Visibility.Collapsed;
         PanelPostActionBar.Visibility = Visibility.Visible;
     }
@@ -680,8 +684,13 @@ public partial class MainWindow : Window
             succeeded = res.Success;
         }, Strings.LogTriggerDriftVerify);
 
-        if (succeeded && _session.PendingReboot)
-            ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
+        if (succeeded)
+        {
+            if (_session.PendingReboot)
+                ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
+            else if (_session.NetChangedModuleIds.Count > 0)
+                ShowPostActionBar(_session.NetChangedModuleIds.Count, requiresReboot: false);
+        }
     }
 
     private void ExportProfile()
@@ -755,8 +764,13 @@ public partial class MainWindow : Window
             succeeded = res.Success;
         }, Strings.LogTriggerProfileVerify);
 
-        if (succeeded && _session.PendingReboot)
-            ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
+        if (succeeded)
+        {
+            if (_session.PendingReboot)
+                ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
+            else if (_session.NetChangedModuleIds.Count > 0)
+                ShowPostActionBar(_session.NetChangedModuleIds.Count, requiresReboot: false);
+        }
     }
 
     private async Task RestoreSelectedBackupAsync(BackupRowView? selected)
@@ -1220,6 +1234,8 @@ public partial class MainWindow : Window
             sw.Stop();
             _session.UpdateStartupAudit(snapshot);
             AppendLog(Strings.LogStartupScannedFormat(sw.ElapsedMilliseconds, snapshot.StartupEntries.Count, snapshot.ScheduledTasks.Count));
+            if (snapshot.GetLocalizedScheduledTasksWarning() is { } taskWarn)
+                AppendLog(Strings.LogWarnPrefixFormat(taskWarn));
             if (showToast)
                 ShowToast(Strings.StartupSummaryCountFormat(
                     snapshot.StartupEntries.Count(e => e.IsEnabled),
@@ -1607,7 +1623,7 @@ public partial class MainWindow : Window
         bool wantRestart = ThemedDialog.ShowConfirm(
             this,
             Strings.PendingRebootCloseTitle,
-            Strings.PendingRebootCloseBody,
+            _session.BuildPendingRebootCloseBody(),
             confirmText: Strings.PendingRebootCloseRestartButton,
             cancelText: Strings.PendingRebootCloseExitButton);
 

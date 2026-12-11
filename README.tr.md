@@ -1,4 +1,4 @@
-# TrueTick (`v1.2.0`)
+# TrueTick
 
 [![CI & Release](https://github.com/karamaniarda/TrueTick/actions/workflows/ci-release.yml/badge.svg)](https://github.com/karamaniarda/TrueTick/actions/workflows/ci-release.yml)
 [![Latest Release](https://img.shields.io/github/v/release/karamaniarda/TrueTick)](https://github.com/karamaniarda/TrueTick/releases/latest)
@@ -11,13 +11,15 @@ Windows 11 (`x64`) sistemlerde donanım topolojisini harici bağımlılık olmad
 
 `.NET 10` ve `WPF` ile **sıfır harici NuGet paketi** kullanılarak geliştirilmiştir.
 
-**[TrueTick.exe İndir (`v1.2.0`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.0/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.0)
+**[TrueTick.exe İndir (`v1.2.1`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.1/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.1)
 
 ![TrueTick Özet — donanım özeti ve refleksif rehber](docs/screenshots/overview.png)
 
 ---
 
-## v1.2.0 Yenilikleri
+## v1.2.1 Yenilikleri
+
+* **v1.2.1 Cerrahi Düzeltmeler & Oturum Etki Özeti:** Tekil/paket/`RestoreAll` geri alma sonrası sahte `[DRIFT]` giderildi, `Yedekler` sekmesinde aktif/arşiv ayrımı ve drift onarım günlüğünde modül ad/ID detayı eklendi; `Win11AiWidgetsBrake` ACL atlama raporu dürüstleştirildi; `schtasks.exe` zaman aşımı `10 s` ve uyarı bayrağı eklendi; teşhis raporundaki `Bakım (Bakım)` tekrarı temizlendi; oturum net değişim takibi ile şerit oto-kapanma/araç ipucu ve kapanışta kısa etki özeti eklendi.
 
 * **5 Sekmeli Modüler Mimari (`Özet · Optimizasyon · Oyun · Bakım · Yedekler`):** Sekme başına `UserControl`, paylaşılan `AppSession`, tek `SafeAsync` sarmalayıcı ve merkezi çift dilli `Strings` / `Loc` / `ModuleLocalization` tablosu.
 * **Canlı TR ↔ EN Dil Geçişi:** Üst çubuktan yeniden başlatmasız canlı Türkçe/İngilizce geçişi (`%LOCALAPPDATA%\TrueTick\language.json`); tüm arayüz, 20 modül, işlem günlüğü, yedekler ve teşhis raporu aktif dili izler.
@@ -26,7 +28,7 @@ Windows 11 (`x64`) sistemlerde donanım topolojisini harici bağımlılık olmad
 * **Bakım Sekmesi:** Yedekli `StartupApproved` Başlangıç Denetçisi (kritik sürücü/güvenlik/OEM koruması + salt-okunur Zamanlanmış Görevler), 2 kademeli Sistem Sağlığı (`DISM /CheckHealth`, iptal edilebilir `sfc /verifyonly`, bozulma doğrulamalı ve iptal kilitli `DISM /RestoreHealth` → `sfc /scannow` + geri yükleme noktası ve kapanış engeli) ve salt-okunur PCIe MSI Mode teşhisi.
 * **Deterministik Kanıt & Anonim Rapor (`TT_YYMMDD_HHmm_LXXXX.md`):** `cfgmgr32.dll` PCIe BAR ReBAR/HPET/TRIM/Timer kanıt ekranı, ilk açılış/geçiş karşılama penceresi, anonim kronolojik dosya adı (`LXXXX`/`DXXXX`), ham HTML içermeyen kompakt özet ve modül tablolu TR/EN rapor + oturum geçmişi + genişletilmiş gizlilik maskelemesi (`%USERPROFILE%`, `<USER>`, `<PC>`, `<SID>`, 8.3 kısa yollar, farklı-hesap masaüstü kullanıcısı).
 * **Farklı-Hesap Koruması & `TaskbarDa` Makine Politikası:** Widgets için birincil `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` politikası; farklı yönetici hesabıyla yükseltmede `HKCU` ve kullanıcı profili (`SafeTempCleanup`, `games_config.json`, `JsonFileEntries`) yazma/geri yüklemeleri kilitlenir.
-* **65/65** izole deterministik test başarılı.
+* **70/70** izole deterministik test başarılı.
 
 ---
 
@@ -70,7 +72,7 @@ Windows 11 (`x64`) sistemlerde donanım topolojisini harici bağımlılık olmad
 
 ---
 
-## Derleme ve Test (65/65 PASS)
+## Derleme ve Test (70/70 PASS)
 
 Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
 
@@ -78,7 +80,7 @@ Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
-dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.0_Portable
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.1_Portable
 ```
 
 ---

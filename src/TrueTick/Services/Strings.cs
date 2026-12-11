@@ -391,6 +391,10 @@ public static class Strings
         "Some system settings applied in this session require a restart to take full effect.\n\nYou can start a 5-second cancellable restart now or close and restart later.");
     public static string PendingRebootCloseRestartButton => T("Yeniden Başlat (5 sn)", "Restart (5s)");
     public static string PendingRebootCloseExitButton => T("Şimdilik Kapat", "Close for Now");
+    public static string PendingRebootCloseModulesHeader => T("Yeniden başlatma bekleyen değişiklikler:", "Changes awaiting restart:");
+    public static string PendingRebootCloseImpactHeader => T("Oturum etki özeti:", "Session impact summary:");
+    public static string PendingRebootCloseMoreFormat(int extraCount) => T($" (+{extraCount} modül daha)", $" (+{extraCount} more)");
+    public static string PostActionAppliedModulesHeader => T("Bu oturumda net değişen ayarlar:", "Net changed settings in this session:");
 
     // Oyuna Hazır mı? 7 Kontrol Başlığı & Durumları
     public static string ReadinessCheckPowerTitle => T("Şarj & Güç Durumu", "Power & AC Status");
@@ -682,8 +686,18 @@ public static class Strings
         $"Oyun GPU Geri Al [{title}]: {msg}",
         $"Revert Game GPU [{title}]: {msg}");
     public static string LogStartupScannedFormat(long ms, int entryCount, int taskCount) => T(
-        $"Başlangıç denetimi tamamlandı ({ms} ms) • {entryCount} başlangıç girdisi, {taskCount} zamanlanmış görev (salt-okunur).",
-        $"Startup audit completed ({ms} ms) • {entryCount} startup entries, {taskCount} scheduled tasks (read-only).");
+        $"Başlangıç denetimi tamamlandı ({ms} ms) • {entryCount} başlangıç girdisi (yönetilebilir), {taskCount} salt-okunur zamanlanmış görev.",
+        $"Startup audit completed ({ms} ms) • {entryCount} startup entries (manageable), {taskCount} read-only scheduled tasks.");
+    public static string StartupTasksTimeoutWarningFormat(int timeoutMs) => T(
+        $"Zamanlanmış görevler okunamadı: schtasks.exe {timeoutMs} ms zaman aşımına uğradı (liste eksik olabilir; 'Yenile' ile tekrar deneyin).",
+        $"Could not read scheduled tasks: schtasks.exe timed out after {timeoutMs} ms (list may be incomplete; click 'Refresh' to retry).");
+    public static string StartupTasksReadFailedWarningFormat(string? detail) => string.IsNullOrWhiteSpace(detail)
+        ? T(
+            "Zamanlanmış görevler okunamadı: schtasks.exe beklenmedik bir hata döndürdü ('Yenile' ile tekrar deneyin).",
+            "Could not read scheduled tasks: schtasks.exe returned an unexpected error (click 'Refresh' to retry).")
+        : T(
+            $"Zamanlanmış görevler okunamadı ({detail}); 'Yenile' ile tekrar deneyin.",
+            $"Could not read scheduled tasks ({detail}); click 'Refresh' to retry.");
     public static string LogStartupToggleFormat(string name, string msg) => T(
         $"Başlangıç [{name}]: {msg}",
         $"Startup [{name}]: {msg}");
@@ -761,6 +775,14 @@ public static class Strings
     public static string BackupAccessDeniedAdmin => T("Erişim engellendi. Yönetici olarak yeniden başlatın.", "Access denied. Restart as Administrator.");
     public static string BackupRestoreErrorFormat(string msg) => T($"Geri yükleme hatası: {msg}", $"Restore error: {msg}");
     public static string BackupNoneSaved => T("Geri yüklenecek kayıtlı yedek bulunamadı.", "No saved backups found to restore.");
+    public static string BackupNoActiveToRestore => T(
+        "Geri yüklenecek aktif yedek bulunamadı (tüm arşiv kayıtları zaten geri alınmış).",
+        "No active backups found to restore (all archived records have already been restored).");
+    public static string BackupsArchiveRestoredBadge => T("Arşiv • Geri Alındı", "Archive • Restored");
+    public static string BackupsPartiallyRestoredBadge => T("Kısmen Geri Alındı", "Partially Restored");
+    public static string BackupsRestoredAtFormat(DateTime restoredAt) => T(
+        $"Geri alındı: {restoredAt:dd.MM.yyyy HH:mm}",
+        $"Restored: {restoredAt:yyyy-MM-dd HH:mm}");
     public static string BackupConsolidatedTitleFormat(int total) => T($"Tüm Sistem ({total} en eski kayıt)", $"Full System ({total} oldest entries)");
     public static string BackupFromBundleFormat(string moduleId) => T($"{moduleId} (paket yedeğinden)", $"{moduleId} (from bundle backup)");
 
@@ -778,6 +800,15 @@ public static class Strings
     public static string EngineDriftRepairedFormat(int okCount, int total) => T(
         $"{okCount}/{total} sürüklenen modül tek tıkla yeniden hizalandı.",
         $"{okCount}/{total} drifted module(s) realigned in one click.");
+    public static string EngineDriftRepairedWithModulesFormat(int okCount, int total, string modulesList) => T(
+        $"{okCount}/{total} sürüklenen modül yeniden hizalandı: {modulesList}.",
+        $"{okCount}/{total} drifted module(s) realigned: {modulesList}.");
+    public static string EngineDriftPartialFailedSuffixFormat(string failedList) => T(
+        $" Başarısız: {failedList}.",
+        $" Failed: {failedList}.");
+    public static string EngineDriftRepairFailedFormat(int total, string failedList) => T(
+        $"0/{total} sürüklenen modül onarılamadı: {failedList}.",
+        $"0/{total} drifted module(s) could not be realigned: {failedList}.");
     public static string EngineProfileNoApplicable => T("Profildeki hiçbir modül bu donanım için uygulanabilir değil.", "No modules in this profile are applicable to this hardware.");
     public static string EngineProfileAdminRequired => T("Bu profili uygulamak için Yönetici yetkisi gerekir.", "Administrator privileges are required to apply this profile.");
     public static string EngineProfileAppliedFormat(string name, int okCount) => T(
