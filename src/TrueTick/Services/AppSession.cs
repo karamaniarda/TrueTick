@@ -43,6 +43,8 @@ public sealed class AppSession
 {
     private readonly Dictionary<ModuleTier, List<string>> _cachedTierOrder = new();
     private Dictionary<string, OptimizationModuleStatus> _moduleMap = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _initialRebootFingerprints = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _pendingRebootModuleIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SessionHistoryEntry> _appliedHistory = new();
     private readonly List<SessionHistoryEntry> _revertedHistory = new();
     private readonly List<string> _sessionLogLines = new();
@@ -100,6 +102,7 @@ public sealed class AppSession
 
     public bool IsScanning { get; private set; }
     public bool PendingReboot { get; private set; }
+    public IReadOnlyCollection<string> PendingRebootModuleIds => _pendingRebootModuleIds;
     public string? BusyModuleId { get; private set; }
     public bool IsBusyRevert { get; private set; }
     public string? RecentlyAppliedModuleId { get; private set; }
@@ -122,6 +125,8 @@ public sealed class AppSession
 
         if (recomputeSortOrder || _cachedTierOrder.Count == 0)
             RebuildCachedTierOrder(Modules);
+
+        UpdateNetPendingRebootFromSnapshot(Modules);
 
         Briefing = AdvisorEngine.BuildOverviewBriefing(Hardware, Modules, Elevation);
 
@@ -254,11 +259,73 @@ public sealed class AppSession
         RaiseChanged();
     }
 
+    public bool IsModulePendingReboot(string moduleId) =>
+        !string.IsNullOrWhiteSpace(moduleId) && _pendingRebootModuleIds.Contains(moduleId);
+
+    /// <summary>
+    /// Bir modülün dil-bağımsız (TR/EN kanonikleştirilmiş) durum + kayıt değeri parmak izini üretir.
+    /// Başlangıç snapshot'ına göre net yeniden başlatma farkı bu özet üzerinden deterministik hesaplanır.
+    /// </summary>
+    public static string BuildModuleRebootFingerprint(OptimizationModuleStatus module)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        if (module.DiffRows is null || module.DiffRows.Count == 0)
+            return module.State.ToString();
+
+        var parts = new string[module.DiffRows.Count];
+        for (int i = 0; i < module.DiffRows.Count; i++)
+        {
+            var r = module.DiffRows[i];
+            string src = (r.SourcePath ?? string.Empty).Trim();
+            string lbl = ModuleLocalization.TranslateCommonLabel((r.Label ?? string.Empty).Trim());
+            string cur = ModuleLocalization.TranslateCommonValue((r.CurrentValue ?? string.Empty).Trim());
+            parts[i] = $"{src}|{lbl}={cur}";
+        }
+        return $"{module.State}||{string.Join(";;", parts)}";
+    }
+
+    private void UpdateNetPendingRebootFromSnapshot(IReadOnlyList<OptimizationModuleStatus> modules)
+    {
+        if (_initialRebootFingerprints.Count == 0)
+        {
+            foreach (var m in modules)
+            {
+                if (OptimizationEngine.RequiresRebootForModule(m.Id))
+                    _initialRebootFingerprints[m.Id] = BuildModuleRebootFingerprint(m);
+            }
+            _pendingRebootModuleIds.Clear();
+            PendingReboot = false;
+            return;
+        }
+
+        _pendingRebootModuleIds.Clear();
+        foreach (var m in modules)
+        {
+            if (!OptimizationEngine.RequiresRebootForModule(m.Id))
+                continue;
+
+            string currentFp = BuildModuleRebootFingerprint(m);
+            if (_initialRebootFingerprints.TryGetValue(m.Id, out string? baselineFp))
+            {
+                if (!string.Equals(baselineFp, currentFp, StringComparison.Ordinal))
+                    _pendingRebootModuleIds.Add(m.Id);
+            }
+            else
+            {
+                _initialRebootFingerprints[m.Id] = currentFp;
+            }
+        }
+
+        PendingReboot = _pendingRebootModuleIds.Count > 0;
+    }
+
     public void SetPendingReboot(bool pendingReboot)
     {
         if (PendingReboot == pendingReboot)
             return;
         PendingReboot = pendingReboot;
+        if (!pendingReboot)
+            _pendingRebootModuleIds.Clear();
         RaiseChanged();
     }
 
@@ -397,6 +464,8 @@ public sealed class AppSession
 
     public void SetTimerResolution(TimerResolutionSnapshot snapshot)
     {
+        if (Equals(LastTimerResolution, snapshot))
+            return;
         LastTimerResolution = snapshot;
         RaiseChanged();
     }

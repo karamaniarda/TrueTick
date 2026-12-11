@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace TrueTick.Services;
 
@@ -38,6 +41,8 @@ public static class GameReadinessService
 {
     public const string ActionFixSelectedGameGpu = "fix_selected_game_gpu";
 
+    private const string CbsSessionsPendingKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\SessionsPending";
+
     public static GameReadinessReport RunLiveCheck(
         HardwareSnapshot hw,
         InstalledGameEntry? selectedGame,
@@ -45,16 +50,84 @@ public static class GameReadinessService
     {
         var sw = Stopwatch.StartNew();
         var procNames = OverlayDetector.CaptureRunningProcessNames();
-        var report = Evaluate(hw, selectedGame, procNames, elevation);
+        var wuSignal = ProbeWindowsUpdateActivity(procNames);
+        var report = Evaluate(hw, selectedGame, procNames, elevation, wuSignal);
         sw.Stop();
         return report with { ElapsedMs = sw.ElapsedMilliseconds };
+    }
+
+    /// <summary>
+    /// Admin yetkisi ve OpenProcess gerektirmeyen salt-okunur aktif Windows Update göstergelerini okur:
+    /// 1) Resmi WUA COM IUpdateInstaller.IsBusy (aktif kurulum/kaldırma sürerken true; boşta wuauserv/MoUsoCoreWorker varken false)
+    /// 2) CBS SessionsPending\Exclusive &gt; 0 (aktif paket kurulum oturumu)
+    /// 3) Gerçek aktif güncelleme kurulum süreçleri (SetupHost / WindowsUpdateBox / wusa)
+    /// </summary>
+    public static WindowsUpdateActivitySignal ProbeWindowsUpdateActivity(IEnumerable<string> runningProcessNames)
+    {
+        bool hasActiveSetupProc = OverlayDetector.IsWindowsUpdateActive(runningProcessNames);
+        bool cbsExclusive = ReadCbsExclusiveSessionActive();
+        bool installerBusy = ProbeUpdateInstallerIsBusy();
+        return new WindowsUpdateActivitySignal(installerBusy, cbsExclusive, hasActiveSetupProc);
+    }
+
+    internal static bool ReadCbsExclusiveSessionActive()
+    {
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = root.OpenSubKey(CbsSessionsPendingKey, writable: false);
+            object? val = key?.GetValue("Exclusive");
+            return val is not null && Convert.ToInt32(val) > 0;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Warn("GameReadinessService.ReadCbsExclusiveSession", ex);
+            return false;
+        }
+    }
+
+    internal static bool ProbeUpdateInstallerIsBusy()
+    {
+        object? installer = null;
+        try
+        {
+            Type? comType = Type.GetTypeFromProgID("Microsoft.Update.Installer", throwOnError: false);
+            if (comType is null)
+                return false;
+
+            installer = Activator.CreateInstance(comType);
+            if (installer is null)
+                return false;
+
+            object? busyObj = comType.InvokeMember(
+                "IsBusy",
+                BindingFlags.GetProperty,
+                binder: null,
+                target: installer,
+                args: null);
+            return busyObj is bool b && b;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Warn("GameReadinessService.ProbeUpdateInstallerIsBusy", ex);
+            return false;
+        }
+        finally
+        {
+            if (installer is not null && Marshal.IsComObject(installer))
+            {
+                try { Marshal.FinalReleaseComObject(installer); }
+                catch { }
+            }
+        }
     }
 
     public static GameReadinessReport Evaluate(
         HardwareSnapshot hw,
         InstalledGameEntry? selectedGame,
         IEnumerable<string> runningProcessNames,
-        ElevationContext? elevation = null)
+        ElevationContext? elevation = null,
+        WindowsUpdateActivitySignal? windowsUpdateSignal = null)
     {
         ArgumentNullException.ThrowIfNull(hw);
         var procList = runningProcessNames as IReadOnlyList<string> ?? runningProcessNames.ToList();
@@ -214,8 +287,8 @@ public static class GameReadinessService
                 Detail: Strings.ReadinessCloudActiveFormat(string.Join(", ", cloudApps))));
         }
 
-        // 6. Windows Update (salt-okunur)
-        bool wuActive = OverlayDetector.IsWindowsUpdateActive(procList);
+        // 6. Windows Update (salt-okunur — yalnızca doğrulanabilir aktif kurulum/oturum sinyali)
+        bool wuActive = OverlayDetector.IsWindowsUpdateActive(procList, windowsUpdateSignal);
         items.Add(new GameReadinessCheckItem(
             Key: "windows_update",
             Title: Strings.ReadinessCheckUpdateTitle,

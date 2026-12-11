@@ -567,7 +567,7 @@ public static class ModuleLocalization
         };
     }
 
-    private static string TranslateCommonLabel(string label)
+    internal static string TranslateCommonLabel(string label)
     {
         if (string.IsNullOrWhiteSpace(label)) return label;
         return label
@@ -580,7 +580,7 @@ public static class ModuleLocalization
             .Replace("Servis: ", "Service: ", StringComparison.Ordinal);
     }
 
-    private static string TranslateCommonValue(string val)
+    internal static string TranslateCommonValue(string val)
     {
         if (string.IsNullOrWhiteSpace(val)) return val;
         return val

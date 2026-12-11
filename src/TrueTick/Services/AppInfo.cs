@@ -8,7 +8,32 @@ public static class AppInfo
 
     public static string DisplayVersion => $"v{Version}";
 
+    public static string ShortDisplayVersion => FormatShortDisplayVersion(Version);
+
     public static string FullTitle => $"TrueTick {DisplayVersion}";
+
+    internal static string FormatShortDisplayVersion(string? raw)
+    {
+        string clean = StripBuildMetadata(raw).TrimStart('v', 'V');
+        if (string.IsNullOrWhiteSpace(clean))
+            return "v0.0";
+
+        // Prerelease sürümlerde (ör. 1.2.0-dev) sondaki .0 gizlenmez.
+        if (clean.Contains('-'))
+            return $"v{clean}";
+
+        string[] parts = clean.Split('.');
+        if (parts.Length == 3
+            && int.TryParse(parts[0], out _)
+            && int.TryParse(parts[1], out _)
+            && int.TryParse(parts[2], out int patch)
+            && patch == 0)
+        {
+            return $"v{parts[0]}.{parts[1]}";
+        }
+
+        return $"v{clean}";
+    }
 
     internal static string StripBuildMetadata(string? raw)
     {

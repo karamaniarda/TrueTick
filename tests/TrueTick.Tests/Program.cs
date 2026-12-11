@@ -88,6 +88,10 @@ internal static class Program
         RunTest("58. Denetim düzeltmeleri: farklı-hesap revert + JsonFileEntries, EN IsHkcuLocked uyarısı, CP857 OEM ve paket yedek çevirisi", Test58_AuditFixesCrossAccountRevertEnConflictAndOemCodePage);
         RunTest("59. Genişletilmiş gizlilik maskelemesi: SID (<SID>), 8.3 kısa DOS yolları ve farklı-hesap etkileşimli kullanıcı", Test59_ExtendedPrivacyMaskingSidShortDosAndCrossAccountUser);
         RunTest("60. Anonim kronolojik rapor adı (TT_YYMMDD_HHmm_LXXXX.md) ve yüksek bilgi verimli TR/EN tablo raporu", Test60_AnonymousReportFileNameAndHighEfficiencyTables);
+        RunTest("61. Kısa ekran sürümü biçimlendirme (1.2.0 -> v1.2, 1.2.1 -> v1.2.1, 1.2.0-dev -> v1.2.0-dev)", Test61_ShortDisplayVersionFormatting);
+        RunTest("62. GameReadinessService Windows Update sahte pozitif engeli (pasif süreçler Ok, gerçek aktif sinyal Warn)", Test62_WindowsUpdateFalsePositiveGuard);
+        RunTest("63. Başlangıç snapshot'ına göre net yeniden başlatma takibi (apply->revert, revert->apply, TR/EN sabitlik)", Test63_NetPendingRebootSnapshotTracking);
+        RunTest("64. Logo giriş katmanı + Karşılama sıralaması, ClientAreaAnimation=false atlama ve ilk sekme hazırlığı", Test64_LogoIntroWelcomeSequenceAndReducedMotion);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -2049,12 +2053,13 @@ internal static class Program
 
     private static void Test45_GameReadinessAndOverlayDetector()
     {
-        // 1. Overlay dedektörü tekilleştirme + MsMpEng (normal gerçek zamanlı koruma) yanlış alarm vermemeli
-        var procs = new[] { "Discord", "DiscordCanary", "NVIDIA Overlay", "nvsphelper64", "RTSS", "OneDrive", "TiWorker", "MsMpEng" };
+        // 1. Overlay dedektörü tekilleştirme + MsMpEng / boşta Windows Update süreçleri yanlış alarm vermemeli
+        var procs = new[] { "Discord", "DiscordCanary", "NVIDIA Overlay", "nvsphelper64", "RTSS", "OneDrive", "TiWorker", "MoUsoCoreWorker", "TrustedInstaller", "MsMpEng" };
         var overlays = OverlayDetector.DetectOverlays(procs);
         Assert(overlays.Count == 3, $"Discord + NVIDIA + RTSS = 3 benzersiz katman bekleniyordu; gerçek={overlays.Count}");
         Assert(OverlayDetector.DetectCloudSyncApps(procs).Contains("OneDrive"), "OneDrive tespit edilmeliydi.");
-        Assert(OverlayDetector.IsWindowsUpdateActive(procs), "TiWorker etkin Windows Update olarak algılanmalıydı.");
+        Assert(!OverlayDetector.IsWindowsUpdateActive(procs), "Boşta TiWorker/MoUsoCoreWorker/TrustedInstaller tek başına aktif Windows Update sayılmamalıydı.");
+        Assert(OverlayDetector.IsWindowsUpdateActive(new[] { "WindowsUpdateBox" }), "WindowsUpdateBox aktif Windows Update olarak algılanmalıydı.");
         Assert(!OverlayDetector.IsDefenderScanActive(procs), "MsMpEng tek başına aktif tarama uyarısı üretmemeliydi.");
         Assert(OverlayDetector.IsDefenderScanActive(new[] { "MpCmdRun" }), "MpCmdRun aktif Defender taraması olarak algılanmalıydı.");
 
@@ -2090,7 +2095,8 @@ internal static class Program
         var dirtyReport = GameReadinessService.Evaluate(
             hybridLaptop,
             gameUnassigned,
-            new[] { "Discord", "RadeonSoftware", "SteelSeriesGG", "RTSS", "GameOverlayUI", "OneDrive", "TiWorker", "MpCmdRun" });
+            new[] { "Discord", "RadeonSoftware", "SteelSeriesGG", "RTSS", "GameOverlayUI", "OneDrive", "MpCmdRun" },
+            windowsUpdateSignal: new WindowsUpdateActivitySignal(InstallerIsBusy: true, CbsExclusiveSessionActive: false, HasActiveSetupProcess: false));
 
         Assert(!dirtyReport.IsReady && dirtyReport.Items.Count == 7, "Sorunlu sistemde IsReady=false ve 7 kriter dönmeliydi.");
         var hzItem = dirtyReport.Items.Single(i => i.Key == "display_hz");
@@ -2101,7 +2107,7 @@ internal static class Program
         Assert(AdvisorEngine.TryParseFixHzActionKey(hzItem.ActionKey, out _), "Prizde düşük Hz için TrueTick 15 sn Hz aksiyonu sunulmalıydı.");
         Assert(gpuItem.ActionKey == GameReadinessService.ActionFixSelectedGameGpu, "Hibrit sistemde oyun GPU aksiyonu sunulmalıydı.");
         Assert(overlayItem.Status == ReadinessStatus.Info && overlayItem.ActionKey is null, "Overlay 5 süreçte bile Info kalmalı ve süreç öldürme aksiyonu ASLA sunulmamalıydı.");
-        Assert(wuItem.Status == ReadinessStatus.Warn, "Aktif Windows Update (TiWorker) Warn üretmeliydi.");
+        Assert(wuItem.Status == ReadinessStatus.Warn, "Gerçek aktif Windows Update (InstallerIsBusy=true) Warn üretmeliydi.");
         Assert(defItem.Status == ReadinessStatus.Warn && defItem.ActionKey is null, "Defender için kapatma aksiyonu ASLA sunulmamalıydı.");
 
         // 4. Pilde çalışan laptopta Hz düzeltme aksiyonu GİZLENMELİ
@@ -3259,6 +3265,279 @@ internal static class Program
             LocalizationService.SetLanguage(prevLang, persist: false);
             try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
         }
+    }
+
+    private static void Test61_ShortDisplayVersionFormatting()
+    {
+        Assert(AppInfo.FormatShortDisplayVersion("1.2.0") == "v1.2",
+            $"1.2.0 -> v1.2 olmalıydı; gerçek={AppInfo.FormatShortDisplayVersion("1.2.0")}");
+        Assert(AppInfo.FormatShortDisplayVersion("1.2.1") == "v1.2.1",
+            $"1.2.1 -> v1.2.1 olmalıydı; gerçek={AppInfo.FormatShortDisplayVersion("1.2.1")}");
+        Assert(AppInfo.FormatShortDisplayVersion("1.2.0-dev") == "v1.2.0-dev",
+            $"1.2.0-dev -> v1.2.0-dev olmalıydı; gerçek={AppInfo.FormatShortDisplayVersion("1.2.0-dev")}");
+        Assert(AppInfo.FormatShortDisplayVersion("v1.2.0+abc1234") == "v1.2",
+            $"v1.2.0+abc1234 -> v1.2 olmalıydı; gerçek={AppInfo.FormatShortDisplayVersion("v1.2.0+abc1234")}");
+        Assert(AppInfo.FormatShortDisplayVersion("2.0.0") == "v2.0",
+            $"2.0.0 -> v2.0 olmalıydı; gerçek={AppInfo.FormatShortDisplayVersion("2.0.0")}");
+
+        // Teknik sürüm 1.2.0 korunmalı, kısa sürüm üst bar için v1.2 olmalı
+        Assert(AppInfo.Version == "1.2.0", $"AppInfo.Version 1.2.0 kalmalıydı; gerçek={AppInfo.Version}");
+        Assert(AppInfo.DisplayVersion == "v1.2.0", $"AppInfo.DisplayVersion v1.2.0 kalmalıydı; gerçek={AppInfo.DisplayVersion}");
+        Assert(AppInfo.ShortDisplayVersion == "v1.2", $"AppInfo.ShortDisplayVersion v1.2 olmalıydı; gerçek={AppInfo.ShortDisplayVersion}");
+    }
+
+    private static void Test62_WindowsUpdateFalsePositiveGuard()
+    {
+        var hw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
+
+        // 1. Boşta duran wuauserv / MoUsoCoreWorker / TrustedInstaller / UsoClient / wuauclt / TiWorker süreçleri
+        //    aktif kurulum sinyali olmadan ASLA uyarı üretmemeli
+        var idleProcs = new[] { "explorer", "svchost", "MoUsoCoreWorker", "TrustedInstaller", "UsoClient", "wuauclt", "TiWorker" };
+        var passiveSignal = new WindowsUpdateActivitySignal(
+            InstallerIsBusy: false,
+            CbsExclusiveSessionActive: false,
+            HasActiveSetupProcess: false);
+
+        Assert(!OverlayDetector.IsWindowsUpdateActive(idleProcs),
+            "Boşta/pasif Windows Update süreçleri tek başına aktif sayılmamalıydı.");
+        Assert(!OverlayDetector.IsWindowsUpdateActive(idleProcs, passiveSignal),
+            "Pasif sinyal + boşta süreçlerle aktif Windows Update dönmemeliydi.");
+
+        var idleReport = GameReadinessService.Evaluate(hw, selectedGame: null, idleProcs, windowsUpdateSignal: passiveSignal);
+        var idleWu = idleReport.Items.Single(i => i.Key == "windows_update");
+        Assert(idleWu.Status == ReadinessStatus.Ok && idleReport.IsReady && idleReport.WarnCount == 0,
+            $"Boşta Windows Update süreçlerinde Ok ve IsReady=true bekleniyordu; status={idleWu.Status}, warn={idleReport.WarnCount}");
+
+        // 2. WUA Installer.IsBusy == true -> Warn
+        var busyInstallerSignal = new WindowsUpdateActivitySignal(
+            InstallerIsBusy: true,
+            CbsExclusiveSessionActive: false,
+            HasActiveSetupProcess: false);
+        var busyInstallerReport = GameReadinessService.Evaluate(hw, selectedGame: null, idleProcs, windowsUpdateSignal: busyInstallerSignal);
+        Assert(busyInstallerReport.Items.Single(i => i.Key == "windows_update").Status == ReadinessStatus.Warn
+            && !busyInstallerReport.IsReady,
+            "InstallerIsBusy=true gerçek aktif kurulum olarak Warn üretmeliydi.");
+
+        // 3. CBS Exclusive oturumu aktif -> Warn
+        var cbsActiveSignal = new WindowsUpdateActivitySignal(
+            InstallerIsBusy: false,
+            CbsExclusiveSessionActive: true,
+            HasActiveSetupProcess: false);
+        var cbsReport = GameReadinessService.Evaluate(hw, selectedGame: null, new[] { "explorer" }, windowsUpdateSignal: cbsActiveSignal);
+        Assert(cbsReport.Items.Single(i => i.Key == "windows_update").Status == ReadinessStatus.Warn
+            && !cbsReport.IsReady,
+            "CbsExclusiveSessionActive=true gerçek aktif paket kurulumu olarak Warn üretmeliydi.");
+
+        // 4. Gerçek aktif güncelleme kurulum süreci (SetupHost / WindowsUpdateBox / wusa) -> Warn
+        foreach (string activeProc in new[] { "SetupHost", "WindowsUpdateBox.exe", "wusa" })
+        {
+            Assert(OverlayDetector.IsWindowsUpdateActive(new[] { "explorer", activeProc }),
+                $"{activeProc} gerçek aktif güncelleme kurulumu olarak tanınmalıydı.");
+            var setupReport = GameReadinessService.Evaluate(hw, selectedGame: null, new[] { "explorer", activeProc });
+            Assert(setupReport.Items.Single(i => i.Key == "windows_update").Status == ReadinessStatus.Warn,
+                $"{activeProc} için Windows Update Warn üretmeliydi.");
+        }
+    }
+
+    private static void Test63_NetPendingRebootSnapshotTracking()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test63_{Guid.NewGuid():N}");
+        try
+        {
+            var bm = new BackupManager(tempDir);
+            var session = new AppSession(bm);
+            var hw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
+
+            static OptimizationModuleStatus MakeMod(string id, ModuleState state, string label, string cur, string target, string path) =>
+                new(id, id, "Sistem", "S", "E", state,
+                    state == ModuleState.Optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+                    RequiresAdmin: true,
+                    DiffRows: new[] { new SettingDiffRow(label, cur, target, path) },
+                    AffectedItems: Array.Empty<string>(),
+                    AutoRecommended: true,
+                    Tier: ModuleTier.Recommended);
+
+            // Başlangıç snapshot'ı: prio=Improvable (2), gpu=Optimal (2), mouse=Improvable (1)
+            var baselineMods = new[]
+            {
+                MakeMod(OptimizationEngine.ModWinGamePrioNet, ModuleState.Improvable, "Win32PrioritySeparation", "2", "38", @"HKLM\SYSTEM\PriorityControl"),
+                MakeMod(OptimizationEngine.ModGpuPresentationHygiene, ModuleState.Optimal, "HwSchMode", "Açık (2)", "Açık (2)", @"HKLM\SYSTEM\GraphicsDrivers"),
+                MakeMod(OptimizationEngine.ModMouseRawPrecision, ModuleState.Improvable, "MouseSpeed", "1", "0", @"HKCU\Control Panel\Mouse")
+            };
+            session.UpdateSnapshot(hw, baselineMods, recomputeSortOrder: true);
+            Assert(!session.PendingReboot && session.PendingRebootModuleIds.Count == 0,
+                "İlk taramada bekleyen yeniden başlatma false olmalıydı.");
+
+            // 1. Reboot gerektirmeyen modül (mouse) değişse bile PendingReboot false kalmalı
+            var mouseApplied = new[]
+            {
+                baselineMods[0],
+                baselineMods[1],
+                MakeMod(OptimizationEngine.ModMouseRawPrecision, ModuleState.Optimal, "MouseSpeed", "0", "0", @"HKCU\Control Panel\Mouse")
+            };
+            session.UpdateSnapshot(hw, mouseApplied, recomputeSortOrder: false);
+            Assert(!session.PendingReboot, "Reboot gerektirmeyen modül PendingReboot tetiklememeliydi.");
+
+            // 2. Apply -> Revert: prio uygulanır (PendingReboot=true), sonra başlangıç değerine geri alınır (PendingReboot=false)
+            var prioApplied = new[]
+            {
+                MakeMod(OptimizationEngine.ModWinGamePrioNet, ModuleState.Optimal, "Win32PrioritySeparation", "38", "38", @"HKLM\SYSTEM\PriorityControl"),
+                baselineMods[1],
+                mouseApplied[2]
+            };
+            session.UpdateSnapshot(hw, prioApplied, recomputeSortOrder: false);
+            Assert(session.PendingReboot && session.IsModulePendingReboot(OptimizationEngine.ModWinGamePrioNet),
+                "Reboot modülü başlangıçtan farklılaştığında PendingReboot=true olmalıydı.");
+
+            session.UpdateSnapshot(hw, new[] { baselineMods[0], baselineMods[1], mouseApplied[2] }, recomputeSortOrder: false);
+            Assert(!session.PendingReboot && session.PendingRebootModuleIds.Count == 0,
+                "Apply -> Revert ile başlangıç değerine dönülünce PendingReboot=false olmalıydı.");
+
+            // 3. Revert -> Apply (başlangıçta Optimal olan gpu modülü geri alınıp tekrar başlangıçtaki Optimal değerine döndürülür)
+            var gpuReverted = new[]
+            {
+                baselineMods[0],
+                MakeMod(OptimizationEngine.ModGpuPresentationHygiene, ModuleState.Improvable, "HwSchMode", "Kapalı (1)", "Açık (2)", @"HKLM\SYSTEM\GraphicsDrivers"),
+                mouseApplied[2]
+            };
+            session.UpdateSnapshot(hw, gpuReverted, recomputeSortOrder: false);
+            Assert(session.PendingReboot && session.IsModulePendingReboot(OptimizationEngine.ModGpuPresentationHygiene),
+                "Başlangıçta Optimal olan reboot modülü geri alındığında PendingReboot=true olmalıydı.");
+
+            // Başlangıç TR ("Açık (2)"), yeni tarama EN ("On (2)") ile dönse bile net fark = 0 -> PendingReboot=false!
+            var gpuRestoredInEn = new[]
+            {
+                baselineMods[0],
+                MakeMod(OptimizationEngine.ModGpuPresentationHygiene, ModuleState.Optimal, "HwSchMode", "On (2)", "On (2)", @"HKLM\SYSTEM\GraphicsDrivers"),
+                mouseApplied[2]
+            };
+            session.UpdateSnapshot(hw, gpuRestoredInEn, recomputeSortOrder: false);
+            Assert(!session.PendingReboot && session.PendingRebootModuleIds.Count == 0,
+                "Başlangıç değerine dönülünce (EN dilinde bile) net yeniden başlatma false olmalıydı.");
+
+            // 4. İki reboot modülü birlikte değişir -> biri geri dönünce hala true, ikisi de dönünce false
+            session.UpdateSnapshot(hw, new[] { prioApplied[0], gpuReverted[1], mouseApplied[2] }, recomputeSortOrder: false);
+            Assert(session.PendingReboot && session.PendingRebootModuleIds.Count == 2,
+                "İki reboot modülü değiştiğinde sayı 2 olmalıydı.");
+
+            session.UpdateSnapshot(hw, new[] { baselineMods[0], gpuReverted[1], mouseApplied[2] }, recomputeSortOrder: false);
+            Assert(session.PendingReboot && session.PendingRebootModuleIds.Count == 1 && session.IsModulePendingReboot(OptimizationEngine.ModGpuPresentationHygiene),
+                "Yalnızca biri geri döndüğünde kalan diğer modül nedeniyle PendingReboot=true kalmalıydı.");
+
+            session.UpdateSnapshot(hw, new[] { baselineMods[0], baselineMods[1], mouseApplied[2] }, recomputeSortOrder: false);
+            Assert(!session.PendingReboot && session.PendingRebootModuleIds.Count == 0,
+                "Tüm reboot modülleri başlangıç snapshot'ına döndüğünde PendingReboot=false olmalıydı.");
+
+            // 5. SetTimerResolution eşitlik koruması (ProofModal açıkken gereksiz Changed döngüsünü önler)
+            int timerChanges = 0;
+            session.Changed += (_, _) => timerChanges++;
+            var tSnap = TimerResolutionSnapshot.From100Ns(156250, 5000, 10000);
+            session.SetTimerResolution(tSnap);
+            session.SetTimerResolution(TimerResolutionSnapshot.From100Ns(156250, 5000, 10000));
+            Assert(timerChanges == 1, $"Aynı TimerResolutionSnapshot ikinci kez Changed tetiklememeliydi; gerçek={timerChanges}");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test64_LogoIntroWelcomeSequenceAndReducedMotion()
+    {
+        // 1. Toplam logo giriş süresi ~450–500 ms aralığında olmalı
+        int logoIntroMs = UiMotionHelper.LogoIntroTotalDurationMs;
+        Assert(logoIntroMs is >= 450 and <= 500,
+            $"Logo giriş süresi 450–500 ms aralığında olmalıydı; gerçek={logoIntroMs}");
+
+        // 2. Karşılama modalı sıralaması ve ClientAreaAnimation == false atlama planı
+        var animWithWelcome = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: true, clientAreaAnimationOverride: true);
+        Assert(animWithWelcome.ShowLogoIntro && !animWithWelcome.ShowWelcomeImmediately && animWithWelcome.DeferWelcomeUntilIntroComplete,
+            "Animasyon açıkken Karşılama modalı logo girişi tamamlanana kadar ertelenmeliydi.");
+
+        var animNoWelcome = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: false, clientAreaAnimationOverride: true);
+        Assert(animNoWelcome.ShowLogoIntro && !animNoWelcome.ShowWelcomeImmediately && !animNoWelcome.DeferWelcomeUntilIntroComplete,
+            "Karşılama gerekmeyen açılışta yalnızca logo girişi planlanmalıydı.");
+
+        var reducedWithWelcome = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: true, clientAreaAnimationOverride: false);
+        Assert(!reducedWithWelcome.ShowLogoIntro && reducedWithWelcome.ShowWelcomeImmediately && !reducedWithWelcome.DeferWelcomeUntilIntroComplete,
+            "ClientAreaAnimation=false iken logo katmanı atlanıp Karşılama doğrudan açılmalıydı.");
+
+        var reducedNoWelcome = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: false, clientAreaAnimationOverride: false);
+        Assert(!reducedNoWelcome.ShowLogoIntro && !reducedNoWelcome.ShowWelcomeImmediately && !reducedNoWelcome.DeferWelcomeUntilIntroComplete,
+            "ClientAreaAnimation=false ve karşılama yokken hiçbir katman açılmamalıydı.");
+
+        // 3. Gerçek WPF STA doğrulaması: ClientAreaAnimation=false -> katman Collapsed + IsHitTestVisible=false + onCompleted anında çalışır
+        //    ve PrepareTabEntrance Opacity=0 / Y=offset hazırlığı
+        Exception? staError = null;
+        var staThread = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                var overlay = new System.Windows.Controls.Grid
+                {
+                    Visibility = System.Windows.Visibility.Visible,
+                    IsHitTestVisible = true,
+                    Opacity = 1.0
+                };
+                var logo = new System.Windows.Controls.Image();
+                bool completed = false;
+
+                UiMotionHelper.AnimateLogoIntro(
+                    overlay,
+                    logo,
+                    onCompleted: () => completed = true,
+                    clientAreaAnimationOverride: false);
+
+                Assert(completed, "ClientAreaAnimation=false iken onCompleted hemen çağrılmalıydı.");
+                Assert(overlay.Visibility == System.Windows.Visibility.Collapsed && !overlay.IsHitTestVisible,
+                    "ClientAreaAnimation=false iken logo katmanı gizlenip tıklamaya kapalı olmalıydı.");
+
+                var tabTarget = new System.Windows.Controls.Grid { Opacity = 1.0 };
+                UiMotionHelper.PrepareTabEntrance(tabTarget, clientAreaAnimationOverride: true);
+                Assert(tabTarget.Opacity == 0.0
+                    && tabTarget.RenderTransform is System.Windows.Media.TranslateTransform tt
+                    && tt.Y == UiMotionHelper.TabTransitionOffsetY,
+                    "PrepareTabEntrance ilk render öncesi Opacity=0 ve Y offsetini hazırlamalıydı.");
+
+                UiMotionHelper.PrepareTabEntrance(tabTarget, clientAreaAnimationOverride: false);
+                Assert(tabTarget.Opacity == 1.0
+                    && tabTarget.RenderTransform is System.Windows.Media.TranslateTransform ttOff
+                    && ttOff.Y == 0.0,
+                    "ClientAreaAnimation=false iken PrepareTabEntrance anında görünür bırakmalıydı.");
+            }
+            catch (Exception ex)
+            {
+                staError = ex;
+            }
+        });
+        staThread.SetApartmentState(System.Threading.ApartmentState.STA);
+        staThread.Start();
+        staThread.Join();
+        if (staError is not null)
+            throw staError;
+
+        // 4. Statik doğrulama: SwitchLanguage sekme geçiş animasyonunu tekrar tetiklememeli
+        string? dir = AppContext.BaseDirectory;
+        string? mainWindowCs = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "TrueTick", "MainWindow.xaml.cs");
+            if (File.Exists(candidate))
+            {
+                mainWindowCs = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(mainWindowCs is not null, "MainWindow.xaml.cs bulunamadı.");
+        string mwText = File.ReadAllText(mainWindowCs!);
+        int swIdx = mwText.IndexOf("private void SwitchLanguage(", StringComparison.Ordinal);
+        Assert(swIdx >= 0, "SwitchLanguage metodu bulunamadı.");
+        int swEnd = mwText.IndexOf("}", swIdx, StringComparison.Ordinal);
+        string swBody = mwText[swIdx..swEnd];
+        Assert(!swBody.Contains("AnimateTabEntrance", StringComparison.Ordinal)
+            && !swBody.Contains("SelectTab", StringComparison.Ordinal),
+            "TR|EN dil değişimi sekme geçiş animasyonunu tetiklememeliydi.");
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

@@ -672,6 +672,28 @@
                     </StackPanel>
                 </Border>
             </Grid>
+
+            <!-- ================= AÇILIŞ LOGO GİRİŞ KATMANI (~480 ms — Pencere İçi) ================= -->
+            <Grid x:Name="LogoIntroOverlay"
+                  Grid.Row="0" Grid.RowSpan="3"
+                  Visibility="Collapsed"
+                  IsHitTestVisible="False"
+                  Background="{StaticResource BgBase}">
+                <Image x:Name="ImgLogoIntro"
+                       Source="pack://application:,,,/Assets/truetick-logo.png"
+                       Width="72"
+                       Height="72"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       RenderTransformOrigin="0.5,0.5"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       UseLayoutRounding="True"
+                       SnapsToDevicePixels="True">
+                    <Image.RenderTransform>
+                        <ScaleTransform ScaleX="0.9" ScaleY="0.9"/>
+                    </Image.RenderTransform>
+                </Image>
+            </Grid>
         </Grid>
     </Border>
 </Window>

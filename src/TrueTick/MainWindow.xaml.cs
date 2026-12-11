@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private bool _mouseRawInputActive;
     private int _mouseTestRemaining;
     private int _activeTabIndex = -1;
+    private int _tabAnimationGeneration;
     private bool _pendingRebootCloseAcknowledged;
 
     private string? _openDetailModuleId;
@@ -47,7 +48,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        TxtAppVersion.Text = AppInfo.DisplayVersion;
+        TxtAppVersion.Text = AppInfo.ShortDisplayVersion;
+        TxtAppVersion.ToolTip = AppInfo.DisplayVersion;
+
+        if (UiMotionHelper.ShouldAnimate())
+        {
+            LogoIntroOverlay.Opacity = 1.0;
+            LogoIntroOverlay.IsHitTestVisible = true;
+            LogoIntroOverlay.Visibility = Visibility.Visible;
+            ImgLogoIntro.Opacity = 0.0;
+        }
 
         _session = new AppSession();
         _session.Changed += OnSessionChanged;
@@ -168,7 +178,12 @@ public partial class MainWindow : Window
         UpdateRoleIndicator();
         UpdateLanguageToggleVisuals();
         TxtStatusLogLabel.Text = Strings.StatusLogFormat(_logLines.Count);
-        SelectTab(0);
+
+        var welcomeState = WelcomeStateService.LoadState();
+        bool shouldShowWelcome = WelcomeStateService.ShouldShowWelcome(welcomeState.LastWelcomeVersion, AppInfo.Version);
+        var introPlan = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome);
+
+        SelectTab(0, animate: !introPlan.ShowLogoIntro);
         OptimizationsViewControl.SelectTier(ModuleTier.Recommended);
         Activate();
         if (_session.Elevation.IsCrossAccountElevation)
@@ -177,14 +192,33 @@ public partial class MainWindow : Window
             ShowToast(Strings.CrossAccountHkcuLockReason, isError: false, isWarning: true);
         }
 
-        var welcomeState = WelcomeStateService.LoadState();
-        if (WelcomeStateService.ShouldShowWelcome(welcomeState.LastWelcomeVersion, AppInfo.Version))
-        {
-            WelcomeModalOverlay.Visibility = Visibility.Visible;
-            UiMotionHelper.AnimateFadeIn(WelcomeModalOverlay);
-        }
-
+        // İlk tarama logo giriş animasyonu ile paralel başlar
         SafeAsync.Run("MainWindow.OnLoaded", () => RunFullRefreshAsync(Strings.LogTriggerStartupScan), OnAsyncError, Dispatcher);
+
+        if (introPlan.ShowLogoIntro)
+        {
+            UiMotionHelper.AnimateLogoIntro(
+                LogoIntroOverlay,
+                ImgLogoIntro,
+                onCompleted: () =>
+                {
+                    if (introPlan.DeferWelcomeUntilIntroComplete)
+                        ShowWelcomeModal();
+                });
+        }
+        else
+        {
+            LogoIntroOverlay.Visibility = Visibility.Collapsed;
+            LogoIntroOverlay.IsHitTestVisible = false;
+            if (introPlan.ShowWelcomeImmediately)
+                ShowWelcomeModal();
+        }
+    }
+
+    private void ShowWelcomeModal()
+    {
+        WelcomeModalOverlay.Visibility = Visibility.Visible;
+        UiMotionHelper.AnimateFadeIn(WelcomeModalOverlay);
     }
 
     private void OnSessionChanged(object? sender, EventArgs e)
@@ -218,12 +252,26 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(_openDetailModuleId) && DetailModalOverlay.Visibility == Visibility.Visible)
             PopulateDetailModal(_openDetailModuleId);
         if (ProofModalOverlay.Visibility == Visibility.Visible)
-            PopulateProofModal();
+            PopulateProofModal(syncSessionTimer: false);
+
+        if (!_session.PendingReboot)
+        {
+            _pendingRebootCloseAcknowledged = false;
+            if (PanelPostActionBar.Visibility == Visibility.Visible && _lastPostActionRequiresReboot)
+            {
+                PanelPostActionBar.Visibility = Visibility.Collapsed;
+                BtnPostActionRestart.Visibility = Visibility.Collapsed;
+                _lastPostActionRequiresReboot = false;
+                _lastPostActionCount = 0;
+            }
+        }
+
         if (PanelPostActionBar.Visibility == Visibility.Visible && _lastPostActionCount > 0)
         {
             TxtPostActionSummary.Text = _lastPostActionRequiresReboot
                 ? Strings.PostActionRebootFormat(_lastPostActionCount)
                 : Strings.PostActionImmediateFormat(_lastPostActionCount);
+            BtnPostActionRestart.Visibility = _lastPostActionRequiresReboot ? Visibility.Visible : Visibility.Collapsed;
         }
         TxtStatusLogLabel.Text = Strings.StatusLogFormat(_logLines.Count);
     }
@@ -270,7 +318,7 @@ public partial class MainWindow : Window
         BtnTopAdminPill.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void SelectTab(int index)
+    private void SelectTab(int index, bool animate = true)
     {
         bool changed = _activeTabIndex != index;
         _activeTabIndex = index;
@@ -290,7 +338,7 @@ public partial class MainWindow : Window
         ApplyTopTabStyle(BtnTabMaintenance, index == 3);
         ApplyTopTabStyle(BtnTabBackups, index == 4);
 
-        if (changed)
+        if (changed && animate)
         {
             UIElement activeControl = index switch
             {
@@ -300,7 +348,27 @@ public partial class MainWindow : Window
                 3 => MaintenanceViewControl,
                 _ => BackupsViewControl
             };
-            UiMotionHelper.AnimateTabEntrance(activeControl);
+
+            int generation = ++_tabAnimationGeneration;
+            if (!UiMotionHelper.ShouldAnimate())
+            {
+                UiMotionHelper.AnimateTabEntrance(activeControl);
+            }
+            else
+            {
+                // İlk açılışta layout/measure maliyetinin animasyonu yutmasını önlemek için
+                // öğeyi Opacity=0 hazırlayıp Loaded önceliğinde geçişi başlat.
+                UiMotionHelper.PrepareTabEntrance(activeControl);
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+                {
+                    if (_tabAnimationGeneration == generation
+                        && _activeTabIndex == index
+                        && activeControl.Visibility == Visibility.Visible)
+                    {
+                        UiMotionHelper.AnimateTabEntrance(activeControl);
+                    }
+                });
+            }
         }
 
         if (index == 2 && !_hasScannedGames)
@@ -365,8 +433,6 @@ public partial class MainWindow : Window
     {
         _lastPostActionCount = appliedCount;
         _lastPostActionRequiresReboot = requiresReboot;
-        if (requiresReboot)
-            _session.SetPendingReboot(true);
 
         TxtPostActionSummary.Text = requiresReboot
             ? Strings.PostActionRebootFormat(appliedCount)
@@ -492,6 +558,7 @@ public partial class MainWindow : Window
         var hw = _session.Hardware;
         if (hw is null) return;
 
+        bool succeeded = false;
         await RunExclusiveMutationAsync(moduleId, isRevert: false, async () =>
         {
             var sw = Stopwatch.StartNew();
@@ -506,13 +573,16 @@ public partial class MainWindow : Window
                 res.Message,
                 res.Success);
             HandleOperationFeedback(res);
-
-            if (res.Success)
-            {
-                TriggerRecentAppliedFeedback(moduleId, isBulk: false);
-                ShowPostActionBar(1, RequiresRebootForModule(moduleId));
-            }
+            succeeded = res.Success;
         }, Strings.LogTriggerVerifyRead);
+
+        if (succeeded)
+        {
+            TriggerRecentAppliedFeedback(moduleId, isBulk: false);
+            bool netNeedsReboot = _session.PendingReboot;
+            int count = netNeedsReboot ? Math.Max(1, _session.PendingRebootModuleIds.Count) : 1;
+            ShowPostActionBar(count, netNeedsReboot);
+        }
     }
 
     private async Task RevertSingleModuleAsync(string moduleId)
@@ -520,6 +590,7 @@ public partial class MainWindow : Window
         var hw = _session.Hardware;
         if (hw is null) return;
 
+        bool succeeded = false;
         await RunExclusiveMutationAsync(moduleId, isRevert: true, async () =>
         {
             var sw = Stopwatch.StartNew();
@@ -532,7 +603,11 @@ public partial class MainWindow : Window
                 res.Message,
                 res.Success);
             HandleOperationFeedback(res);
+            succeeded = res.Success;
         }, Strings.LogTriggerVerifyRead);
+
+        if (succeeded && _session.PendingReboot)
+            ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
     }
 
     private async Task ApplyRecommendedAsync()
@@ -545,6 +620,8 @@ public partial class MainWindow : Window
             .Select(m => m.Id)
             .ToList();
 
+        bool succeeded = false;
+        int appliedCount = 0;
         await RunExclusiveMutationAsync("__bulk__", isRevert: false, async () =>
         {
             var sw = Stopwatch.StartNew();
@@ -559,12 +636,16 @@ public partial class MainWindow : Window
 
             if (res.Success && pendingIds.Count > 0)
             {
-                int appliedCount = res.ProofSummaryLines is { Count: > 0 } ? res.ProofSummaryLines.Count : pendingIds.Count;
-                bool needsReboot = pendingIds.Any(RequiresRebootForModule);
-                TriggerRecentAppliedFeedback(null, isBulk: true);
-                ShowPostActionBar(appliedCount, needsReboot);
+                succeeded = true;
+                appliedCount = res.ProofSummaryLines is { Count: > 0 } ? res.ProofSummaryLines.Count : pendingIds.Count;
             }
         }, Strings.LogTriggerBulkVerify);
+
+        if (succeeded && appliedCount > 0)
+        {
+            TriggerRecentAppliedFeedback(null, isBulk: true);
+            ShowPostActionBar(appliedCount, _session.PendingReboot);
+        }
     }
 
     private async Task RepairDriftAsync()
@@ -572,6 +653,7 @@ public partial class MainWindow : Window
         var hw = _session.Hardware;
         if (hw is null) return;
 
+        bool succeeded = false;
         await RunExclusiveMutationAsync("__drift__", isRevert: false, async () =>
         {
             var sw = Stopwatch.StartNew();
@@ -581,7 +663,11 @@ public partial class MainWindow : Window
             AppendLog(Strings.LogRepairDriftFormat(sw.ElapsedMilliseconds, res.Message));
             _session.RecordAppliedAction(Strings.StatusRepairDrift, res.Message, res.Success);
             HandleOperationFeedback(res);
+            succeeded = res.Success;
         }, Strings.LogTriggerDriftVerify);
+
+        if (succeeded && _session.PendingReboot)
+            ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
     }
 
     private void ExportProfile()
@@ -642,6 +728,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        bool succeeded = false;
         await RunExclusiveMutationAsync("__profile__", isRevert: false, async () =>
         {
             var sw = Stopwatch.StartNew();
@@ -651,7 +738,11 @@ public partial class MainWindow : Window
             AppendLog(Strings.LogProfileAppliedFormat(profile.ProfileName, sw.ElapsedMilliseconds, res.Message));
             _session.RecordAppliedAction($"{Strings.ProfileButton}: {profile.ProfileName}", res.Message, res.Success);
             HandleOperationFeedback(res);
+            succeeded = res.Success;
         }, Strings.LogTriggerProfileVerify);
+
+        if (succeeded && _session.PendingReboot)
+            ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
     }
 
     private async Task RestoreSelectedBackupAsync(BackupRowView? selected)
@@ -662,6 +753,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        bool succeeded = false;
         await RunExclusiveMutationAsync("__restore__", isRevert: true, async () =>
         {
             var sw = Stopwatch.StartNew();
@@ -674,11 +766,16 @@ public partial class MainWindow : Window
             AppendLog(Strings.LogBackupRestoredFormat(selected.ReadableModules, sw.ElapsedMilliseconds, res.Message));
             _session.RecordRevertedAction(selected.ReadableModules, res.Message, res.Success);
             HandleOperationFeedback(res);
+            succeeded = res.Success;
         }, Strings.LogTriggerBackupVerify);
+
+        if (succeeded && _session.PendingReboot)
+            ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
     }
 
     private async Task RestoreAllBackupsAsync()
     {
+        bool succeeded = false;
         await RunExclusiveMutationAsync("__restore_all__", isRevert: true, async () =>
         {
             var sw = Stopwatch.StartNew();
@@ -690,7 +787,11 @@ public partial class MainWindow : Window
             AppendLog(Strings.LogRestoreAllFormat(sw.ElapsedMilliseconds, res.Message));
             _session.RecordRevertedAction(Strings.BackupsRestoreAll, res.Message, res.Success);
             HandleOperationFeedback(res);
+            succeeded = res.Success;
         }, Strings.LogTriggerRestoreAllVerify);
+
+        if (succeeded && _session.PendingReboot)
+            ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
     }
 
     // ---- Detail Modal ----
@@ -1424,13 +1525,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void PopulateProofModal()
+    private void PopulateProofModal(bool syncSessionTimer = true)
     {
         var hw = _session.Hardware;
         if (hw is not null)
         {
             var timer = GameLabService.QueryTimerResolution();
-            _session.SetTimerResolution(timer);
+            if (syncSessionTimer)
+                _session.SetTimerResolution(timer);
             var rebar = _session.LastReBarStatus ?? ProofSnapshotService.DetectPrimaryGpuReBar(hw);
             var metrics = ProofSnapshotService.BuildDeterministicMetrics(hw, _session.GetSafeBaselineProgress(), timer, rebar);
 
@@ -1692,6 +1794,15 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (LogoIntroOverlay.Visibility == Visibility.Visible)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (WelcomeModalOverlay.Visibility == Visibility.Visible)
+            return;
+
         if (e.Key == Key.Escape)
         {
             if (DetailModalOverlay.Visibility == Visibility.Visible)

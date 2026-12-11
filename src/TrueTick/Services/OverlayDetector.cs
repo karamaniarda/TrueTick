@@ -9,6 +9,19 @@ public sealed record DetectedOverlay(
 );
 
 /// <summary>
+/// Windows Update için doğrulanabilir aktif kurulum/oturum sinyalleri.
+/// Boşta çalışan wuauserv, MoUsoCoreWorker, TrustedInstaller veya UsoClient tek başına aktif sayılmaz.
+/// </summary>
+public sealed record WindowsUpdateActivitySignal(
+    bool InstallerIsBusy,
+    bool CbsExclusiveSessionActive,
+    bool HasActiveSetupProcess
+)
+{
+    public bool IsActive => InstallerIsBusy || CbsExclusiveSessionActive || HasActiveSetupProcess;
+}
+
+/// <summary>
 /// Tamamen salt-okunur çalışan arayüz katmanı (overlay), bulut senkronizasyonu,
 /// Windows Update ve aktif Defender taraması dedektörü.
 /// OpenProcess veya süreç sonlandırma API'leri ASLA kullanılmaz.
@@ -43,13 +56,13 @@ public static class OverlayDetector
         new("Nextcloud", new[] { "nextcloud" })
     };
 
-    private static readonly HashSet<string> WindowsUpdateProcesses = new(StringComparer.OrdinalIgnoreCase)
+    // Yalnızca gerçek aktif Windows özellik/toplu güncelleme kurulum yürütücüleri.
+    // Boşta/periyodik kontrolde bekleyen MoUsoCoreWorker, TrustedInstaller, UsoClient, wuauclt veya tek başına TiWorker hariçtir.
+    private static readonly HashSet<string> WindowsUpdateSetupProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
-        "TiWorker",
-        "TrustedInstaller",
-        "UsoClient",
-        "MoUsoCoreWorker",
-        "wuauclt"
+        "SetupHost",
+        "WindowsUpdateBox",
+        "wusa"
     };
 
     private static readonly HashSet<string> DefenderActiveScanProcesses = new(StringComparer.OrdinalIgnoreCase)
@@ -125,10 +138,20 @@ public static class OverlayDetector
     {
         foreach (string name in runningProcessNames)
         {
-            if (!string.IsNullOrWhiteSpace(name) && WindowsUpdateProcesses.Contains(NormalizeProcName(name)))
+            if (!string.IsNullOrWhiteSpace(name) && WindowsUpdateSetupProcesses.Contains(NormalizeProcName(name)))
                 return true;
         }
         return false;
+    }
+
+    public static bool IsWindowsUpdateActive(
+        IEnumerable<string> runningProcessNames,
+        WindowsUpdateActivitySignal? liveSignal)
+    {
+        if (liveSignal is not null)
+            return liveSignal.IsActive || IsWindowsUpdateActive(runningProcessNames);
+
+        return IsWindowsUpdateActive(runningProcessNames);
     }
 
     public static bool IsDefenderScanActive(IEnumerable<string> runningProcessNames)
