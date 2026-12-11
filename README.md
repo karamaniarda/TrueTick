@@ -34,7 +34,7 @@ It is not a magic FPS booster. If a setting does not fit your hardware or is alr
 
 ---
 
-## What TrueTick Does NOT Do
+## What TrueTick Does Not Do
 
 * **No background service or startup agent:** Open, apply, close. Leaves no daemon, Windows service, scheduled task, or "Run at boot" entry behind. Drift checks run on-demand only when you launch the app.
 * **No network access or telemetry:** Nothing leaves your machine. Even exported Markdown reports (`TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX`) stay local, use a one-way SHA-256 anonymous hardware code, and strip `%USERPROFILE%`, usernames, 8.3 short paths, SIDs (`<SID>`), and machine names.

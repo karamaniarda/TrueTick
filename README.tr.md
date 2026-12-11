@@ -34,7 +34,7 @@ Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya s
 
 ---
 
-## TrueTick Ne YAPMAZ?
+## TrueTick Ne Yapmaz?
 
 * **Arka plan servisi veya başlangıç ajanı bırakmaz:** Aç, uygula, kapat. Pencere kapandığında çalışan daemon, Windows servisi, zamanlanmış görev veya başlangıç kaydı kalmaz; drift (sürüklenme) kontrolü yalnızca siz uygulamayı açtığınızda yapılır.
 * **Ağ bağlantısı ve telemetri yoktur:** Makinenizden dışarı veri çıkmaz. Dışa aktarılan Markdown raporları (`TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX`) yerelde kalır, tek yönlü SHA-256 anonim donanım kodu kullanır ve `%USERPROFILE%`, kullanıcı adları, 8.3 kısa yollar, Windows SID dizeleri (`<SID>`) ile bilgisayar adını temizler.
@@ -114,7 +114,7 @@ Arayüzden gizlilik temiz `.truetick.json` profilleri dışa/içe aktarabilir (y
 
 ---
 
-## Derleme ve Test (70/70 PASS)
+## Derleme ve Test
 
 Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
 
