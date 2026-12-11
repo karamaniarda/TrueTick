@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build-and-test:
@@ -64,6 +66,12 @@ jobs:
           $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash
           "$hash  TrueTick.exe" | Set-Content -Encoding ASCII dist/release/TrueTick.exe.sha256
           Write-Host "SHA-256: $hash"
+
+      - name: Generate Build Provenance Attestation
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/release/TrueTick.exe
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')

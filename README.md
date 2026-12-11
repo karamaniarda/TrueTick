@@ -3,7 +3,7 @@
 [![CI & Release](https://github.com/karamaniarda/TrueTick/actions/workflows/ci-release.yml/badge.svg)](https://github.com/karamaniarda/TrueTick/actions/workflows/ci-release.yml)
 [![Latest Release](https://img.shields.io/github/v/release/karamaniarda/TrueTick)](https://github.com/karamaniarda/TrueTick/releases/latest)
 ![.NET 10 / Windows 11](https://img.shields.io/badge/.NET_10-Windows_11_x64-512BD4)
-[![MIT License](https://img.shields.io/badge/License-MIT-10E593.svg)](LICENSE)
+[![GPLv3 License](https://img.shields.io/badge/License-GPLv3-10E593.svg)](LICENSE)
 
 [English](README.md) · [Türkçe](README.tr.md)
 
@@ -135,4 +135,4 @@ Get-FileHash .\TrueTick.exe -Algorithm SHA256
 
 ## License
 
-[MIT](LICENSE)
+[GNU General Public License v3.0 (GPLv3)](LICENSE)
