@@ -299,8 +299,8 @@ internal static class ViewPresentationHelper
                     ? "Excluded from the automatic package on dual-CCD X3D CPUs where core parking depends on Game Bar integration."
                     : "Çift CCD Ryzen X3D çekirdek parkı Game Bar entegrasyonuna bağlı olduğundan otomatik paketten çıkarıldı.",
                 OptimizationEngine.ModGpuPresentationHygiene => en
-                    ? "Excluded from the automatic package because discrete GPU VRAM is below threshold or only integrated graphics is present."
-                    : "Harici GPU VRAM kapasitesi eşik altında veya yalnızca dahili grafik bulunduğundan otomatik paketten çıkarıldı.",
+                    ? "Excluded from the automatic package because discrete GPU VRAM is below 6 GB or only integrated graphics is present. Applying HAGS manually on low-VRAM hardware may increase memory pressure and requires a restart."
+                    : "Harici GPU VRAM kapasitesi 6 GB eşiğinin altında veya yalnızca dahili grafik bulunduğundan otomatik paketten çıkarıldı. Düşük VRAM'li donanımda HAGS elle uygulanırsa bellek baskısı artabilir (yeniden başlatma gerekir).",
                 _ => en
                     ? "Excluded from the automatic package due to hardware or software compatibility; review the note below before applying manually."
                     : "Donanım veya yazılım uyumluluğu nedeniyle otomatik pakete dahil edilmedi; aşağıdaki uyarıyı dikkate alarak isterseniz tekil uygulayabilirsiniz."

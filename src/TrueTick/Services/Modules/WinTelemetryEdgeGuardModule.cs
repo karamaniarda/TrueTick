@@ -72,7 +72,7 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
             AffectedItems: Array.Empty<string>(),
             AutoRecommended: false,
             Tier: Tier,
-            TradeoffNote: "Ne zaman açmalı: Arka plan ağ/RAM yükünü azaltmak isteyenler için güvenlidir. Microsoft Edge'in hızlı başlangıç ön yüklemesini kapatır.",
+            TradeoffNote: "Ne zaman açmalı: Arka plan ağ/RAM yükünü azaltmak isteyenler için güvenlidir. Microsoft Edge'in hızlı başlangıç ön yüklemesini kapatır. Resmi HKLM grup politikası kullanıldığı için Windows Ayarları veya Edge içinde 'kuruluşunuz tarafından yönetiliyor' bandı görülebilir; geri alınca kaybolur.",
             IconGlyph: IconGlyph);
     }
 
@@ -145,9 +145,10 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
             ModuleHelpers.DeleteRegValue("HKLM", DeliveryOptKey, "DODownloadMode");
             ModuleHelpers.DeleteRegValue("HKLM", EdgePolicyKey, "StartupBoostEnabled");
             ModuleHelpers.DeleteRegValue("HKLM", EdgePolicyKey, "BackgroundModeEnabled");
+            string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
             return new OperationResult(
                 true,
-                ModuleHelpers.T("Telemetri, P2P ve Edge politika kayıtları temizlendi (Windows 11 varsayılanı).", "Telemetry, P2P, and Edge policy entries removed (Windows 11 default)."));
+                ModuleHelpers.T($"Telemetri, P2P ve Edge politika kayıtları temizlendi ({winLabel} varsayılanı).", $"Telemetry, P2P, and Edge policy entries removed ({winLabel} default)."));
         }
         catch (Exception ex)
         {

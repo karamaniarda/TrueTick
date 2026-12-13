@@ -17,14 +17,15 @@ public sealed record GpuDeviceInfo(
     string ClassSubKey = "",
     string PciInstanceId = "",
     int PcieCurrentLinkWidth = 0,
-    int PcieMaxLinkWidth = 0
+    int PcieMaxLinkWidth = 0,
+    long? MaxBarMemoryMb = null
 )
 {
     public double VramGb => VramBytes > 0 ? Math.Round(VramBytes / (1024.0 * 1024.0 * 1024.0), 1) : 0;
 
     public string Summary => string.IsNullOrWhiteSpace(DriverVersion)
         ? Name.Trim()
-        : $"{Name.Trim()}  (v{DriverVersion.Trim()})";
+        : $"{Name.Trim()} (v{DriverVersion.Trim()})";
 }
 
 public sealed record MemorySnapshot(
@@ -34,7 +35,8 @@ public sealed record MemorySnapshot(
     int PopulatedSlots,
     int TotalSlots,
     int SpeedMTs,
-    double InstalledGb = 0
+    double InstalledGb = 0,
+    bool IsLpddrOrSoldered = false
 )
 {
     private static readonly System.Globalization.CultureInfo TrCulture =
@@ -71,8 +73,12 @@ public sealed record StorageSnapshot(
 public sealed record OsUptimeSnapshot(
     string WindowsVersionLabel,
     TimeSpan Uptime,
-    string UptimeFormatted
-);
+    string UptimeFormatted,
+    int BuildNumber = 0
+)
+{
+    public bool IsWindows11 => BuildNumber == 0 || BuildNumber >= 22000;
+}
 
 public sealed record NetworkSnapshot(
     bool IsConnected,
@@ -154,6 +160,7 @@ public sealed record HardwareSnapshot(
 {
     public IReadOnlyList<string> OemSuites => DetectedOemSuites ?? Array.Empty<string>();
     public IReadOnlyList<string> AudioSuites => DetectedAudioSuites ?? Array.Empty<string>();
+    public bool IsDualCcdX3D => HardwareProbe.IsDualCcdRyzenX3D(CpuName);
 }
 
 public sealed record CpuRamStepResult(
@@ -222,6 +229,19 @@ public static class HardwareProbe
     private const uint OPEN_EXISTING = 3;
     private const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
     private const uint CM_LOCATE_DEVNODE_NORMAL = 0x00000000;
+    private const uint AllocLogConf = 0x00000002;
+    private const uint ResTypeMem = 0x00000001;
+    private const uint ResTypeMemLarge = 0x00000007;
+
+    private static readonly Regex DualCcdX3DRegex = new(
+        @"\b(?:7900|7950|9900|9950)\s*X3D\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static bool IsDualCcdRyzenX3D(string? cpuName)
+        => !string.IsNullOrWhiteSpace(cpuName) && DualCcdX3DRegex.IsMatch(cpuName);
+
+    internal static bool IsReBarEligibleDiscreteGpu(GpuDeviceInfo gpu)
+        => IsDiscreteGpuName(gpu.Name) && !IsIntegratedGpuName(gpu.Name) && gpu.VramGb >= 5.5;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct STORAGE_PROPERTY_QUERY
@@ -489,6 +509,24 @@ public static class HardwareProbe
         ref uint propertyBufferSize,
         uint ulFlags);
 
+    [DllImport("cfgmgr32.dll")]
+    private static extern int CM_Get_First_Log_Conf(out IntPtr plcLogConf, uint dnDevInst, uint ulFlags);
+
+    [DllImport("cfgmgr32.dll")]
+    private static extern int CM_Get_Next_Res_Des(out IntPtr prdResDes, IntPtr rdResDes, uint forResource, out uint pResourceId, uint ulFlags);
+
+    [DllImport("cfgmgr32.dll")]
+    private static extern int CM_Get_Res_Des_Data_Size(out uint pulSize, IntPtr rdResDes, uint ulFlags);
+
+    [DllImport("cfgmgr32.dll")]
+    private static extern int CM_Get_Res_Des_Data(IntPtr rdResDes, [Out] byte[] buffer, uint bufferLen, uint ulFlags);
+
+    [DllImport("cfgmgr32.dll")]
+    private static extern int CM_Free_Res_Des_Handle(IntPtr rdResDes);
+
+    [DllImport("cfgmgr32.dll")]
+    private static extern int CM_Free_Log_Conf_Handle(IntPtr lcLogConf);
+
     public static HardwareSnapshot Probe()
     {
         var sw = Stopwatch.StartNew();
@@ -742,7 +780,7 @@ public static class HardwareProbe
             if (!string.IsNullOrWhiteSpace(raw)) return raw.Trim();
         }
         catch { }
-        return "Bilinmeyen İşlemci";
+        return LocalizationService.IsEnglish ? "Unknown Processor" : "Bilinmeyen İşlemci";
     }
 
     private static MemorySnapshot ReadMemory()
@@ -764,93 +802,26 @@ public static class HardwareProbe
         }
         catch { }
 
-        var (populated, totalSlots, speed, installedGb) = ReadSmbiosType17();
-        return new MemorySnapshot(totalGb, usedGb, pct, populated, totalSlots, speed, installedGb);
+        var (populated, totalSlots, speed, installedGb, isLpddrOrSoldered) = ReadSmbiosType17();
+        return new MemorySnapshot(totalGb, usedGb, pct, populated, totalSlots, speed, installedGb, isLpddrOrSoldered);
     }
 
-    private static (int PopulatedSlots, int TotalSlots, int SpeedMTs, double InstalledGb) ReadSmbiosType17()
+    private static (int PopulatedSlots, int TotalSlots, int SpeedMTs, double InstalledGb, bool IsLpddrOrSoldered) ReadSmbiosType17()
     {
         try
         {
             uint size = GetSystemFirmwareTable(FIRMWARE_TABLE_RSMB, 0, IntPtr.Zero, 0);
-            if (size < 16 || size > 4 * 1024 * 1024) return (0, 0, 0, 0);
+            if (size < 16 || size > 4 * 1024 * 1024) return (0, 0, 0, 0, false);
 
             IntPtr ptr = Marshal.AllocHGlobal((int)size);
             try
             {
                 uint read = GetSystemFirmwareTable(FIRMWARE_TABLE_RSMB, 0, ptr, size);
-                if (read < 16 || read > size) return (0, 0, 0, 0);
+                if (read < 16 || read > size) return (0, 0, 0, 0, false);
 
                 byte[] buf = new byte[read];
                 Marshal.Copy(ptr, buf, 0, (int)read);
-
-                int populated = 0;
-                int totalSlots = 0;
-                int maxSpeed = 0;
-                double installedMb = 0;
-
-                int ofs = 8; // RawSMBIOSData header = 8 bytes
-                while (ofs + 4 < buf.Length)
-                {
-                    byte type = buf[ofs];
-                    byte len = buf[ofs + 1];
-                    if (len < 4 || ofs + len > buf.Length) break;
-
-                    if (type == 17) // Memory Device
-                    {
-                        totalSlots++;
-                        if (len >= 0x0E)
-                        {
-                            ushort szField = BitConverter.ToUInt16(buf, ofs + 0x0C);
-                            double moduleMb = 0;
-                            if (szField == 0x7FFF && len >= 0x20 && ofs + 0x20 <= buf.Length)
-                            {
-                                uint extMb = BitConverter.ToUInt32(buf, ofs + 0x1C);
-                                if (extMb > 0 && extMb < 1024u * 1024u * 16u)
-                                    moduleMb = extMb;
-                            }
-                            else if (szField > 0 && szField != 0xFFFF)
-                            {
-                                bool isKb = (szField & 0x8000) != 0;
-                                int mag = szField & 0x7FFF;
-                                moduleMb = isKb ? mag / 1024.0 : mag;
-                            }
-
-                            if (moduleMb > 0)
-                            {
-                                populated++;
-                                installedMb += moduleMb;
-
-                                int nominal = (len >= 0x17 && ofs + 0x17 <= buf.Length)
-                                    ? BitConverter.ToUInt16(buf, ofs + 0x15)
-                                    : 0;
-                                int configured = (len >= 0x22 && ofs + 0x22 <= buf.Length)
-                                    ? BitConverter.ToUInt16(buf, ofs + 0x20)
-                                    : 0;
-
-                                if (nominal == 0xFFFF && len >= 0x58 && ofs + 0x58 <= buf.Length)
-                                    nominal = (int)BitConverter.ToUInt32(buf, ofs + 0x54);
-                                if (configured == 0xFFFF && len >= 0x5C && ofs + 0x5C <= buf.Length)
-                                    configured = (int)BitConverter.ToUInt32(buf, ofs + 0x58);
-
-                                int spd = (configured > 200 && configured < 30000)
-                                    ? configured
-                                    : (nominal > 200 && nominal < 30000 ? nominal : 0);
-
-                                if (spd > maxSpeed) maxSpeed = spd;
-                            }
-                        }
-                    }
-
-                    // Advance past formatted struct + double-null-terminated string table
-                    ofs += len;
-                    while (ofs + 1 < buf.Length && !(buf[ofs] == 0 && buf[ofs + 1] == 0))
-                        ofs++;
-                    ofs += 2;
-                }
-
-                double installedGb = installedMb > 0 ? Math.Round(installedMb / 1024.0, 1) : 0;
-                return (populated, totalSlots, maxSpeed, installedGb);
+                return ParseSmbiosType17Table(buf);
             }
             finally
             {
@@ -859,8 +830,98 @@ public static class HardwareProbe
         }
         catch
         {
-            return (0, 0, 0, 0);
+            return (0, 0, 0, 0, false);
         }
+    }
+
+    internal static (int PopulatedSlots, int TotalSlots, int SpeedMTs, double InstalledGb, bool IsLpddrOrSoldered) ParseSmbiosType17Table(byte[] buf)
+    {
+        if (buf is null || buf.Length < 12)
+            return (0, 0, 0, 0, false);
+
+        int populated = 0;
+        int totalSlots = 0;
+        int maxSpeed = 0;
+        double installedMb = 0;
+        bool isLpddrOrSoldered = false;
+
+        int ofs = 8; // RawSMBIOSData header = 8 bytes
+        while (ofs + 4 < buf.Length)
+        {
+            byte type = buf[ofs];
+            byte len = buf[ofs + 1];
+            if (len < 4 || ofs + len > buf.Length) break;
+
+            if (type == 17) // Memory Device
+            {
+                byte formFactor = (len >= 0x0F && ofs + 0x0E < buf.Length) ? buf[ofs + 0x0E] : (byte)0;
+                byte memoryType = (len >= 0x13 && ofs + 0x12 < buf.Length) ? buf[ofs + 0x12] : (byte)0;
+
+                bool entrySolderedFormFactor = formFactor is 0x0B or 0x10; // Row of chips / Die
+                bool entryLpddrType = memoryType is 0x1B or 0x1C or 0x1D or 0x1E or 0x23; // LPDDR1..5
+                bool entryUpgradeableSlot = formFactor is 0x09 or 0x0D; // DIMM / SODIMM
+
+                double moduleMb = 0;
+                if (len >= 0x0E && ofs + 0x0E <= buf.Length)
+                {
+                    ushort szField = BitConverter.ToUInt16(buf, ofs + 0x0C);
+                    if (szField == 0x7FFF && len >= 0x20 && ofs + 0x20 <= buf.Length)
+                    {
+                        uint extMb = BitConverter.ToUInt32(buf, ofs + 0x1C);
+                        if (extMb > 0 && extMb < 1024u * 1024u * 16u)
+                            moduleMb = extMb;
+                    }
+                    else if (szField > 0 && szField != 0xFFFF)
+                    {
+                        bool isKb = (szField & 0x8000) != 0;
+                        int mag = szField & 0x7FFF;
+                        moduleMb = isKb ? mag / 1024.0 : mag;
+                    }
+                }
+
+                if (moduleMb > 0)
+                {
+                    populated++;
+                    totalSlots++;
+                    installedMb += moduleMb;
+
+                    if (entrySolderedFormFactor || entryLpddrType)
+                        isLpddrOrSoldered = true;
+
+                    int nominal = (len >= 0x17 && ofs + 0x17 <= buf.Length)
+                        ? BitConverter.ToUInt16(buf, ofs + 0x15)
+                        : 0;
+                    int configured = (len >= 0x22 && ofs + 0x22 <= buf.Length)
+                        ? BitConverter.ToUInt16(buf, ofs + 0x20)
+                        : 0;
+
+                    if (nominal == 0xFFFF && len >= 0x58 && ofs + 0x58 <= buf.Length)
+                        nominal = (int)BitConverter.ToUInt32(buf, ofs + 0x54);
+                    if (configured == 0xFFFF && len >= 0x5C && ofs + 0x5C <= buf.Length)
+                        configured = (int)BitConverter.ToUInt32(buf, ofs + 0x58);
+
+                    int spd = (configured > 200 && configured < 30000)
+                        ? configured
+                        : (nominal > 200 && nominal < 30000 ? nominal : 0);
+
+                    if (spd > maxSpeed) maxSpeed = spd;
+                }
+                else if (entryUpgradeableSlot)
+                {
+                    // Yalnızca gerçek fiziksel DIMM/SODIMM boş yuvalarını say; Size=0 yer tutucularını hariç tut
+                    totalSlots++;
+                }
+            }
+
+            // Advance past formatted struct + double-null-terminated string table
+            ofs += len;
+            while (ofs + 1 < buf.Length && !(buf[ofs] == 0 && buf[ofs + 1] == 0))
+                ofs++;
+            ofs += 2;
+        }
+
+        double installedGb = installedMb > 0 ? Math.Round(installedMb / 1024.0, 1) : 0;
+        return (populated, totalSlots, maxSpeed, installedGb, isLpddrOrSoldered);
     }
 
     internal sealed record CpuTopology(
@@ -1084,6 +1145,69 @@ public static class HardwareProbe
         return 0;
     }
 
+    internal static long? TryQueryMaxPciMemoryRangeMb(string pnpInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(pnpInstanceId)
+            || !pnpInstanceId.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        IntPtr logConf = IntPtr.Zero;
+        IntPtr current = IntPtr.Zero;
+        try
+        {
+            if (CM_Locate_DevNodeW(out uint devInst, pnpInstanceId, CM_LOCATE_DEVNODE_NORMAL) != 0)
+                return null;
+
+            if (CM_Get_First_Log_Conf(out logConf, devInst, AllocLogConf) != 0 || logConf == IntPtr.Zero)
+                return null;
+
+            current = logConf;
+            long maxMb = 0;
+
+            while (CM_Get_Next_Res_Des(out IntPtr next, current, 0, out uint resId, 0) == 0)
+            {
+                if (current != logConf)
+                    CM_Free_Res_Des_Handle(current);
+                current = next;
+
+                uint resType = resId & 0x1Fu;
+                if (resType != ResTypeMem && resType != ResTypeMemLarge)
+                    continue;
+
+                if (CM_Get_Res_Des_Data_Size(out uint size, current, 0) != 0 || size < 24)
+                    continue;
+
+                var buffer = new byte[size];
+                if (CM_Get_Res_Des_Data(current, buffer, size, 0) != 0)
+                    continue;
+
+                // MEM_DES / MEM_LARGE_DES başlığında offset 8 = Alloc_Base (ulong), offset 16 = Alloc_End (ulong)
+                ulong start = BitConverter.ToUInt64(buffer, 8);
+                ulong end = BitConverter.ToUInt64(buffer, 16);
+                if (end > start)
+                {
+                    ulong lengthBytes = (end - start) + 1;
+                    long mb = (long)(lengthBytes / (1024UL * 1024UL));
+                    if (mb > maxMb) maxMb = mb;
+                }
+            }
+
+            return maxMb > 0 ? maxMb : null;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Debug("HardwareProbe.QueryReBar", ex, pnpInstanceId);
+            return null;
+        }
+        finally
+        {
+            if (current != IntPtr.Zero && current != logConf)
+                try { CM_Free_Res_Des_Handle(current); } catch { }
+            if (logConf != IntPtr.Zero)
+                try { CM_Free_Log_Conf_Handle(logConf); } catch { }
+        }
+    }
+
     private static IReadOnlyList<GpuDeviceInfo> ReadGpuDevices()
     {
         var list = new List<GpuDeviceInfo>();
@@ -1111,9 +1235,11 @@ public static class HardwareProbe
                     string dateFormatted = FormatDriverDate(dateRaw);
                     long vramBytes = ReadGpuVramBytes(devKey);
                     string pciId = activeSubKeys.TryGetValue(subName, out string? pid) ? pid : string.Empty;
-                    var (curWidth, maxWidth) = IsDiscreteGpuName(desc) ? ReadPciLinkWidth(pciId) : (0, 0);
+                    bool isDiscrete = IsDiscreteGpuName(desc) && !IsIntegratedGpuName(desc);
+                    var (curWidth, maxWidth) = isDiscrete ? ReadPciLinkWidth(pciId) : (0, 0);
+                    long? maxBarMb = isDiscrete ? TryQueryMaxPciMemoryRangeMb(pciId) : null;
 
-                    list.Add(new GpuDeviceInfo(desc, ver, dateFormatted, vramBytes, subName, pciId, curWidth, maxWidth));
+                    list.Add(new GpuDeviceInfo(desc, ver, dateFormatted, vramBytes, subName, pciId, curWidth, maxWidth, maxBarMb));
                 }
                 catch { }
             }
@@ -1274,7 +1400,7 @@ public static class HardwareProbe
         }
         catch { }
 
-        string model = "Sistem Diski (C:)";
+        string model = LocalizationService.IsEnglish ? "System Drive (C:)" : "Sistem Diski (C:)";
         string iface = "SSD/Disk";
         bool isSsdConfirmed = false;
         bool isNvmeConfirmed = false;
@@ -1446,6 +1572,7 @@ public static class HardwareProbe
     private static OsUptimeSnapshot ReadOsAndUptime()
     {
         string osLabel = "Windows";
+        int buildNumber = 0;
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
@@ -1453,8 +1580,12 @@ public static class HardwareProbe
             string displayVer = key?.GetValue("DisplayVersion")?.ToString()?.Trim() ?? string.Empty;
             string buildStr = key?.GetValue("CurrentBuildNumber")?.ToString()?.Trim() ?? string.Empty;
 
-            if (int.TryParse(buildStr, out int buildNum) && buildNum >= 22000 && product.Contains("Windows 10"))
-                product = product.Replace("Windows 10", "Windows 11");
+            if (int.TryParse(buildStr, out int buildNum))
+            {
+                buildNumber = buildNum;
+                if (buildNum >= 22000 && product.Contains("Windows 10"))
+                    product = product.Replace("Windows 10", "Windows 11");
+            }
 
             osLabel = string.IsNullOrWhiteSpace(displayVer)
                 ? (string.IsNullOrWhiteSpace(buildStr) ? product : $"{product} (Build {buildStr})")
@@ -1467,7 +1598,7 @@ public static class HardwareProbe
             ? $"{uptime.Days} gün {uptime.Hours} sa {uptime.Minutes} dk"
             : (uptime.Hours > 0 ? $"{uptime.Hours} sa {uptime.Minutes} dk" : $"{uptime.Minutes} dk");
 
-        return new OsUptimeSnapshot(osLabel, uptime, formatted);
+        return new OsUptimeSnapshot(osLabel, uptime, formatted, buildNumber);
     }
 
     private static readonly string[] VirtualNetworkKeywords =
@@ -1567,13 +1698,17 @@ public static class HardwareProbe
                     ? $"{active.SpeedBps / 1_000_000_000.0:0.#} Gbps"
                     : active.SpeedBps >= 1_000_000
                         ? $"{active.SpeedBps / 1_000_000.0:0.#} Mbps"
-                        : "Aktif";
+                        : (LocalizationService.IsEnglish ? "Active" : "Aktif");
                 string classSub = FindNetworkAdapterClassSubKey(active.Id);
                 return new NetworkSnapshot(true, type, active.Description, speed, active.Id, classSub, active.SpeedBps);
             }
         }
         catch { }
-        return new NetworkSnapshot(false, "Bağlı değil", "Aktif ağ yok", "—");
+        return new NetworkSnapshot(
+            false,
+            LocalizationService.IsEnglish ? "Disconnected" : "Bağlı değil",
+            LocalizationService.IsEnglish ? "No active network" : "Aktif ağ yok",
+            "—");
     }
 
     private static int ReadStartupAppCount()
@@ -1698,7 +1833,7 @@ public static class HardwareProbe
                     || IsInternalDisplayTechnology(paths[i].targetInfo.outputTechnology);
                 string friendly = tgtName.monitorFriendlyDeviceName?.Trim().TrimEnd('\0').Trim() ?? string.Empty;
                 if (isInternal && IsGenericMonitorName(friendly))
-                    friendly = "Dahili Ekran";
+                    friendly = LocalizationService.IsEnglish ? "Internal Display" : "Dahili Ekran";
 
                 string gdiDev = srcName.viewGdiDeviceName.Trim().TrimEnd('\0').Trim();
                 map[gdiDev] = (friendly, isInternal);
@@ -1763,12 +1898,12 @@ public static class HardwareProbe
                     {
                         string monStr = mon.DeviceString.Trim();
                         if (isInternal && IsGenericMonitorName(monStr))
-                            monStr = "Dahili Ekran";
+                            monStr = LocalizationService.IsEnglish ? "Internal Display" : "Dahili Ekran";
                         monFriendly = $"{shortDev} ({monStr})";
                     }
                     else if (isInternal)
                     {
-                        monFriendly = $"{shortDev} (Dahili Ekran)";
+                        monFriendly = $"{shortDev} ({(LocalizationService.IsEnglish ? "Internal Display" : "Dahili Ekran")})";
                     }
                 }
 
@@ -1804,11 +1939,11 @@ public static class HardwareProbe
                 var gm = Regex.Match(output, @"[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}");
                 string afterGuid = gm.Success ? output[(gm.Index + gm.Length)..] : output;
                 var nm = Regex.Match(afterGuid, @"\(([^)]+)\)");
-                return (gm.Success ? gm.Value : string.Empty, nm.Success ? nm.Groups[1].Value.Trim() : "Bilinmiyor");
+                return (gm.Success ? gm.Value : string.Empty, nm.Success ? nm.Groups[1].Value.Trim() : (LocalizationService.IsEnglish ? "Unknown" : "Bilinmiyor"));
             }
         }
         catch { }
-        return (string.Empty, "Okunamadı");
+        return (string.Empty, LocalizationService.IsEnglish ? "Unavailable" : "Okunamadı");
     }
 
     private static bool ReadTrimEnabled()
@@ -1904,20 +2039,32 @@ public static class HardwareProbe
                 ActionKey: "open_display"));
         }
 
-        // 3. Win11 ActiveOverlayAcPowerScheme Efficiency Lock
+        // 3. ActiveOverlayAcPowerScheme Efficiency Lock
         if (PowerNative.IsEfficiencyOverlayLocked(hw.ActiveOverlayAcPowerScheme))
         {
-            list.Add(new SmartFindingRecord(
-                Key: "power_overlay_efficiency_lock",
-                Severity: "Warn",
-                Title: "Windows 11 prizde \"En İyi Güç Verimliliği\" katmanında kilitli",
-                Detail: "ActiveOverlayAcPowerScheme verimlilik kilidi işlemci EPP ve anlık frekans tepkisini bastırabilir. Hibrit CPU EPP modülü uygulandığında Dengeli (00000000) katmanı ile hizalanır.",
-                ActionLabel: "Optimizasyonlara Git",
-                ActionKey: "go_optimizations"));
+            string winName = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
+            if (hw.IsHetero)
+            {
+                list.Add(new SmartFindingRecord(
+                    Key: "power_overlay_efficiency_lock",
+                    Severity: "Warn",
+                    Title: $"{winName} prizde \"En İyi Güç Verimliliği\" katmanında kilitli",
+                    Detail: "ActiveOverlayAcPowerScheme verimlilik kilidi işlemci EPP ve anlık frekans tepkisini bastırabilir. Hibrit CPU EPP modülü uygulandığında Dengeli (00000000) katmanı ile hizalanır.",
+                    ActionLabel: "Optimizasyonlara Git",
+                    ActionKey: "go_optimizations"));
+            }
+            else
+            {
+                list.Add(new SmartFindingRecord(
+                    Key: "power_overlay_efficiency_lock",
+                    Severity: "Warn",
+                    Title: $"{winName} prizde \"En İyi Güç Verimliliği\" katmanında kilitli",
+                    Detail: "ActiveOverlayAcPowerScheme verimlilik kilidi işlemci anlık frekans tepkisini bastırabilir. Windows Ayarlar > Sistem > Güç > Güç modu üzerinden 'Dengeli' veya 'En İyi Performans' seçin."));
+            }
         }
 
-        // 4. Single-Channel RAM + High Idle RAM (>=75%) + 16 GB APU/UMA pressure
-        if (hw.Memory.TotalSlots >= 2 && hw.Memory.PopulatedSlots == 1)
+        // 4. Single-Channel RAM (excluding LPDDR / soldered memory) + High Idle RAM (>=75%) + 16 GB APU/UMA pressure
+        if (!hw.Memory.IsLpddrOrSoldered && hw.Memory.TotalSlots >= 2 && hw.Memory.PopulatedSlots == 1)
         {
             list.Add(new SmartFindingRecord(
                 Key: "ram_single_channel",
@@ -1990,6 +2137,20 @@ public static class HardwareProbe
                     Severity: "Warn",
                     Title: $"PCIe hat genişliği düşüşü: {gpu.Name} (x{gpu.PcieCurrentLinkWidth} / x{gpu.PcieMaxLinkWidth})",
                     Detail: $"Ekran kartı maksimum x{gpu.PcieMaxLinkWidth} hat yerine x{gpu.PcieCurrentLinkWidth} ile bağlı. Boşta hız düşüşünden bağımsız fiziksel hat genişliği daralması mevcut; yuva veya BIOS ayarı kontrol edilebilir."));
+            }
+        }
+
+        // 7b. Resizable BAR (ReBAR) disabled on >= 6 GB discrete dGPU (excludes iGPU / APU)
+        foreach (var gpu in hw.GpuDevices)
+        {
+            if (IsReBarEligibleDiscreteGpu(gpu) && gpu.MaxBarMemoryMb is > 0 and <= 256)
+            {
+                list.Add(new SmartFindingRecord(
+                    Key: "rebar_disabled",
+                    Severity: "Info",
+                    Title: $"ReBAR: Kapalı ({gpu.MaxBarMemoryMb.Value} MB BAR)",
+                    Detail: $"{gpu.Name.Trim()} için Resizable BAR kapalı görünüyor ({gpu.MaxBarMemoryMb.Value} MB PCIe BAR). Anakart BIOS üzerinden Above 4G Decoding ve ReBAR etkinleştirilebilir."));
+                break;
             }
         }
 

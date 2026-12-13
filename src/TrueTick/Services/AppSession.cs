@@ -186,6 +186,51 @@ public sealed class AppSession
         }
     }
 
+    public void AppendOrFoldSessionLogLine(string baseMessage, DateTime timestamp)
+    {
+        if (string.IsNullOrWhiteSpace(baseMessage)) return;
+        lock (_historySync)
+        {
+            AppendOrFoldLogLineCore(_sessionLogLines, baseMessage, timestamp, 300);
+        }
+    }
+
+    internal static bool AppendOrFoldLogLineCore(IList<string> lines, string baseMessage, DateTime timestamp, int maxLines = 300)
+    {
+        string prefix = $"[{timestamp:HH:mm:ss}] ";
+        if (lines.Count > 0)
+        {
+            string last = lines[^1];
+            int bracketEnd = last.IndexOf("] ", StringComparison.Ordinal);
+            if (bracketEnd > 0 && bracketEnd + 2 < last.Length)
+            {
+                string lastBody = last[(bracketEnd + 2)..];
+                if (string.Equals(lastBody, baseMessage, StringComparison.Ordinal))
+                {
+                    lines[^1] = $"{prefix}{baseMessage} (x2)";
+                    return true;
+                }
+
+                string repeatPrefix = baseMessage + " (x";
+                if (lastBody.StartsWith(repeatPrefix, StringComparison.Ordinal)
+                    && lastBody.EndsWith(")", StringComparison.Ordinal))
+                {
+                    string numStr = lastBody[repeatPrefix.Length..^1];
+                    if (int.TryParse(numStr, out int count) && count >= 2)
+                    {
+                        lines[^1] = $"{prefix}{baseMessage} (x{count + 1})";
+                        return true;
+                    }
+                }
+            }
+        }
+
+        lines.Add($"{prefix}{baseMessage}");
+        if (lines.Count > maxLines)
+            lines.RemoveAt(0);
+        return false;
+    }
+
     public void ClearSessionLogLines()
     {
         lock (_historySync)
@@ -582,10 +627,16 @@ public sealed class AppSession
         RaiseChanged();
     }
 
-    public void SetTimerResolution(TimerResolutionSnapshot snapshot)
+    public void SetTimerResolution(TimerResolutionSnapshot snapshot, bool forceNotify = false)
     {
-        if (Equals(LastTimerResolution, snapshot))
+        if (!forceNotify && LastTimerResolution is { } prev
+            && prev.IsSupported == snapshot.IsSupported
+            && prev.Min100Ns == snapshot.Min100Ns
+            && prev.Max100Ns == snapshot.Max100Ns
+            && prev.Current100Ns == snapshot.Current100Ns)
+        {
             return;
+        }
         LastTimerResolution = snapshot;
         RaiseChanged();
     }

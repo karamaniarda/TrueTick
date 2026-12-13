@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace TrueTick.Services.Modules;
 
 public sealed class GameModeDvrModule : IOptimizationModule
@@ -10,8 +8,6 @@ public sealed class GameModeDvrModule : IOptimizationModule
     private const string GameDvrKey = @"Software\Microsoft\Windows\CurrentVersion\GameDVR";
     private const string GameConfigStoreKey = @"System\GameConfigStore";
 
-    private static readonly Regex DualCcdX3DRegex = new(@"\b(?:7900|7950|9900|9950)\s*X3D\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
     public string Id => ModuleId;
     public string Title => "Oyun Modu & Arka Plan Kaydı";
     public string Category => "Sistem";
@@ -21,7 +17,7 @@ public sealed class GameModeDvrModule : IOptimizationModule
     public string IconGlyph => "\uE7FC";
 
     internal static bool IsDualCcdRyzenX3D(string? cpuName)
-        => !string.IsNullOrWhiteSpace(cpuName) && DualCcdX3DRegex.IsMatch(cpuName);
+        => HardwareProbe.IsDualCcdRyzenX3D(cpuName);
 
     internal static OptimizationModuleStatus EvaluateStatus(
         HardwareSnapshot hw,
@@ -124,11 +120,12 @@ public sealed class GameModeDvrModule : IOptimizationModule
             ModuleHelpers.WriteRegDword("HKCU", GameBarKey, "AutoGameModeEnabled", 1);
             ModuleHelpers.DeleteRegValue("HKCU", GameDvrKey, "AppCaptureEnabled");
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_Enabled", 1);
+            string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
             return new OperationResult(
                 true,
                 ModuleHelpers.T(
-                    "Oyun Modu ve GameDVR temiz Windows 11 varsayılanlarına döndürüldü.",
-                    "Game Mode and GameDVR restored to clean Windows 11 defaults."));
+                    $"Oyun Modu ve GameDVR temiz {winLabel} varsayılanlarına döndürüldü.",
+                    $"Game Mode and GameDVR restored to clean {winLabel} defaults."));
         }
         catch (Exception ex)
         {

@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace TrueTick.Services;
 
 public enum ReBarState
@@ -30,31 +28,6 @@ public sealed record DeterministicProofMetric(
 /// </summary>
 public static class ProofSnapshotService
 {
-    private const uint AllocLogConf = 0x00000002;
-    private const uint ResTypeMem = 0x00000001;
-    private const uint ResTypeMemLarge = 0x00000007;
-
-    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
-    private static extern int CM_Locate_DevNodeW(out uint pdnDevInst, string pDeviceID, uint ulFlags);
-
-    [DllImport("cfgmgr32.dll")]
-    private static extern int CM_Get_First_Log_Conf(out IntPtr plcLogConf, uint dnDevInst, uint ulFlags);
-
-    [DllImport("cfgmgr32.dll")]
-    private static extern int CM_Get_Next_Res_Des(out IntPtr prdResDes, IntPtr rdResDes, uint forResource, out uint pResourceId, uint ulFlags);
-
-    [DllImport("cfgmgr32.dll")]
-    private static extern int CM_Get_Res_Des_Data_Size(out uint pulSize, IntPtr rdResDes, uint ulFlags);
-
-    [DllImport("cfgmgr32.dll")]
-    private static extern int CM_Get_Res_Des_Data(IntPtr rdResDes, [Out] byte[] buffer, uint bufferLen, uint ulFlags);
-
-    [DllImport("cfgmgr32.dll")]
-    private static extern int CM_Free_Res_Des_Handle(IntPtr rdResDes);
-
-    [DllImport("cfgmgr32.dll")]
-    private static extern int CM_Free_Log_Conf_Handle(IntPtr lcLogConf);
-
     public static ReBarStatus EvaluateReBarStatus(long? maxBarMemoryMb)
     {
         if (!maxBarMemoryMb.HasValue || maxBarMemoryMb.Value <= 0)
@@ -80,13 +53,12 @@ public static class ProofSnapshotService
         long bestBarMb = 0;
         foreach (var gpu in hw.GpuDevices)
         {
-            if (string.IsNullOrWhiteSpace(gpu.PciInstanceId)
-                || !gpu.PciInstanceId.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase))
-            {
+            if (!HardwareProbe.IsReBarEligibleDiscreteGpu(gpu))
                 continue;
-            }
 
-            long? barMb = TryQueryMaxPciMemoryRangeMb(gpu.PciInstanceId);
+            long? barMb = gpu.MaxBarMemoryMb is > 0
+                ? gpu.MaxBarMemoryMb
+                : HardwareProbe.TryQueryMaxPciMemoryRangeMb(gpu.PciInstanceId);
             if (barMb.HasValue && barMb.Value > bestBarMb)
                 bestBarMb = barMb.Value;
         }
@@ -130,64 +102,5 @@ public static class ProofSnapshotService
             new DeterministicProofMetric("baseline", Strings.ProofMetricBaseline, $"{safeBaseline.Ready} / {safeBaseline.Total}", safeBaseline.Total > 0 && safeBaseline.Ready == safeBaseline.Total),
             new DeterministicProofMetric("security", Strings.ProofMetricSecurity, secVal, true)
         };
-    }
-
-    private static long? TryQueryMaxPciMemoryRangeMb(string pnpInstanceId)
-    {
-        IntPtr logConf = IntPtr.Zero;
-        IntPtr current = IntPtr.Zero;
-        try
-        {
-            if (CM_Locate_DevNodeW(out uint devInst, pnpInstanceId, 0) != 0)
-                return null;
-
-            if (CM_Get_First_Log_Conf(out logConf, devInst, AllocLogConf) != 0 || logConf == IntPtr.Zero)
-                return null;
-
-            current = logConf;
-            long maxMb = 0;
-
-            while (CM_Get_Next_Res_Des(out IntPtr next, current, 0, out uint resId, 0) == 0)
-            {
-                if (current != logConf)
-                    CM_Free_Res_Des_Handle(current);
-                current = next;
-
-                uint resType = resId & 0x1Fu;
-                if (resType != ResTypeMem && resType != ResTypeMemLarge)
-                    continue;
-
-                if (CM_Get_Res_Des_Data_Size(out uint size, current, 0) != 0 || size < 24)
-                    continue;
-
-                var buffer = new byte[size];
-                if (CM_Get_Res_Des_Data(current, buffer, size, 0) != 0)
-                    continue;
-
-                // MEM_DES / MEM_LARGE_DES başlığında offset 8 = Alloc_Base (ulong), offset 16 = Alloc_End (ulong)
-                ulong start = BitConverter.ToUInt64(buffer, 8);
-                ulong end = BitConverter.ToUInt64(buffer, 16);
-                if (end > start)
-                {
-                    ulong lengthBytes = (end - start) + 1;
-                    long mb = (long)(lengthBytes / (1024UL * 1024UL));
-                    if (mb > maxMb) maxMb = mb;
-                }
-            }
-
-            return maxMb > 0 ? maxMb : null;
-        }
-        catch (Exception ex)
-        {
-            DiagnosticLog.Debug("ProofSnapshotService.QueryReBar", ex, pnpInstanceId);
-            return null;
-        }
-        finally
-        {
-            if (current != IntPtr.Zero && current != logConf)
-                try { CM_Free_Res_Des_Handle(current); } catch { }
-            if (logConf != IntPtr.Zero)
-                try { CM_Free_Log_Conf_Handle(logConf); } catch { }
-        }
     }
 }

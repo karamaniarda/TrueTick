@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -497,8 +499,92 @@ public sealed class OptimizationEngine
     };
 
     private static readonly Regex WindowsSidRegex = new(
-        @"\bS-1-5-21-\d+-\d+-\d+(?:-\d+)?\b",
+        @"\bS-1-(?:5-21|12-1)-\d+-\d+-\d+(?:-\d+)?\b",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex Ipv4CandidateRegex = new(
+        @"(?<![A-Za-z0-9._-])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![A-Za-z0-9._-])",
+        RegexOptions.Compiled);
+
+    private static readonly Regex Ipv6CandidateRegex = new(
+        @"(?<![A-Za-z0-9_:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[A-Za-z0-9._-]+)?(?![A-Za-z0-9_:])",
+        RegexOptions.Compiled);
+
+    private static readonly Regex GatewayContextBeforeRegex = new(
+        @"(?:Modem|Gateway|Ağ\s+Geçidi|Default\s+Gateway|Varsayılan\s+Ağ\s+Geçidi|Router)[\s:(\-=`\[]*$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex VersionPrefixBeforeRegex = new(
+        @"(?:\bv\.?|\bver(?:sion)?|\bbuild|\bdriver|\bsürücü|\bsürüm|\bos\s+build|\bwin(?:dows)?\s+build)[\s:=(\[]*$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static bool IsGatewayContextBefore(string text, int matchIndex)
+    {
+        if (matchIndex <= 0) return false;
+        int start = Math.Max(0, matchIndex - 32);
+        string prefix = text[start..matchIndex];
+        return GatewayContextBeforeRegex.IsMatch(prefix);
+    }
+
+    private static bool IsVersionContextBefore(string text, int matchIndex)
+    {
+        if (matchIndex <= 0) return false;
+        int start = Math.Max(0, matchIndex - 24);
+        string prefix = text[start..matchIndex];
+        return VersionPrefixBeforeRegex.IsMatch(prefix);
+    }
+
+    private static bool IsValidIpv4Octet(string s)
+    {
+        if (s.Length == 0 || s.Length > 3) return false;
+        if (s.Length > 1 && s[0] == '0') return false;
+        return int.TryParse(s, out int val) && val is >= 0 and <= 255;
+    }
+
+    private static string MaskIpAddresses(string text)
+    {
+        // 1. Mask IPv4 (strict 0..255 octets, reject version prefixes like v/Build/Driver)
+        text = Ipv4CandidateRegex.Replace(text, m =>
+        {
+            if (!IsValidIpv4Octet(m.Groups[1].Value)
+                || !IsValidIpv4Octet(m.Groups[2].Value)
+                || !IsValidIpv4Octet(m.Groups[3].Value)
+                || !IsValidIpv4Octet(m.Groups[4].Value))
+            {
+                return m.Value;
+            }
+
+            if (IsVersionContextBefore(text, m.Index))
+                return m.Value;
+
+            return IsGatewayContextBefore(text, m.Index) ? "<GATEWAY>" : "<IP>";
+        });
+
+        // 2. Mask IPv6 (must contain "::" or 7 colons, validated via IPAddress.TryParse; preserves HH:mm:ss & MACs)
+        text = Ipv6CandidateRegex.Replace(text, m =>
+        {
+            string val = m.Value;
+            if (val == "::")
+                return val;
+
+            bool hasDoubleColon = val.Contains("::", StringComparison.Ordinal);
+            if (!hasDoubleColon)
+            {
+                int colons = 0;
+                for (int i = 0; i < val.Length; i++)
+                    if (val[i] == ':') colons++;
+                if (colons != 7)
+                    return val;
+            }
+
+            if (!IPAddress.TryParse(val, out var parsed) || parsed.AddressFamily != AddressFamily.InterNetworkV6)
+                return val;
+
+            return IsGatewayContextBefore(text, m.Index) ? "<GATEWAY>" : "<IP>";
+        });
+
+        return text;
+    }
 
     private static readonly Regex ShortDosUserBackslashRegex = new(
         @"(?<=\\Users\\)[A-Za-z0-9_!#$%&'()\-@{}~]+~\d+(?=\\|$|\s|""|'|`)",
@@ -587,6 +673,9 @@ public sealed class OptimizationEngine
         {
             text = Regex.Replace(text, $@"\b{Regex.Escape(machineName)}\b", "<PC>", RegexOptions.IgnoreCase);
         }
+
+        // 5. Mask gateway & other IPv4/IPv6 addresses without corrupting timestamps, MACs, driver versions, or OS builds
+        text = MaskIpAddresses(text);
 
         return text;
     }
@@ -858,6 +947,70 @@ public sealed class OptimizationEngine
         sb.AppendLine();
 
         return SanitizeReportPrivacy(sb.ToString());
+    }
+
+    public string BuildDiagnosticPlainTextReport(
+        HardwareSnapshot hw,
+        IReadOnlyList<OptimizationModuleStatus> modules,
+        DiagnosticReportSessionContext? sessionContext = null)
+    {
+        string markdown = BuildDiagnosticMarkdownReport(hw, modules, sessionContext);
+        return ConvertMarkdownReportToPlainText(markdown);
+    }
+
+    internal static string ConvertMarkdownReportToPlainText(string markdown)
+    {
+        if (string.IsNullOrEmpty(markdown)) return string.Empty;
+
+        var lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var sb = new StringBuilder(markdown.Length);
+
+        foreach (string rawLine in lines)
+        {
+            string trimmed = rawLine.Trim();
+            if (trimmed.StartsWith("```", StringComparison.Ordinal))
+                continue;
+
+            // Skip Markdown table separator rows like "| --- | --- |"
+            if (trimmed.StartsWith("|", StringComparison.Ordinal)
+                && trimmed.EndsWith("|", StringComparison.Ordinal)
+                && Regex.IsMatch(trimmed, @"^\|[\s:\-\|]+\|$"))
+            {
+                continue;
+            }
+
+            if (trimmed.StartsWith("|", StringComparison.Ordinal) && trimmed.EndsWith("|", StringComparison.Ordinal))
+            {
+                var cells = Regex.Split(trimmed[1..^1], @"(?<!\\)\|")
+                    .Select(c => StripInlineMarkdown(c.Replace(@"\|", "|", StringComparison.Ordinal)).Trim())
+                    .ToList();
+                if (cells.Count == 2)
+                    sb.AppendLine($"{cells[0]}: {cells[1]}");
+                else
+                    sb.AppendLine(string.Join(" | ", cells));
+                continue;
+            }
+
+            string clean = rawLine;
+            if (trimmed.StartsWith("### ", StringComparison.Ordinal))
+                clean = trimmed[4..];
+            else if (trimmed.StartsWith("## ", StringComparison.Ordinal))
+                clean = trimmed[3..];
+            else if (trimmed.StartsWith("# ", StringComparison.Ordinal))
+                clean = trimmed[2..];
+
+            sb.AppendLine(StripInlineMarkdown(clean));
+        }
+
+        return sb.ToString().TrimEnd() + Environment.NewLine;
+    }
+
+    private static string StripInlineMarkdown(string line)
+    {
+        if (string.IsNullOrEmpty(line)) return line;
+        return line
+            .Replace("**", string.Empty, StringComparison.Ordinal)
+            .Replace("`", string.Empty, StringComparison.Ordinal);
     }
 
     public static (int Ready, int Total) CalculateSafeBaselineProgress(IReadOnlyList<OptimizationModuleStatus> mods)

@@ -561,7 +561,8 @@ public static class StartupAuditorService
         try
         {
             Encoding oemEncoding = ResolveOemConsoleEncoding();
-            var psi = new ProcessStartInfo("schtasks.exe", "/query /fo CSV /v")
+            string schtasksPath = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+            var psi = new ProcessStartInfo(schtasksPath, "/query /fo CSV /v")
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,

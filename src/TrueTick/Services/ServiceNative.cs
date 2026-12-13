@@ -225,7 +225,8 @@ public static class ServiceNative
         try
         {
             string flag = enabled ? "/ENABLE" : "/DISABLE";
-            var psi = new ProcessStartInfo("schtasks.exe", $"/Change /TN \"{taskPath}\" {flag}")
+            string schtasksPath = System.IO.Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+            var psi = new ProcessStartInfo(schtasksPath, $"/Change /TN \"{taskPath}\" {flag}")
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,

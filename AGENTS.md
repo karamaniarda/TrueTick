@@ -15,7 +15,7 @@ Bu kurallar yalnızca TrueTick'e özgüdür; her görevde istisnasız uygulanır
 - Kart şeridi `2 px`; tıklama ölçeği `0.97`.
 - Beyaz Windows `MessageBox` yerine temalı onay/hata penceresi kullanılır.
 - Pencere `1020×640` sabit ve 5 üst sekme (`Özet · Optimizasyon · Oyun · Bakım · Yedekler`) düzenindedir; yalnızca sekme içerik alanı gerektiğinde dikey kayar.
-- Yapay tarama beklemesi eklenmez (`150 ms` iskelet/fade-in, `120 ms` sekme geçişi); Windows sistem animasyonları kapalıysa tüm uygulama animasyonları devre dışı kalır.
+- Yapay tarama beklemesi eklenmez (`150 ms` içerik fade-in, `135 ms` sekme geçişi; mevcut `900 ms` `LogoIntroOverlay` açılış geçişi `v1.3.0`'da kaldırılacak); Windows sistem animasyonları kapalıysa tüm uygulama animasyonları devre dışı kalır.
 
 ## 3. Dil & UX
 - Kart başlığında ve yüzeyinde teknik kısaltma, kayıt anahtarı ve spesifik uygulama adı yasak; tüm teknik kanıt 3 bölümlü `ⓘ` detayındadır.
@@ -24,7 +24,7 @@ Bu kurallar yalnızca TrueTick'e özgüdür; her görevde istisnasız uygulanır
 - UI ve dokümantasyonda sahte "AI/FPS booster" iddiası ve emoji başlık şablonu yasaktır; donanım eşikleri deterministik ve savunulabilir kalır.
 
 ## 4. Güvenlik & Geri Alma
-- Her yazmadan önce atomik yedek (`BackupManager`).
+- Geri alınabilir her yazmadan önce atomik yedek (`BackupManager`; isteğe bağlı `safe_temp_cleanup` bakım aracı hariç — `%LOCALAPPDATA%\Temp` ve `CrashDumps` kalıcı temizler).
 - Mevcut sıkı kullanıcı ayarı asla gevşetilmez (`AllowTelemetry 0 -> 1` ve servis `4 -> 3` yasak).
 - `BackupManager` içinde sessiz `catch { }` yasak; hata günlüğe yazılır.
 - ACL/UCPD nedeniyle atlanan kullanıcı anahtarları (ör. `HKCU\...\TaskbarDa`) sahte `[DRIFT]` üretmemeli; mümkün olan yerlerde resmi `HKLM` makine politikası tercih edilir.

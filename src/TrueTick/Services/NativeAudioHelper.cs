@@ -19,6 +19,8 @@ public static class NativeAudioHelper
     private const string PropDeviceDesc = "{a45c254e-df1c-4efd-8020-67d146a850e0},2";
     private const string PropInterfaceFriendly = "{b3f8fa53-0004-438e-9003-51a46e139bfc},6";
 
+    private const string RenderDevicesPrefix = @"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\";
+
     private static readonly UIntPtr HKEY_LOCAL_MACHINE = new(0x80000002u);
     private const uint REG_OPTION_BACKUP_RESTORE = 0x00000004u;
     private const uint KEY_QUERY_VALUE = 0x0001u;
@@ -109,8 +111,10 @@ public static class NativeAudioHelper
             // Format: {0.0.0.00000000}.{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}
             int dot = fullId.LastIndexOf('.');
             string guid = dot >= 0 && dot + 1 < fullId.Length ? fullId[(dot + 1)..] : fullId;
+            if (!IsValidEndpointGuid(guid))
+                return null;
 
-            string baseSubKey = $@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{guid}";
+            string baseSubKey = RenderDevicesPrefix + guid;
             string propsSubKey = baseSubKey + @"\Properties";
             string fxSubKey = baseSubKey + @"\FxProperties";
 
@@ -144,12 +148,64 @@ public static class NativeAudioHelper
 
     public static string DisableSysFxValueName => PropDisableSysFx;
 
+    internal static bool IsValidEndpointGuid(string? guid)
+    {
+        if (string.IsNullOrWhiteSpace(guid))
+            return false;
+        if (guid.Length != 38 || guid[0] != '{' || guid[^1] != '}')
+            return false;
+        if (guid.IndexOfAny(new[] { '\\', '/' }) >= 0 || guid.Contains("..", StringComparison.Ordinal))
+            return false;
+        return Guid.TryParseExact(guid, "B", out _);
+    }
+
+    internal static bool IsAllowedAudioEndpointSubKey(string? hklmSubKey)
+    {
+        if (string.IsNullOrWhiteSpace(hklmSubKey))
+            return false;
+        if (hklmSubKey.Length != hklmSubKey.Trim().Length)
+            return false;
+        if (hklmSubKey.Contains('/', StringComparison.Ordinal) || hklmSubKey.Contains("..", StringComparison.Ordinal))
+            return false;
+        if (!hklmSubKey.StartsWith(RenderDevicesPrefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        string remainder = hklmSubKey[RenderDevicesPrefix.Length..];
+        if (string.IsNullOrEmpty(remainder))
+            return false;
+
+        string[] parts = remainder.Split('\\');
+        if (parts.Length == 1)
+            return IsValidEndpointGuid(parts[0]);
+
+        if (parts.Length == 2)
+        {
+            return IsValidEndpointGuid(parts[0])
+                && (string.Equals(parts[1], "Properties", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(parts[1], "FxProperties", StringComparison.OrdinalIgnoreCase));
+        }
+
+        return false;
+    }
+
+    private static void EnsureAllowedSubKey(string hklmSubKey)
+    {
+        if (!IsAllowedAudioEndpointSubKey(hklmSubKey))
+            throw new ArgumentException(
+                LocalizationService.IsEnglish
+                    ? $"Disallowed audio registry path rejected: {hklmSubKey}"
+                    : $"İzin verilmeyen ses kayıt yolu reddedildi: {hklmSubKey}",
+                nameof(hklmSubKey));
+    }
+
     public static void SetDwordWithBackupRestore(string hklmSubKey, string valueName, uint value)
     {
-        EnableBackupRestorePrivileges();
-        UIntPtr hk = OpenHklmBackupRestoreWrite(hklmSubKey);
+        EnsureAllowedSubKey(hklmSubKey);
+        UIntPtr hk = UIntPtr.Zero;
         try
         {
+            EnableBackupRestorePrivileges();
+            hk = OpenHklmBackupRestoreWrite(hklmSubKey);
             byte[] data = BitConverter.GetBytes(value);
             int rc = RegSetValueExW(hk, valueName, 0u, REG_DWORD, data, 4u);
             if (rc != 0)
@@ -158,15 +214,18 @@ public static class NativeAudioHelper
         finally
         {
             if (hk != UIntPtr.Zero) _ = RegCloseKey(hk);
+            DisableBackupRestorePrivileges();
         }
     }
 
     public static void DeleteValueWithBackupRestore(string hklmSubKey, string valueName)
     {
-        EnableBackupRestorePrivileges();
-        UIntPtr hk = OpenHklmBackupRestoreWrite(hklmSubKey);
+        EnsureAllowedSubKey(hklmSubKey);
+        UIntPtr hk = UIntPtr.Zero;
         try
         {
+            EnableBackupRestorePrivileges();
+            hk = OpenHklmBackupRestoreWrite(hklmSubKey);
             int rc = RegDeleteValueW(hk, valueName);
             if (rc != 0 && rc != 2) // 2 = ERROR_FILE_NOT_FOUND
                 throw new Win32Exception(rc, $"RegDeleteValueW başarısız (rc={rc}).");
@@ -174,6 +233,7 @@ public static class NativeAudioHelper
         finally
         {
             if (hk != UIntPtr.Zero) _ = RegCloseKey(hk);
+            DisableBackupRestorePrivileges();
         }
     }
 
@@ -208,11 +268,12 @@ public static class NativeAudioHelper
             using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             using var key = root.OpenSubKey(propsSubKey, writable: false);
             if (key?.GetValue(PropDeviceFormat) is not byte[] blob || blob.Length < 26)
-                return "Varsayılan format";
+                return LocalizationService.IsEnglish ? "Default format" : "Varsayılan format";
 
             // MMDevices PROPVARIANT BLOB header = 8 bytes, followed by WAVEFORMATEX/EXTENSIBLE
             int ofs = 8;
-            if (blob.Length < ofs + 18) return "Varsayılan format";
+            if (blob.Length < ofs + 18)
+                return LocalizationService.IsEnglish ? "Default format" : "Varsayılan format";
 
             ushort formatTag = BitConverter.ToUInt16(blob, ofs);
             ushort channels = BitConverter.ToUInt16(blob, ofs + 2);
@@ -231,7 +292,7 @@ public static class NativeAudioHelper
         }
         catch
         {
-            return "Okunamadı";
+            return LocalizationService.IsEnglish ? "Unavailable" : "Okunamadı";
         }
     }
 
@@ -252,27 +313,49 @@ public static class NativeAudioHelper
 
     private static void EnableBackupRestorePrivileges()
     {
-        EnablePrivilege("SeBackupPrivilege");
-        EnablePrivilege("SeRestorePrivilege");
+        SetPrivilege("SeBackupPrivilege", enable: true, throwOnFailure: true);
+        SetPrivilege("SeRestorePrivilege", enable: true, throwOnFailure: true);
     }
 
-    private static void EnablePrivilege(string privName)
+    internal static void DisableBackupRestorePrivileges()
+    {
+        SetPrivilege("SeBackupPrivilege", enable: false, throwOnFailure: false);
+        SetPrivilege("SeRestorePrivilege", enable: false, throwOnFailure: false);
+    }
+
+    private static void SetPrivilege(string privName, bool enable, bool throwOnFailure)
     {
         if (!OpenProcessToken(GetCurrentProcess(), 0x0028u, out IntPtr tok))
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenProcessToken başarısız.");
+        {
+            if (throwOnFailure)
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenProcessToken başarısız.");
+            return;
+        }
 
         try
         {
             if (!LookupPrivilegeValueW(null, privName, out long luid))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), $"LookupPrivilegeValueW başarısız: {privName}");
+            {
+                if (throwOnFailure)
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), $"LookupPrivilegeValueW başarısız: {privName}");
+                return;
+            }
 
-            var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1u, Luid = luid, Attributes = 2u };
+            var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1u, Luid = luid, Attributes = enable ? 2u : 0u };
             if (!AdjustTokenPrivileges(tok, false, ref tp, 0u, IntPtr.Zero, IntPtr.Zero))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), $"AdjustTokenPrivileges başarısız: {privName}");
+            {
+                if (throwOnFailure)
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), $"AdjustTokenPrivileges başarısız: {privName}");
+                return;
+            }
 
             int err = Marshal.GetLastWin32Error();
-            if (err != 0)
+            if (err != 0 && throwOnFailure)
                 throw new Win32Exception(err, $"Yetki etkinleştirilemedi: {privName} (err={err})");
+        }
+        catch (Exception ex) when (!throwOnFailure)
+        {
+            DiagnosticLog.Debug("NativeAudioHelper.DisablePrivilege", ex, privName);
         }
         finally
         {

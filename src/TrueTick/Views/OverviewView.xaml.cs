@@ -8,6 +8,7 @@ namespace TrueTick.Views;
 public partial class OverviewView : UserControl
 {
     private AppSession? _session;
+    private int _renderPending;
 
     public event Action? RescanRequested;
     public event Action? CopyReportRequested;
@@ -33,10 +34,16 @@ public partial class OverviewView : UserControl
     {
         if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
             return;
-        if (Dispatcher.CheckAccess())
+        if (Interlocked.Exchange(ref _renderPending, 1) != 0)
+            return;
+
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            Interlocked.Exchange(ref _renderPending, 0);
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
             RenderFromSession();
-        else
-            Dispatcher.Invoke(RenderFromSession);
+        });
     }
 
     private void RenderFromSession()
@@ -143,7 +150,7 @@ public partial class OverviewView : UserControl
                 "uptime_over_5_days" or "hpet_forced" => "\uE777",
                 "startup_heavy" => "\uE7B5",
                 "ram_single_channel" or "ram_low_xmp" or "ram_high_idle" or "ram_16gb_apu_uma" => "\uEEA0",
-                "pcie_link_width_drop" => "\uE7F8",
+                "pcie_link_width_drop" or "rebar_disabled" => "\uE7F8",
                 "power_overlay_efficiency_lock" => "\uE945",
                 "improvable_modules" => "\uE9E9",
                 _ => "\uE946"

@@ -1,4 +1,4 @@
-# TrueTick — Mimari Belgesi (`v1.1.1`)
+# TrueTick — Mimari Belgesi (`v1.2.2`)
 
 ## 1. Mimari İlke ("Aç-Ayarla-Kapat")
 
@@ -30,8 +30,8 @@ TrueTick/
 ├── LICENSE
 ├── .gitignore
 ├── src/
-│   └── TrueTick/                           (v1.1.1 — net10.0-windows, UseWPF=true, 0 NuGet)
-│       ├── TrueTick.csproj                 (AssemblyName: TrueTick, Version: 1.1.1)
+│   └── TrueTick/                           (v1.2.2 — net10.0-windows, UseWPF=true, 0 NuGet)
+│       ├── TrueTick.csproj                 (AssemblyName: TrueTick, Version: 1.2.2)
 │       ├── App.xaml / App.xaml.cs          (Tek koyu obsidyen tema, global hata yakalayıcı, CLI --export-report / --apply-profile)
 │       ├── MainWindow.xaml / .xaml.cs      (1020×640 sabit WindowChrome kabuğu, üst sekmeler, 10/8/2 simetrik kartlar, ⓘ Detay Overlay)
 │       └── Services/
@@ -59,7 +59,7 @@ TrueTick/
 │               ├── OptionalModules.cs      (7 Optional modül sınıfı)
 │               └── MaintenanceModules.cs   (2 Maintenance modül sınıfı)
 └── tests/
-    └── TrueTick.Tests/                     (Sıfır NuGet izole deterministik test paketi — 29 test)
+    └── TrueTick.Tests/                     (Sıfır NuGet izole deterministik test paketi — 83 test)
         ├── TrueTick.Tests.csproj
         └── Program.cs
 ```
@@ -84,10 +84,10 @@ TrueTick/
 3. `nvme_apst_latency` — AC NVMe Idle/Primary/Secondary `0 ms` (`powrprof.dll`).
 4. `usb_power_guard` — AC USB Selective Suspend `0` + USB 3 Link Power Management (`d4e98f31-...`) `0`.
 5. `hybrid_cpu_epp` — Hibrit CPU `PERFEPP=60%`, `PERFEPP1=20%`, yalnızca Class 1 P-Core `LATENCYHINTEPP1=0%` & `LATENCYHINTPERF1=100%` + `ActiveOverlayAcPowerScheme` Dengeli (`00000000`) hizalaması (3+ katmanlı CPU'da manuel).
-6. `gpu_presentation_hygiene` — `HwSchMode=2` (HAGS, yalnızca dGPU `>= 6 GB VRAM`'de `AutoRecommended=true`), global FSO=0, NVIDIA `DwmDvrEnabledV1=0` (Instant Replay korunur), AMD iGPU `EnableUlps=0`.
+6. `gpu_presentation_hygiene` — `HwSchMode=2` (HAGS, yalnızca dGPU `>= 6 GB VRAM`'de `AutoRecommended=true`), global FSO etkin (`GameDVR_FSEBehaviorMode=0`, `GameDVR_HonorUserFSEBehaviorMode=0`) ve yalnızca gerçek AMD dGPU veya laptop AMD GPU'da `EnableUlps=0` (NVIDIA ShadowPlay / Instant Replay `DwmDvrEnabledV1` tercihine dokunulmaz).
 7. `game_mode_dvr` — `AutoGameModeEnabled=1`, `AppCaptureEnabled=0`, `GameDVR_Enabled=0` (yalnızca HKCU; Dual-CCD Ryzen X3D `7900X3D/7950X3D/9900X3D/9950X3D` koruması).
 8. `hybrid_gpu_routing` — Jeton-korumalı `GpuPreference=1;` + eski `Discord\app-*`/`Opera GX\*` Self-Healing temizliği + Spotify kapalıyken `prefs` `ui.hardware_acceleration=true` onarımı.
-9. `ethernet_eee_guard` — Aktif fiziksel Ethernet `*EEE`, `AdvancedEEE`, `PowerSavingMode`, `EnableGreenEthernet`, `GigaLite = 0`.
+9. `ethernet_eee_guard` — Aktif fiziksel Ethernet `*EEE`, `AdvancedEEE`, `PowerSavingMode`, `EnableGreenEthernet`, `GigaLite`, `EEELinkAdvertisement`, `ULPMode`, `ReduceSpeedOnPowerDown = 0`.
 10. `audio_pure_stereo` — Varsayılan ses aygıtında `DisableSysFx=1` (`Equalizer APO`, `Realtek/DTS`, `Waves MaxxAudio`, `FXSound`, G HUB, Sonar, Synapse, Nahimic, Dolby korumalı).
 
 ### İsteğe Bağlı / Uzman (`Optional` — 8 Modül, 4×2)

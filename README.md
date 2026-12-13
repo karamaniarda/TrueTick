@@ -7,11 +7,11 @@
 
 [English](README.md) · [Türkçe](README.tr.md)
 
-TrueTick is a native Windows 11 (`x64`) desktop and CLI tool that inspects your hardware read-only via Win32 APIs and applies reversible, tiered system tweaks tailored to your machine—with zero background services, zero network traffic, and zero third-party NuGet packages (`.NET 10` + `WPF`).
+TrueTick is a native Windows 11 (`x64`) desktop and CLI tool that inspects your hardware read-only via Win32 APIs and applies reversible, tiered system tweaks tailored to your machine—with zero background services, zero internet traffic (only an optional user-triggered local router ICMP ping in Game Lab), and zero third-party NuGet packages (`.NET 10` + `WPF`).
 
 It is not a magic FPS booster. If a setting does not fit your hardware or is already healthy, TrueTick tells you it is not needed and leaves it alone. Every module shows its plain summary, honest tradeoff, and exact `Current → Target` Registry, Service, or PowerCfg path before anything changes.
 
-**[Download TrueTick.exe (`v1.2.1`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.1/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.1) · [Full Changelog (`v1.2.1`)](CHANGELOG.md)
+**[Download TrueTick.exe (`v1.2.2`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.2/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.2) · [Full Changelog (`v1.2.2`)](CHANGELOG.md)
 
 ![TrueTick Module Detail — plain summary, honest tradeoff, and exact Current to Target path before applying](docs/screenshots/detail.png)
 
@@ -37,7 +37,7 @@ It is not a magic FPS booster. If a setting does not fit your hardware or is alr
 ## What TrueTick Does Not Do
 
 * **No background service or startup agent:** Open, apply, close. Leaves no daemon, Windows service, scheduled task, or "Run at boot" entry behind. Drift checks run on-demand only when you launch the app.
-* **No network access or telemetry:** Nothing leaves your machine. Even exported Markdown reports (`TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX`) stay local, use a one-way SHA-256 anonymous hardware code, and strip `%USERPROFILE%`, usernames, 8.3 short paths, SIDs (`<SID>`), and machine names.
+* **No internet traffic or telemetry:** Nothing leaves your local network; the only network action is the optional, user-triggered local gateway (router) ICMP ping in Game Lab. Exported Markdown/text reports (`TT_YYMMDD_HHmm_LXXXX.md` / `.txt`) stay local, use a one-way SHA-256 anonymous hardware code, and strip `%USERPROFILE%`, usernames, 8.3 short paths, SIDs (`<SID>` including AzureAD `S-1-12-1-*`), machine names, and gateway/other IPv4/IPv6 addresses (`<GATEWAY>` / `<IP>`).
 * **No anti-cheat or process contact:** Never calls `OpenProcess`, loads kernel drivers, injects DLLs, kills third-party processes (`Process.Kill`), or weakens `HVCI`/`VBS`.
 * **No game-file or cache damage:** Never edits game `.ini`/`.cfg` files, deletes GPU shader caches (`DXCache`/`D3DSCache`), or writes `MSISupported=1` to PCI audio controllers.
 * **No weakening stricter user choices:** Existing stricter settings (such as `AllowTelemetry = 0` or a service already set to `Disabled`) are never loosened.
@@ -46,13 +46,13 @@ It is not a magic FPS booster. If a setting does not fit your hardware or is alr
 
 ## Reversibility
 
-Every write creates an atomic JSON backup in `%LOCALAPPDATA%\TrueTick\Backups\` before mutating, covering all Registry value types (`DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`) plus `PowerCfg`, `ServiceStartType`, `ScheduledTask`, and `JsonFile` entries. Single-module reverts and `RestoreAll` preserve your active power plan and archive restored records cleanly.
+Every reversible system write creates an atomic JSON backup in `%LOCALAPPDATA%\TrueTick\Backups\` before mutating, covering all Registry value types (`DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`) plus `PowerCfg`, `ServiceStartType`, `ScheduledTask`, `JsonFile`, and `DisplayMode` (`DisplayModeEntries`) entries. Single-module reverts and `RestoreAll` preserve your active power plan and archive restored records cleanly. *(Exception: the opt-in `safe_temp_cleanup` maintenance tool permanently deletes unlocked files under `%LOCALAPPDATA%\Temp` and `CrashDumps` without creating a backup.)*
 
 ---
 
 ## Tiered Optimization Engine (20 Modules)
 
-TrueTick organizes 20 hardware-aware modules across three tiers alongside read-only Game Lab diagnostics and backup-protected Maintenance tools:
+TrueTick organizes 20 hardware-aware modules across three tiers alongside on-demand Game Lab diagnostics and Maintenance tools:
 
 * **Recommended (10 modules):** Only modules with `AutoRecommended == true` for your detected hardware enter **"Apply Recommended"**. Inapplicable modules stay collapsed under *"Not needed for your system"*.
 * **Optional / Expert (8 modules):** Never auto-applied. Each requires explicit opt-in and documents its tradeoff (for example, idle power draw on laptops or mixed-Hz MPO behavior).
@@ -76,10 +76,10 @@ Reads system state directly via `powrprof.dll`, `cfgmgr32.dll`, `IOCTL_STORAGE_Q
 3. `nvme_apst_latency` — Sets AC NVMe Idle/Primary/Secondary latency tolerance to `0 ms` via `powrprof.dll`.
 4. `usb_power_guard` — Disables AC USB Selective Suspend and USB 3 Link Power Management (`d4e98f31-...`).
 5. `hybrid_cpu_epp` — Hybrid CPUs: `PERFEPP=60%`, `PERFEPP1=20%`, Class 1 P-Core only `LATENCYHINTEPP1=0%` & `LATENCYHINTPERF1=100%` + `ActiveOverlayAcPowerScheme` Balanced alignment (manual on 3+ tier CPUs).
-6. `gpu_presentation_hygiene` — `HwSchMode=2` (HAGS — auto-recommended only on dGPU `>= 6 GB VRAM`), global FSO=0 (`GameDVR_FSEBehaviorMode=0`), and AMD `EnableUlps=0` (real AMD dGPU or laptop AMD GPU only); leaves NVIDIA ShadowPlay / Instant Replay (`DwmDvrEnabledV1`) untouched.
+6. `gpu_presentation_hygiene` — `HwSchMode=2` (HAGS — auto-recommended only on dGPU `>= 6 GB VRAM`, reboot required), global FSO enabled (`GameDVR_FSEBehaviorMode=0` and `GameDVR_HonorUserFSEBehaviorMode=0`), and AMD `EnableUlps=0` (real AMD dGPU or laptop AMD GPU only); leaves NVIDIA ShadowPlay / Instant Replay (`DwmDvrEnabledV1`) untouched.
 7. `game_mode_dvr` — `AutoGameModeEnabled=1`, `AppCaptureEnabled=0`, `GameDVR_Enabled=0` (HKCU only; auto-excluded on Dual-CCD Ryzen `7900X3D`/`7950X3D`/`9900X3D`/`9950X3D`).
 8. `hybrid_gpu_routing` — Token-preserving `GpuPreference=1;` (preserves `AutoHDREnable`/`SwapEffectUpgradeEnable`), Self-Healing cleanup of dead `Discord\app-*` & `Opera GX\*` paths, and Spotify `prefs` hardware acceleration repair when Spotify is closed.
-9. `ethernet_eee_guard` — Disables `*EEE`, `AdvancedEEE`, `PowerSavingMode`, `EnableGreenEthernet`, `GigaLite` on active physical Ethernet.
+9. `ethernet_eee_guard` — Disables `*EEE`, `AdvancedEEE`, `PowerSavingMode`, `EnableGreenEthernet`, `GigaLite`, `EEELinkAdvertisement`, `ULPMode`, and `ReduceSpeedOnPowerDown` on active physical Ethernet.
 10. `audio_pure_stereo` — `DisableSysFx=1` on default audio render endpoint (auto-excluded if G HUB, Sonar, Synapse, Nahimic, Dolby Access, Equalizer APO, Realtek/DTS, Waves MaxxAudio, or FXSound is detected).
 
 ### Optional / Expert (8 Modules — 4×2, Never Auto-Applied)
@@ -94,7 +94,7 @@ Reads system state directly via `powrprof.dll`, `cfgmgr32.dll`, `IOCTL_STORAGE_Q
 
 ### Maintenance (2 Modules — Never Auto-Applied)
 19. `broken_tweak_repair` — Repairs `IoPageLockLimit=1`, `<100` mouse/keyboard queue sizes, and stale `GameDVR_DXGIHonorFSEWindowsCompatible=1` with backups.
-20. `safe_temp_cleanup` — Cleans `%LOCALAPPDATA%\Temp` and `%LOCALAPPDATA%\CrashDumps` while strictly excluding `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, and locked files.
+20. `safe_temp_cleanup` — Permanently deletes unlocked files in `%LOCALAPPDATA%\Temp` and `%LOCALAPPDATA%\CrashDumps` (non-reversible maintenance tool) while strictly excluding `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, active NVIDIA capture/Highlights temp folders, reparse points (symlinks/junctions), and locked files.
 
 </details>
 
@@ -119,12 +119,12 @@ Export and import privacy-clean `.truetick.json` profiles (module IDs and option
 Requirements: Windows 11 (`x64`) and the `.NET 10 SDK`.
 
 ```powershell
-# Build solution (0 errors, 0 warnings) and run all 70 deterministic tests
+# Build solution (0 errors, 0 warnings) and run all 83 deterministic tests
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
 # Publish a self-contained single-file binary (compressed profile)
-dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.1_Portable
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.2_Portable
 ```
 
 ---

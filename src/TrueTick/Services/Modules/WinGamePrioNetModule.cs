@@ -53,7 +53,7 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Ön plandaki oyunlara işlemci ve grafik önceliği verir.",
-            EngineeringNote: "Win32PrioritySeparation=38 kısa ve değişken ön plan kuantumu verir; SystemResponsiveness=10 arka plan ayrımını %20'den %10'a çeker; Tasks\\Games altında GPU Priority=8, Priority=6, Scheduling/SFIO=High ve Latency Sensitive=True ayarlanır.",
+            EngineeringNote: "Win32PrioritySeparation=38 kısa ve değişken ön plan kuantumu verir; SystemResponsiveness=10 arka plan ayrımını %20'den %10'a çeker; NetworkThrottlingIndex=10 Windows varsayılanını korur (agresif 0xFFFFFFFF uygulanmaz); Tasks\\Games altında GPU Priority=8, Priority=6, Scheduling/SFIO=High ve Latency Sensitive=True ayarlanır. Doğrudan FPS artışı vaat etmeyen, düşük riskli bir Windows zamanlayıcı tercihidir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: RequiresAdmin,
@@ -138,9 +138,10 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
             ModuleHelpers.WriteRegString("HKLM", GamesTaskKey, "Scheduling Category", "Medium");
             ModuleHelpers.WriteRegString("HKLM", GamesTaskKey, "SFIO Priority", "Normal");
             ModuleHelpers.DeleteRegValue("HKLM", GamesTaskKey, "Latency Sensitive");
+            string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
             return new OperationResult(
                 true,
-                ModuleHelpers.T("Oyun önceliği ve MMCSS ayarları temiz Windows 11 varsayılanlarına döndürüldü.", "Game priority and MMCSS settings restored to clean Windows 11 defaults."));
+                ModuleHelpers.T($"Oyun önceliği ve MMCSS ayarları temiz {winLabel} varsayılanlarına döndürüldü.", $"Game priority and MMCSS settings restored to clean {winLabel} defaults."));
         }
         catch (Exception ex)
         {

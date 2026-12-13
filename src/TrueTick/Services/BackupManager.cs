@@ -250,11 +250,17 @@ public sealed class BackupManager
         return copied;
     }
 
-    public string TryCreateDailyRestorePoint(bool isAdmin, string? description = null)
+    public string TryCreateDailyRestorePoint(bool isAdmin, string? description = null, bool hasJsonBackup = true)
+        => TryCreateDailyRestorePointWithStatus(isAdmin, description, hasJsonBackup).Note;
+
+    internal (bool Created, bool IsFailure, string Note) TryCreateDailyRestorePointWithStatus(
+        bool isAdmin,
+        string? description = null,
+        bool hasJsonBackup = true)
     {
         description ??= AppInfo.FullTitle;
         if (!isAdmin)
-            return Strings.RestorePointSkippedNonAdmin;
+            return (false, false, Strings.RestorePointSkippedNonAdmin);
 
         try
         {
@@ -263,7 +269,7 @@ public sealed class BackupManager
                 string raw = File.ReadAllText(_restoreStatePath);
                 var state = JsonSerializer.Deserialize<RestorePointState>(raw, JsonOptions);
                 if (state is not null && (DateTime.UtcNow - state.LastSuccessUtc).TotalHours < 24.0)
-                    return Strings.RestorePointSkippedRecent;
+                    return (false, false, Strings.RestorePointSkippedRecent);
             }
         }
         catch (Exception ex)
@@ -295,18 +301,41 @@ public sealed class BackupManager
                 {
                     DiagnosticLog.Warn("BackupManager.WriteRestorePointState", ex, _restoreStatePath);
                 }
-                return Strings.RestorePointCreated;
+                return (true, false, Strings.RestorePointCreated);
             }
 
             if (status.nStatus == 1058u)
-                return Strings.RestorePointProtectionOff;
+            {
+                DiagnosticLog.Warn("BackupManager.CreateRestorePoint", $"SRSetRestorePointW başarısız: Sistem Koruması kapalı (status=1058, hasJsonBackup={hasJsonBackup}).");
+                return (false, true, hasJsonBackup ? Strings.RestorePointProtectionOff : Strings.RestorePointProtectionOffNoJson);
+            }
 
-            return Strings.RestorePointSkippedStatusFormat(status.nStatus);
+            DiagnosticLog.Warn("BackupManager.CreateRestorePoint", $"SRSetRestorePointW başarısız (ok={ok}, status={status.nStatus}, hasJsonBackup={hasJsonBackup}).");
+            return (false, true, hasJsonBackup
+                ? Strings.RestorePointSkippedStatusFormat(status.nStatus)
+                : Strings.RestorePointSkippedStatusNoJsonFormat(status.nStatus));
         }
         catch (Exception ex)
         {
-            return Strings.RestorePointUnavailableFormat(ex.GetType().Name);
+            DiagnosticLog.Warn("BackupManager.CreateRestorePoint", ex, $"hasJsonBackup={hasJsonBackup}");
+            return (false, true, hasJsonBackup
+                ? Strings.RestorePointUnavailableFormat(ex.GetType().Name)
+                : Strings.RestorePointUnavailableNoJsonFormat(ex.GetType().Name));
         }
+    }
+
+    internal static bool IsRestorePointFailureNote(string? note)
+    {
+        if (string.IsNullOrWhiteSpace(note))
+            return false;
+        return note.Contains("kapalı", StringComparison.OrdinalIgnoreCase)
+            || note.Contains("disabled", StringComparison.OrdinalIgnoreCase)
+            || note.Contains("oluşturulamadı", StringComparison.OrdinalIgnoreCase)
+            || note.Contains("could not be created", StringComparison.OrdinalIgnoreCase)
+            || note.Contains("kullanılamadı", StringComparison.OrdinalIgnoreCase)
+            || note.Contains("unavailable", StringComparison.OrdinalIgnoreCase)
+            || note.Contains("durum=", StringComparison.OrdinalIgnoreCase)
+            || note.Contains("status=", StringComparison.OrdinalIgnoreCase);
     }
 
     public static RegistryBackupEntry CaptureRegistryValue(
@@ -1030,6 +1059,22 @@ public sealed class BackupManager
     }
 
     public OperationResult RestoreBackup(OptimizationBackup backup, bool isAdmin, bool isCrossAccountElevation = false)
+        => RestoreBackupCore(backup, isAdmin, isCrossAccountElevation, serviceExistsOverride: null, setServiceStartTypeOverride: null);
+
+    internal OperationResult RestoreBackupForTest(
+        OptimizationBackup backup,
+        bool isAdmin,
+        bool isCrossAccountElevation,
+        Func<string, bool>? serviceExistsOverride,
+        Func<string, int, (bool Ok, string Error)>? setServiceStartTypeOverride)
+        => RestoreBackupCore(backup, isAdmin, isCrossAccountElevation, serviceExistsOverride, setServiceStartTypeOverride);
+
+    private OperationResult RestoreBackupCore(
+        OptimizationBackup backup,
+        bool isAdmin,
+        bool isCrossAccountElevation,
+        Func<string, bool>? serviceExistsOverride,
+        Func<string, int, (bool Ok, string Error)>? setServiceStartTypeOverride)
     {
         var regEntries = backup.RegistryEntries ?? new List<RegistryBackupEntry>();
         var pwrEntries = backup.PowerCfgEntries ?? new List<PowerCfgBackupEntry>();
@@ -1115,12 +1160,41 @@ public sealed class BackupManager
             }
 
             // Services restore
+            int restoredServices = 0;
+            int failedServices = 0;
             foreach (var s in svcEntries)
             {
                 if (string.IsNullOrWhiteSpace(s.ServiceName) || !s.Existed || !s.OriginalStartType.HasValue)
                     continue;
-                if (ServiceNative.ServiceExists(s.ServiceName))
-                    ServiceNative.TrySetStartType(s.ServiceName, s.OriginalStartType.Value, stopIfRunning: false, out _);
+
+                bool exists = serviceExistsOverride is not null
+                    ? serviceExistsOverride(s.ServiceName)
+                    : ServiceNative.ServiceExists(s.ServiceName);
+                if (!exists)
+                    continue;
+
+                bool ok;
+                string svcErr;
+                if (setServiceStartTypeOverride is not null)
+                {
+                    (ok, svcErr) = setServiceStartTypeOverride(s.ServiceName, s.OriginalStartType.Value);
+                }
+                else
+                {
+                    ok = ServiceNative.TrySetStartType(s.ServiceName, s.OriginalStartType.Value, stopIfRunning: false, out svcErr);
+                }
+
+                if (ok)
+                {
+                    restoredServices++;
+                }
+                else
+                {
+                    failedServices++;
+                    DiagnosticLog.Warn(
+                        "BackupManager.RestoreServiceStartType",
+                        $"Servis başlangıç türü geri yüklenemedi: {s.ServiceName} -> {s.OriginalStartType.Value} ({svcErr})");
+                }
             }
 
             // Scheduled Tasks restore
@@ -1163,6 +1237,19 @@ public sealed class BackupManager
                     DiagnosticLog.Warn("BackupManager.RestoreDisplayMode", $"Ekran modu geri yüklenemedi: {d.DeviceName} @ {d.OriginalHz} Hz");
             }
 
+            // Hata varsa yedeği geri alınmış olarak işaretleme ve dürüstçe Success: false döndür
+            if (fileDeleteWarnings > 0 || failedServices > 0)
+            {
+                var parts = new List<string>();
+                if (fileDeleteWarnings > 0)
+                    parts.Add(Strings.BackupRestoredWithWarningsFormat(displayTitle, fileDeleteWarnings));
+                if (failedServices > 0)
+                    parts.Add(Strings.BackupRestoreServiceFailedFormat(displayTitle, failedServices));
+                if (restoredServices > 0)
+                    parts.Add(Strings.BackupServicesNotAutoRestartedNotice);
+                return new OperationResult(false, string.Join(" ", parts));
+            }
+
             // Yalnızca başarılı geri alımda ilgili yedek kayıtlarını geçersizle (arşiv dosyaları diskte korunur)
             if (string.Equals(backup.ModuleId, "consolidated_oldest", StringComparison.OrdinalIgnoreCase))
             {
@@ -1175,9 +1262,9 @@ public sealed class BackupManager
                     MarkModulesRestored(restoredIds, DateTime.Now);
             }
 
-            string doneMessage = fileDeleteWarnings > 0
-                ? Strings.BackupRestoredWithWarningsFormat(displayTitle, fileDeleteWarnings)
-                : Strings.BackupRestoredFormat(displayTitle);
+            string doneMessage = Strings.BackupRestoredFormat(displayTitle);
+            if (restoredServices > 0)
+                doneMessage += " " + Strings.BackupServicesNotAutoRestartedNotice;
             return new OperationResult(true, doneMessage);
         }
         catch (UnauthorizedAccessException)

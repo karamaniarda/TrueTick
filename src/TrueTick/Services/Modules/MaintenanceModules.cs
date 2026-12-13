@@ -140,7 +140,7 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
 {
     public const string ModuleId = "safe_temp_cleanup";
 
-    // STRICT BLACKLIST — shader caches & .NET single-file self-extract folders are NEVER deleted!
+    // STRICT BLACKLIST — shader caches, .NET single-file self-extract & active NVIDIA capture temp buffers are NEVER deleted!
     private static readonly string[] ExcludedPathSegments =
     {
         @"NVIDIA\DXCache",
@@ -150,8 +150,47 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         @"AMD\GLCache",
         @"D3DSCache",
         @"ShaderCache",
-        @"\.net\"
+        @"\.net\",
+        @"\Temp\Highlights\",
+        @"\Temp\NVIDIA\",
+        @"\Temp\NVIDIA Corporation\",
+        @"\Temp\NvCamera\",
+        @"\Temp\NvContainer\",
+        @"\Temp\NvApp\",
+        @"\Temp\ShadowPlay\"
     };
+
+    private static readonly string[] ProtectedTempTopDirPrefixes =
+    {
+        "Highlights",
+        "NVIDIA",
+        "NvCamera",
+        "NvContainer",
+        "NvApp",
+        "ShadowPlay"
+    };
+
+    internal static EnumerationOptions CreateSafeEnumerationOptions() => new()
+    {
+        RecurseSubdirectories = true,
+        IgnoreInaccessible = true,
+        AttributesToSkip = FileAttributes.ReparsePoint
+    };
+
+    internal static bool IsReparsePointAttributes(FileAttributes attributes)
+        => (attributes & FileAttributes.ReparsePoint) != 0;
+
+    internal static bool IsReparsePointPath(string path)
+    {
+        try
+        {
+            return IsReparsePointAttributes(File.GetAttributes(path));
+        }
+        catch
+        {
+            return true;
+        }
+    }
 
     public string Id => ModuleId;
     public string Title => "Güvenli Geçici Dosya Temizliği";
@@ -176,6 +215,23 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
                 return false;
         }
 
+        // Dar kapsamlı NVIDIA geçici kayıt koruması: %LOCALAPPDATA%\Temp\ altındaki ilgili önekli üst dizinler
+        int tempIdx = normWithTrailing.IndexOf(@"\Temp\", StringComparison.OrdinalIgnoreCase);
+        if (tempIdx >= 0)
+        {
+            int childStart = tempIdx + @"\Temp\".Length;
+            int childEnd = normWithTrailing.IndexOf('\\', childStart);
+            if (childEnd > childStart)
+            {
+                ReadOnlySpan<char> topChild = normWithTrailing.AsSpan(childStart, childEnd - childStart);
+                foreach (string prefix in ProtectedTempTopDirPrefixes)
+                {
+                    if (topChild.StartsWith(prefix.AsSpan(), StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(activeBaseDirectory))
         {
             string normBase = activeBaseDirectory.Replace('/', '\\').TrimEnd('\\') + "\\";
@@ -187,22 +243,58 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         return true;
     }
 
+    private static readonly object LockedFilesSync = new();
+    private static readonly HashSet<string> SessionLockedFiles = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static void ClearSessionLockedFilesForTest()
+    {
+        lock (LockedFilesSync)
+            SessionLockedFiles.Clear();
+    }
+
+    internal static void RecordSessionLockedFile(string fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath)) return;
+        lock (LockedFilesSync)
+            SessionLockedFiles.Add(fullPath);
+    }
+
+    private static void UnmarkSessionLockedFile(string fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath)) return;
+        lock (LockedFilesSync)
+            SessionLockedFiles.Remove(fullPath);
+    }
+
+    private static bool IsMarkedSessionLocked(string fullPath)
+    {
+        lock (LockedFilesSync)
+            return SessionLockedFiles.Contains(fullPath);
+    }
+
     private static (string TempDir, string CrashDir) GetTargetFolders()
     {
         string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return (Path.Combine(localApp, "Temp"), Path.Combine(localApp, "CrashDumps"));
     }
 
-    private static (int FileCount, long TotalBytes) MeasureFolder(string folder)
+    internal static (int FileCount, long TotalBytes, int LockedCount) MeasureFolder(string folder)
     {
-        if (!Directory.Exists(folder)) return (0, 0);
+        if (!Directory.Exists(folder) || IsReparsePointPath(folder)) return (0, 0, 0);
         int count = 0;
         long bytes = 0;
+        int lockedCount = 0;
         try
         {
-            foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            var enumOpts = CreateSafeEnumerationOptions();
+            foreach (string file in Directory.EnumerateFiles(folder, "*", enumOpts))
             {
-                if (!IsSafeToCleanPath(file)) continue;
+                if (IsReparsePointPath(file) || !IsSafeToCleanPath(file)) continue;
+                if (IsMarkedSessionLocked(file))
+                {
+                    lockedCount++;
+                    continue;
+                }
                 try
                 {
                     var fi = new FileInfo(file);
@@ -213,30 +305,42 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
             }
         }
         catch { }
-        return (count, bytes);
+        return (count, bytes, lockedCount);
     }
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
         var (tempDir, crashDir) = GetTargetFolders();
-        var (tCount, tBytes) = MeasureFolder(tempDir);
-        var (cCount, cBytes) = MeasureFolder(crashDir);
+        var (tCount, tBytes, tLocked) = MeasureFolder(tempDir);
+        var (cCount, cBytes, cLocked) = MeasureFolder(crashDir);
         double totalMb = Math.Round((tBytes + cBytes) / (1024.0 * 1024.0), 1);
+        int totalLocked = tLocked + cLocked;
 
         bool hasCleanable = (tCount + cCount) > 0 && totalMb >= 5.0;
 
+        string tempDetail = tLocked > 0
+            ? $"{tCount} dosya ({tBytes / (1024.0 * 1024.0):0.#} MB) • {tLocked} kilitli atlandı"
+            : $"{tCount} dosya ({tBytes / (1024.0 * 1024.0):0.#} MB)";
+        string crashDetail = cLocked > 0
+            ? $"{cCount} dosya ({cBytes / (1024.0 * 1024.0):0.#} MB) • {cLocked} kilitli atlandı"
+            : $"{cCount} dosya ({cBytes / (1024.0 * 1024.0):0.#} MB)";
+
         var rows = new List<SettingDiffRow>
         {
-            new("%LOCALAPPDATA%\\Temp", $"{tCount} dosya ({tBytes / (1024.0 * 1024.0):0.#} MB)", "Kilitli olmayanları temizle", @"%LOCALAPPDATA%\Temp"),
-            new("%LOCALAPPDATA%\\CrashDumps", $"{cCount} dosya ({cBytes / (1024.0 * 1024.0):0.#} MB)", "Temizle", @"%LOCALAPPDATA%\CrashDumps")
+            new("%LOCALAPPDATA%\\Temp", tempDetail, "Kilitli olmayanları temizle", @"%LOCALAPPDATA%\Temp"),
+            new("%LOCALAPPDATA%\\CrashDumps", crashDetail, "Temizle", @"%LOCALAPPDATA%\CrashDumps")
         };
+
+        string cleanSummary = totalLocked > 0
+            ? $"Geçici klasörler temiz ({totalMb:0.#} MB; {totalLocked} kilitli dosya atlandı)."
+            : $"Geçici klasörler temiz ({totalMb:0.#} MB).";
 
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
             ShortSummary: hasCleanable
                 ? $"Oyun önbelleklerine dokunmadan {totalMb:0.#} MB geçici dosya temizlenir."
-                : $"Geçici klasörler temiz ({totalMb:0.#} MB).",
-            EngineeringNote: "Yalnızca %LOCALAPPDATA%\\Temp ve %LOCALAPPDATA%\\CrashDumps içindeki kilitli olmayan dosyaları temizler. NVIDIA\\DXCache, AMD\\DxCache ve D3DSCache shader önbellekleri KESİNLİKLE hariç tutulur.",
+                : cleanSummary,
+            EngineeringNote: "Yalnızca %LOCALAPPDATA%\\Temp ve %LOCALAPPDATA%\\CrashDumps içindeki kilitli olmayan dosyaları temizler. NVIDIA\\DXCache, AMD\\DxCache, D3DSCache shader önbellekleri ile NVIDIA geçici kayıt klasörleri (Highlights/ShadowPlay/NvContainer/NvApp) KESİNLİKLE hariç tutulur; symlink/junction noktaları atlanır.",
             State: hasCleanable ? ModuleState.Improvable : ModuleState.Optimal,
             StateLabel: hasCleanable ? StateLabels.Iyilestirilebilir : StateLabels.Aktif,
             RequiresAdmin: false, DiffRows: rows, AffectedItems: Array.Empty<string>(),
@@ -255,31 +359,36 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
 
         void CleanFolder(string root)
         {
-            if (!Directory.Exists(root)) return;
+            if (!Directory.Exists(root) || IsReparsePointPath(root)) return;
             try
             {
-                foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                var enumOpts = CreateSafeEnumerationOptions();
+                foreach (string file in Directory.EnumerateFiles(root, "*", enumOpts))
                 {
-                    if (!IsSafeToCleanPath(file)) continue;
+                    if (IsReparsePointPath(file) || !IsSafeToCleanPath(file)) continue;
                     try
                     {
+                        if (IsReparsePointPath(file)) continue;
                         long len = new FileInfo(file).Length;
                         File.Delete(file);
+                        UnmarkSessionLockedFile(file);
                         deletedFiles++;
                         freedBytes += len;
                     }
                     catch
                     {
-                        // Locked / in-use files are silently skipped
+                        // Locked / in-use files are skipped and tracked for this session so the card calms to Optimal
+                        RecordSessionLockedFile(file);
                     }
                 }
 
-                foreach (string dir in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories)
+                foreach (string dir in Directory.EnumerateDirectories(root, "*", enumOpts)
                     .OrderByDescending(d => d.Length))
                 {
-                    if (!IsSafeToCleanPath(dir)) continue;
+                    if (IsReparsePointPath(dir) || !IsSafeToCleanPath(dir)) continue;
                     try
                     {
+                        if (IsReparsePointPath(dir)) continue;
                         if (!Directory.EnumerateFileSystemEntries(dir).Any())
                             Directory.Delete(dir, recursive: false);
                     }

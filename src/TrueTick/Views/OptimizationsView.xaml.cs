@@ -8,6 +8,7 @@ namespace TrueTick.Views;
 public partial class OptimizationsView : UserControl
 {
     private AppSession? _session;
+    private int _renderPending;
     private ModuleTier _activeTier = ModuleTier.Recommended;
     private bool _notNeededExpanded;
 
@@ -50,10 +51,16 @@ public partial class OptimizationsView : UserControl
     {
         if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
             return;
-        if (Dispatcher.CheckAccess())
+        if (Interlocked.Exchange(ref _renderPending, 1) != 0)
+            return;
+
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            Interlocked.Exchange(ref _renderPending, 0);
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
             RenderFromSession();
-        else
-            Dispatcher.Invoke(RenderFromSession);
+        });
     }
 
     private void RenderFromSession()

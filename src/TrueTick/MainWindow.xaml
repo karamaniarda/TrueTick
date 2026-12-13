@@ -673,7 +673,7 @@
                 </Border>
             </Grid>
 
-            <!-- ================= AÇILIŞ LOGO GİRİŞ KATMANI (~480 ms — Pencere İçi) ================= -->
+            <!-- ================= AÇILIŞ LOGO GİRİŞ KATMANI (900 ms — Pencere İçi) ================= -->
             <Grid x:Name="LogoIntroOverlay"
                   Grid.Row="0" Grid.RowSpan="3"
                   Visibility="Collapsed"

@@ -86,11 +86,12 @@ public sealed class GlobalTimerResModule : IOptimizationModule
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         ModuleHelpers.DeleteRegValue("HKLM", KernelKey, "GlobalTimerResolutionRequests");
+        string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
         return new OperationResult(
             true,
             ModuleHelpers.T(
-                "GlobalTimerResolutionRequests kaldırıldı (Windows 11 varsayılanı).",
-                "GlobalTimerResolutionRequests removed (Windows 11 default)."));
+                $"GlobalTimerResolutionRequests kaldırıldı ({winLabel} varsayılanı).",
+                $"GlobalTimerResolutionRequests removed ({winLabel} default)."));
     }
 }
 
@@ -410,6 +411,18 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
+        if (!hw.OsInfo.IsWindows11)
+        {
+            return new OptimizationModuleStatus(
+                Id: Id, Title: Title, Category: Category,
+                ShortSummary: "Yalnızca Windows 11 sistemlerde geçerlidir.",
+                EngineeringNote: "Click to Do, Recall ve Windows 11 Widgets/AI bileşen politikaları Windows 10 sistemlerde geçerli değildir.",
+                State: ModuleState.NotApplicable,
+                StateLabel: StateLabels.Gerekmez,
+                RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false, Tier: Tier, IconGlyph: IconGlyph);
+        }
+
         int? clickToDo = ModuleHelpers.ReadRegDword("HKLM", WindowsAiPolicyKey, "DisableClickToDo");
         int? aiData = ModuleHelpers.ReadRegDword("HKLM", WindowsAiPolicyKey, "DisableAIDataAnalysis");
         int? allowNews = ModuleHelpers.ReadRegDword("HKLM", DshPolicyKey, "AllowNewsAndInterests");
@@ -437,7 +450,7 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
             AutoRecommended: false, Tier: Tier,
-            TradeoffNote: "Ödünleşim: Görev çubuğu Widgets paneli, Click to Do ve Windows AI ekran analizi kapanır. Bu özellikleri kullanıyorsanız uygulamayın.",
+            TradeoffNote: "Ödünleşim: Görev çubuğu Widgets paneli, Click to Do ve Windows AI ekran analizi kapanır. Resmi HKLM politikaları uygulandığı için Windows Ayarları'nda 'Bazı ayarlar kuruluşunuz tarafından yönetiliyor' bandı görülebilir; geri alınca kaybolur.",
             IconGlyph: IconGlyph);
     }
 
@@ -445,6 +458,8 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         HardwareSnapshot hw, BackupManager backupManager, bool isAdmin,
         OptimizationBackup? bundleBackup = null, List<string>? proofLines = null)
     {
+        if (!hw.OsInfo.IsWindows11)
+            return new OperationResult(false, ModuleHelpers.T("Bu modül yalnızca Windows 11 sistemlerde uygulanabilir.", "This module applies only to Windows 11 systems."));
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         bool hasAiSvc = ServiceNative.ServiceExists(AiFabricService);
@@ -715,7 +730,7 @@ public sealed class DwmMpoToggleModule : IOptimizationModule
             },
             AffectedItems: Array.Empty<string>(),
             AutoRecommended: false, Tier: Tier,
-            TradeoffNote: "Ödünleşim: Karma Hz çoklu ekran takılmalarını çözebilir; ancak pencereli (Windowed/Borderless) VRR, AutoHDR ve video oynatma güç verimliliğini bir miktar etkileyebilir.",
+            TradeoffNote: "Ödünleşim: Karma Hz çoklu ekran takılmalarını çözebilir; ancak tek ekranlı sistemlerde MPO kapatmak çoğunlukla gereksizdir ve pencereli (Windowed/Borderless) VRR, AutoHDR ile video oynatma güç verimliliğini bir miktar etkileyebilir.",
             IconGlyph: IconGlyph);
     }
 
@@ -806,6 +821,19 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
+        if (hw.IsDualCcdX3D)
+        {
+            return new OptimizationModuleStatus(
+                Id: Id, Title: Title, Category: Category,
+                ShortSummary: "Dual-CCD Ryzen X3D işlemcide 3D V-Cache çekirdek parkını korumak için uygulanmaz.",
+                EngineeringNote: "7900X3D/7950X3D/9900X3D/9950X3D işlemcilerde 3D V-Cache çekirdek yönlendirmesi çekirdek parkına bağlıdır; çekirdek parkını kapatmak oyunların önbelleksiz CCD'ye kaymasına yol açabileceği için bu modül otomatik olarak devre dışı tutulur.",
+                State: ModuleState.NotApplicable,
+                StateLabel: StateLabels.Gerekmez,
+                RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false,
+                Tier: Tier, IconGlyph: IconGlyph);
+        }
+
         string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
         int? cp0 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores);
         int? cp1 = hw.IsHetero ? ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1) : null;
@@ -813,14 +841,18 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
 
         var (optimal, rows) = EvaluateParkingStatus(hw.IsHetero, cp0, cp1, aspm);
 
+        string shortSummary = hw.IsLaptop
+            ? "Dizüstünde prizde çekirdekleri uyanık tutar; boşta sıcaklık ve fan sesi artabilir."
+            : "Masaüstü bilgisayarda işlemci çekirdeklerini sürekli uyanık tutar.";
+
         string laptopWarn = hw.IsLaptop
             ? "Ödünleşim (LAPTOP UYARISI): Bu ayar masaüstü PC'ler için tasarlanmıştır! Laptoplarda boşta CPU sıcaklığını +5–7°C artırıp fanların sürekli dönmesine yol açar."
             : "Ödünleşim: Masaüstü PC'lerde tüm çekirdekleri ve PCIe hattını uyanık tutarak çekirdek uyanma gecikmesini sıfırlar; boşta güç tüketimini hafif artırır.";
 
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
-            ShortSummary: "Masaüstü bilgisayarda işlemci çekirdeklerini sürekli uyanık tutar.",
-            EngineeringNote: "CPMINCORES=%100 (hibrit işlemcilerde ayrıca CPMINCORES1=%100) ve PCIe ASPM=0 ayarlar. Yalnızca masaüstü sistemlerde veya tam performans öncelikli kurulumlarda önerilir.",
+            ShortSummary: shortSummary,
+            EngineeringNote: "CPMINCORES=%100 (hibrit işlemcilerde ayrıca CPMINCORES1=%100) ve PCIe ASPM=0 ayarlar. Yalnızca masaüstü sistemlerde veya tam performans öncelikli kurulumlarda önerilir; Dual-CCD Ryzen X3D işlemcilerde kapalı tutulur.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
@@ -833,6 +865,10 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
         HardwareSnapshot hw, BackupManager backupManager, bool isAdmin,
         OptimizationBackup? bundleBackup = null, List<string>? proofLines = null)
     {
+        if (hw.IsDualCcdX3D)
+            return new OperationResult(false, ModuleHelpers.T(
+                "Dual-CCD Ryzen X3D işlemcide 3D V-Cache çekirdek parkını korumak için bu ayar uygulanmaz.",
+                "This setting is blocked on dual-CCD Ryzen X3D CPUs to protect 3D V-Cache core parking."));
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
         string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
         if (string.IsNullOrWhiteSpace(scheme))
@@ -1064,10 +1100,11 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
             ServiceNative.TrySetStartType("DiagTrack", ServiceNative.StartTypeAutomatic, false, out _);
         if (ServiceNative.ServiceExists("SysMain"))
             ServiceNative.TrySetStartType("SysMain", ServiceNative.StartTypeAutomatic, false, out _);
+        string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
         return new OperationResult(
             true,
             ModuleHelpers.T(
-                "Hızlı Başlatma ve servisler Windows 11 varsayılanlarına döndürüldü.",
-                "Fast Startup and services restored to Windows 11 defaults."));
+                $"Hızlı Başlatma ve servisler {winLabel} varsayılanlarına döndürüldü.",
+                $"Fast Startup and services restored to {winLabel} defaults."));
     }
 }

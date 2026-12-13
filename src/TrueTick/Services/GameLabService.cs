@@ -23,10 +23,11 @@ public sealed record TimerResolutionSnapshot(
     double MinMs,
     double MaxMs,
     double CurrentMs,
-    bool IsSupported
+    bool IsSupported,
+    DateTime MeasuredAt = default
 )
 {
-    public static TimerResolutionSnapshot From100Ns(uint min100Ns, uint max100Ns, uint current100Ns) =>
+    public static TimerResolutionSnapshot From100Ns(uint min100Ns, uint max100Ns, uint current100Ns, DateTime? measuredAt = null) =>
         new(
             Min100Ns: min100Ns,
             Max100Ns: max100Ns,
@@ -34,10 +35,11 @@ public sealed record TimerResolutionSnapshot(
             MinMs: Math.Round(min100Ns / 10_000.0, 3),
             MaxMs: Math.Round(max100Ns / 10_000.0, 3),
             CurrentMs: Math.Round(current100Ns / 10_000.0, 3),
-            IsSupported: true);
+            IsSupported: true,
+            MeasuredAt: measuredAt ?? DateTime.Now);
 
     public static TimerResolutionSnapshot Unavailable =>
-        new(0, 0, 0, 0, 0, 0, false);
+        new(0, 0, 0, 0, 0, 0, false, DateTime.Now);
 }
 
 public sealed record GatewayPingResult(
@@ -124,7 +126,11 @@ public static class GameLabService
     // ---- 1. Raw Input Fare Yoklama & Jitter (Saf test edilebilir analiz + güvenli pencere kaydı) ----
 
     public static bool RegisterWindowMouseRawInput(IntPtr hwnd)
+        => RegisterWindowMouseRawInput(hwnd, out _);
+
+    public static bool RegisterWindowMouseRawInput(IntPtr hwnd, out int win32Error)
     {
+        win32Error = 0;
         if (hwnd == IntPtr.Zero) return false;
         var devices = new[]
         {
@@ -136,7 +142,10 @@ public static class GameLabService
                 hwndTarget = hwnd
             }
         };
-        return RegisterRawInputDevices(devices, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+        bool ok = RegisterRawInputDevices(devices, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+        if (!ok)
+            win32Error = Marshal.GetLastWin32Error();
+        return ok;
     }
 
     public static void UnregisterWindowMouseRawInput()

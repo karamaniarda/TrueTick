@@ -98,6 +98,19 @@ internal static class Program
         RunTest("68. Başlangıç denetimi 10 sn zaman aşımı eşiği, uyarı bayrağı ve salt-okunur log ifadesi ayrımı", Test68_StartupAuditTimeoutWarningAndLogWording);
         RunTest("69. Teşhis raporunda Bakım (Bakım) / Maintenance (Maint) tekrarı engeli", Test69_DiagnosticReportNoDuplicateMaintenanceCategory);
         RunTest("70. Oturum net değişim takibi, araç ipucu ve kapanış diyaloğunda yalnızca geri alınmamış modül etki özeti", Test70_SessionNetChangeAndCloseImpactSummary);
+        RunTest("71. DefaultDllImportSearchPaths(System32) ve SystemDirectory tam araç yolları", Test71_DllSearchPathsAndSystemDirectoryToolPaths);
+        RunTest("72. NativeAudioHelper endpoint GUID ve HKLM alt anahtar allowlist + traversal koruması", Test72_NativeAudioHelperGuidAndSubKeyAllowlist);
+        RunTest("73. safe_temp_cleanup NVIDIA/NvContainer/NvApp geçici klasör koruması ve ReparsePoint engeli", Test73_SafeTempCleanupNvidiaProtectionAndReparsePointGuard);
+        RunTest("74. SystemHealthService DISM=0/SFC=1 + 3010 insan dili, %62/stall bildirimi ve anında geri yükleme noktası akışı", Test74_SystemHealthRepairHumanSummaryStallAndImmediateRestorePoint);
+        RunTest("75. BackupManager JsonFileEntries silme hatasında Success=false ve servis geri alımında yeniden başlatmama uyarısı", Test75_BackupManagerJsonDeleteFailureAndServiceRestoreNotice);
+        RunTest("76. Dual-CCD X3D desktop_core_parking_off koruması, ortak IsDualCcdRyzenX3D ve laptop ShortSummary dallanması", Test76_DualCcdX3dCoreParkingGuardAndLaptopSummary);
+        RunTest("77. Win10 (Build < 22000) win11_ai_widgets_brake filtresi, dinamik OS etiketi ve homojen CPU güç katmanı yönlendirmesi", Test77_Win10CompatibilityLabelsAndHomogeneousPowerOverlay);
+        RunTest("78. SMBIOS Type 17 LPDDR/lehimli ve Size=0 yer tutucu tek kanal RAM yanlış uyarı filtresi", Test78_SmbiosLpddrAndZeroSizeSingleChannelFilter);
+        RunTest("79. SanitizeReportPrivacy IPv4/IPv6 (<GATEWAY>/<IP>), AzureAD SID (<SID>), saat/MAC/sürücü/OS koruması ve .txt düz metin raporu", Test79_PrivacyMaskingIpAzureSidPreservationAndPlainTextReport);
+        RunTest("80. GPU çift boşluk temizliği, >=6 GB dGPU ReBAR [Info] bulgusu (iGPU hariç) ve EN fallback sızıntı denetimi", Test80_GpuSpacingReBarInfoFindingAndEnFallbackGuards);
+        RunTest("81. safe_temp_cleanup oturum içi kilitli dosya sakinleştirme, Timer MeasuredAt ve (xN) log katlama", Test81_TempCleanupLockedTrackingTimerTimestampAndLogFolding);
+        RunTest("82. Raw Input hata ayrımı, Oyuna Hazır mı? eksik kriter, Bakım (X etkin) logu ve Oyun Lab / ⓘ dürüst metinleri", Test82_RawInputErrorReadinessStartupLogsAndHonestMicroCopy);
+        RunTest("83. CLI TryParseCliArguments: --elevating/--caller-sid GUI geçişi ve tanınmayan/eksik/çakışan bayraklarda çıkış kodu 2", Test83_CliStrictArgumentParsingAndExitCode2);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -1227,13 +1240,15 @@ internal static class Program
 
     private static void Test32_SafeRestartCommandBuilder()
     {
+        string expectedShutdown = Path.Combine(Environment.SystemDirectory, "shutdown.exe");
         var (exe, args) = TrueTick.MainWindow.BuildSafeRestartCommand(0);
-        Assert(exe == "shutdown" && args.Contains("/r /t 5", StringComparison.Ordinal) && !args.Contains("/t 0", StringComparison.Ordinal),
-            $"Güvenli yeniden başlatma en az 5 sn bekleme vermeliydi; gerçek={exe} {args}");
+        Assert(string.Equals(exe, expectedShutdown, StringComparison.OrdinalIgnoreCase)
+            && args.Contains("/r /t 5", StringComparison.Ordinal) && !args.Contains("/t 0", StringComparison.Ordinal),
+            $"Güvenli yeniden başlatma tam SystemDirectory shutdown.exe yolu ve en az 5 sn bekleme vermeliydi; gerçek={exe} {args}");
 
         var (abortExe, abortArgs) = TrueTick.MainWindow.BuildAbortRestartCommand();
-        Assert(abortExe == "shutdown" && abortArgs == "/a",
-            $"İptal komutu 'shutdown /a' olmalıydı; gerçek={abortExe} {abortArgs}");
+        Assert(string.Equals(abortExe, expectedShutdown, StringComparison.OrdinalIgnoreCase) && abortArgs == "/a",
+            $"İptal komutu tam SystemDirectory shutdown.exe /a olmalıydı; gerçek={abortExe} {abortArgs}");
     }
 
     private static void Test33_FourStateVocabularyAndTitleJargonGuard()
@@ -2601,8 +2616,8 @@ internal static class Program
         Assert(!TrueTick.MainWindow.ShouldPromptPendingRebootOnClose(pendingReboot: false, alreadyAcknowledged: false),
             "Bekleyen yeniden başlatma yoksa hatırlatma çıkmamalıydı.");
 
-        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.2.1
-        Assert(AppInfo.Version == "1.2.1", $"Sürüm 1.2.1 olmalıydı; gerçek={AppInfo.Version}");
+        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.2.2
+        Assert(AppInfo.Version == "1.2.2", $"Sürüm 1.2.2 olmalıydı; gerçek={AppInfo.Version}");
         string? dir = AppContext.BaseDirectory;
         string? srcDir = null;
         for (int i = 0; i < 10 && dir is not null; i++)
@@ -3286,10 +3301,10 @@ internal static class Program
         Assert(AppInfo.FormatShortDisplayVersion("2.0.0") == "v2.0",
             $"2.0.0 -> v2.0 olmalıydı; gerçek={AppInfo.FormatShortDisplayVersion("2.0.0")}");
 
-        // Teknik sürüm 1.2.1 korunmalı, kısa sürüm üst bar için v1.2.1 olmalı (1.2.0 -> v1.2 kuralı yukarıda doğrulandı)
-        Assert(AppInfo.Version == "1.2.1", $"AppInfo.Version 1.2.1 olmalıydı; gerçek={AppInfo.Version}");
-        Assert(AppInfo.DisplayVersion == "v1.2.1", $"AppInfo.DisplayVersion v1.2.1 olmalıydı; gerçek={AppInfo.DisplayVersion}");
-        Assert(AppInfo.ShortDisplayVersion == "v1.2.1", $"AppInfo.ShortDisplayVersion v1.2.1 olmalıydı; gerçek={AppInfo.ShortDisplayVersion}");
+        // Teknik sürüm 1.2.2 korunmalı, kısa sürüm üst bar için v1.2.2 olmalı (1.2.0 -> v1.2 kuralı yukarıda doğrulandı)
+        Assert(AppInfo.Version == "1.2.2", $"AppInfo.Version 1.2.2 olmalıydı; gerçek={AppInfo.Version}");
+        Assert(AppInfo.DisplayVersion == "v1.2.2", $"AppInfo.DisplayVersion v1.2.2 olmalıydı; gerçek={AppInfo.DisplayVersion}");
+        Assert(AppInfo.ShortDisplayVersion == "v1.2.2", $"AppInfo.ShortDisplayVersion v1.2.2 olmalıydı; gerçek={AppInfo.ShortDisplayVersion}");
     }
 
     private static void Test62_WindowsUpdateFalsePositiveGuard()
@@ -3885,10 +3900,10 @@ internal static class Program
                 $"TR zaman aşımı uyarısı süreyi içermeliydi; gerçek={trTimeout}");
             Assert(trFail is not null && trFail.Contains("exit=1", StringComparison.Ordinal),
                 $"TR okuma hatası uyarısı detayı içermeliydi; gerçek={trFail}");
-            string trLog = Strings.LogStartupScannedFormat(120, 5, 3);
-            Assert(trLog.Contains("5 başlangıç girdisi (yönetilebilir)", StringComparison.Ordinal)
+            string trLog = Strings.LogStartupScannedFormat(120, 5, 2, 3);
+            Assert(trLog.Contains("5 başlangıç girdisi (2 etkin)", StringComparison.Ordinal)
                 && trLog.Contains("3 salt-okunur zamanlanmış görev", StringComparison.Ordinal),
-                $"TR başlangıç log ifadesi salt-okunur kapsamını netleştirmeliydi; gerçek={trLog}");
+                $"TR başlangıç log ifadesi etkin sayısı ve salt-okunur kapsamını netleştirmeliydi; gerçek={trLog}");
 
             LocalizationService.SetLanguage(AppLanguage.En, persist: false);
             string? enTimeout = timeoutSnap.GetLocalizedScheduledTasksWarning();
@@ -3897,10 +3912,10 @@ internal static class Program
                 $"EN zaman aşımı uyarısı süreyi içermeliydi; gerçek={enTimeout}");
             Assert(enFail is not null && enFail.Contains("exit=1", StringComparison.Ordinal),
                 $"EN okuma hatası uyarısı detayı içermeliydi; gerçek={enFail}");
-            string enLog = Strings.LogStartupScannedFormat(120, 5, 3);
-            Assert(enLog.Contains("5 startup entries (manageable)", StringComparison.Ordinal)
+            string enLog = Strings.LogStartupScannedFormat(120, 5, 2, 3);
+            Assert(enLog.Contains("5 startup entries (2 enabled)", StringComparison.Ordinal)
                 && enLog.Contains("3 read-only scheduled tasks", StringComparison.Ordinal),
-                $"EN başlangıç log ifadesi read-only kapsamını netleştirmeliydi; gerçek={enLog}");
+                $"EN başlangıç log ifadesi enabled sayısı ve read-only kapsamını netleştirmeliydi; gerçek={enLog}");
         }
         finally
         {
@@ -4066,6 +4081,698 @@ internal static class Program
             LocalizationService.SetLanguage(prevLang, persist: false);
             try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
         }
+    }
+
+    private static void Test71_DllSearchPathsAndSystemDirectoryToolPaths()
+    {
+        var attr = (System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute?)
+            Attribute.GetCustomAttribute(
+                typeof(TrueTick.MainWindow).Assembly,
+                typeof(System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute));
+
+        Assert(attr is not null && attr.Paths == System.Runtime.InteropServices.DllImportSearchPath.System32,
+            $"TrueTick assembly üzerinde [DefaultDllImportSearchPaths(DllImportSearchPath.System32)] bulunmalıydı; gerçek={attr?.Paths}");
+
+        string expectedDism = Path.Combine(Environment.SystemDirectory, "dism.exe");
+        string expectedSfc = Path.Combine(Environment.SystemDirectory, "sfc.exe");
+        string expectedShutdown = Path.Combine(Environment.SystemDirectory, "shutdown.exe");
+
+        Assert(string.Equals(SystemHealthService.ResolveSystemToolPath("dism.exe"), expectedDism, StringComparison.OrdinalIgnoreCase),
+            $"dism.exe tam SystemDirectory yoluna çözümlenmeliydi; gerçek={SystemHealthService.ResolveSystemToolPath("dism.exe")}");
+        Assert(string.Equals(SystemHealthService.ResolveSystemToolPath("sfc.exe"), expectedSfc, StringComparison.OrdinalIgnoreCase),
+            $"sfc.exe tam SystemDirectory yoluna çözümlenmeliydi; gerçek={SystemHealthService.ResolveSystemToolPath("sfc.exe")}");
+
+        var (safeExe, _) = TrueTick.MainWindow.BuildSafeRestartCommand(5);
+        var (abortExe, _) = TrueTick.MainWindow.BuildAbortRestartCommand();
+        Assert(string.Equals(safeExe, expectedShutdown, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(abortExe, expectedShutdown, StringComparison.OrdinalIgnoreCase),
+            $"shutdown.exe çağrıları SystemDirectory tam yolunu kullanmalıydı; safe={safeExe}, abort={abortExe}");
+    }
+
+    private static void Test72_NativeAudioHelperGuidAndSubKeyAllowlist()
+    {
+        const string validGuid = "{12345678-1234-1234-1234-123456789abc}";
+        Assert(NativeAudioHelper.IsValidEndpointGuid(validGuid), "Geçerli süslü parantezli GUID kabul edilmeliydi.");
+        Assert(!NativeAudioHelper.IsValidEndpointGuid("12345678-1234-1234-1234-123456789abc"), "Süslü parantezsiz GUID reddedilmeliydi.");
+        Assert(!NativeAudioHelper.IsValidEndpointGuid(@"..\{12345678-1234-1234-1234-123456789abc}"), "Traversal içeren GUID reddedilmeliydi.");
+        Assert(!NativeAudioHelper.IsValidEndpointGuid(null), "Null GUID reddedilmeliydi.");
+
+        string renderBase = $@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{validGuid}";
+        Assert(NativeAudioHelper.IsAllowedAudioEndpointSubKey(renderBase), "Geçerli Render/{GUID} yolu kabul edilmeliydi.");
+        Assert(NativeAudioHelper.IsAllowedAudioEndpointSubKey(renderBase + @"\Properties"), "Properties alt yolu kabul edilmeliydi.");
+        Assert(NativeAudioHelper.IsAllowedAudioEndpointSubKey(renderBase + @"\FxProperties"), "FxProperties alt yolu kabul edilmeliydi.");
+
+        Assert(!NativeAudioHelper.IsAllowedAudioEndpointSubKey(renderBase + @"\..\Run"), "Traversal (..\\) içeren alt anahtar reddedilmeliydi.");
+        Assert(!NativeAudioHelper.IsAllowedAudioEndpointSubKey(renderBase + @"\FxProperties\Nested"), "Beklenmeyen derin alt anahtar reddedilmeliydi.");
+        Assert(!NativeAudioHelper.IsAllowedAudioEndpointSubKey(renderBase + @"\Other"), "İzin dışı alt anahtar reddedilmeliydi.");
+        Assert(!NativeAudioHelper.IsAllowedAudioEndpointSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"), "Ses dışı HKLM anahtarı reddedilmeliydi.");
+
+        bool threwSet = false;
+        try { NativeAudioHelper.SetDwordWithBackupRestore(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "Test", 1u); }
+        catch (ArgumentException) { threwSet = true; }
+        Assert(threwSet, "SetDwordWithBackupRestore izin dışı alt anahtarda ArgumentException fırlatmalıydı.");
+
+        bool threwDelete = false;
+        try { NativeAudioHelper.DeleteValueWithBackupRestore(renderBase + @"\..\Run", "Test"); }
+        catch (ArgumentException) { threwDelete = true; }
+        Assert(threwDelete, "DeleteValueWithBackupRestore traversal yolunda ArgumentException fırlatmalıydı.");
+    }
+
+    private static void Test73_SafeTempCleanupNvidiaProtectionAndReparsePointGuard()
+    {
+        string[] protectedPaths =
+        {
+            @"C:\Users\test\AppData\Local\Temp\Highlights\clip.mp4",
+            @"C:\Users\test\AppData\Local\Temp\NVIDIA\capture.tmp",
+            @"C:\Users\test\AppData\Local\Temp\NVIDIA Corporation\nv.dat",
+            @"C:\Users\test\AppData\Local\Temp\NvCamera\frame.raw",
+            @"C:\Users\test\AppData\Local\Temp\NvContainer\session.tmp",
+            @"C:\Users\test\AppData\Local\Temp\NvApp\overlay.tmp",
+            @"C:\Users\test\AppData\Local\Temp\ShadowPlay\replay.mp4",
+            @"C:\Users\test\AppData\Local\Temp\NvContainer_1234\lock.tmp",
+            @"C:\Users\test\AppData\Local\Temp\NvAppCache\buf.dat",
+            @"C:\Users\test\AppData\Local\Temp\NVIDIA_InstantReplay\seg.mp4"
+        };
+
+        foreach (string p in protectedPaths)
+        {
+            Assert(!SafeTempCleanupModule.IsSafeToCleanPath(p, @"C:\Program Files\TrueTick\"),
+                $"NVIDIA/Highlights geçici yolu korunmalıydı: {p}");
+        }
+
+        Assert(SafeTempCleanupModule.IsSafeToCleanPath(@"C:\Users\test\AppData\Local\Temp\old_log_123.tmp", @"C:\Program Files\TrueTick\"),
+            "Normal geçici dosya temizlenebilir kalmalıydı.");
+
+        var enumOpts = SafeTempCleanupModule.CreateSafeEnumerationOptions();
+        Assert(enumOpts.RecurseSubdirectories && enumOpts.IgnoreInaccessible
+            && (enumOpts.AttributesToSkip & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint,
+            "SafeTempCleanup EnumerationOptions RecurseSubdirectories, IgnoreInaccessible ve ReparsePoint atlama içermeliydi.");
+        Assert(SafeTempCleanupModule.IsReparsePointAttributes(FileAttributes.Directory | FileAttributes.ReparsePoint)
+            && !SafeTempCleanupModule.IsReparsePointAttributes(FileAttributes.Directory),
+            "IsReparsePointAttributes yalnızca ReparsePoint bayrağını yakalamalıydı.");
+
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"TrueTick_Test73_{Guid.NewGuid():N}");
+        string targetDir = Path.Combine(tempRoot, "real_target");
+        string normalFile = Path.Combine(targetDir, "sample.txt");
+        string junctionDir = Path.Combine(tempRoot, "junction_link");
+        try
+        {
+            Directory.CreateDirectory(targetDir);
+            File.WriteAllText(normalFile, "ok");
+
+            Assert(!SafeTempCleanupModule.IsReparsePointPath(targetDir), "Normal dizin ReparsePoint sayılmamalıydı.");
+            Assert(!SafeTempCleanupModule.IsReparsePointPath(normalFile), "Normal dosya ReparsePoint sayılmamalıydı.");
+            Assert(SafeTempCleanupModule.IsReparsePointPath(Path.Combine(tempRoot, "missing_path")),
+                "Okunamayan/olmayan yol fail-closed olarak atlanmalıydı.");
+
+            // NTFS junction desteklenen ortamlarda gerçek junction üzerinden de doğrula
+            try
+            {
+                using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                    $"/c mklink /J \"{junctionDir}\" \"{targetDir}\"")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                });
+                proc?.WaitForExit(3000);
+                if (Directory.Exists(junctionDir))
+                    Assert(SafeTempCleanupModule.IsReparsePointPath(junctionDir), "NTFS junction ReparsePoint olarak engellenmeliydi.");
+            }
+            catch
+            {
+                // Kısıtlı sandbox ortamında mklink izni yoksa üstteki EnumerationOptions + öznitelik doğrulaması yeterlidir
+            }
+        }
+        finally
+        {
+            try { if (Directory.Exists(junctionDir)) Directory.Delete(junctionDir, recursive: false); } catch { }
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test74_SystemHealthRepairHumanSummaryStallAndImmediateRestorePoint()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test74_{Guid.NewGuid():N}");
+        try
+        {
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            string sfc1Tr = SystemHealthService.FormatRepairSummary(0, 1);
+            Assert(sfc1Tr.Contains("DISM=0", StringComparison.Ordinal) && sfc1Tr.Contains("SFC=1", StringComparison.Ordinal)
+                && sfc1Tr.Contains("yeniden başlat", StringComparison.OrdinalIgnoreCase),
+                $"DISM=0 / SFC=1 TR özeti insan dilinde yeniden başlatma yönlendirmesi vermeliydi; gerçek={sfc1Tr}");
+
+            string rebootTr = SystemHealthService.FormatRepairSummary(0, 3010);
+            Assert(rebootTr.Contains("3010", StringComparison.Ordinal) && rebootTr.Contains("yeniden başlat", StringComparison.OrdinalIgnoreCase),
+                $"3010 TR özeti yeniden başlatma gerektiğini belirtmeliydi; gerçek={rebootTr}");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            string sfc1En = SystemHealthService.FormatRepairSummary(0, 1);
+            Assert(sfc1En.Contains("DISM=0", StringComparison.Ordinal) && sfc1En.Contains("SFC=1", StringComparison.Ordinal)
+                && sfc1En.Contains("reboot", StringComparison.OrdinalIgnoreCase),
+                $"DISM=0 / SFC=1 EN özeti reboot yönlendirmesi vermeliydi; gerçek={sfc1En}");
+
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            Assert(!SystemHealthService.IsRepairStalled(TimeSpan.FromSeconds(179)), "179 sn stall sayılmamalıydı.");
+            Assert(SystemHealthService.IsRepairStalled(TimeSpan.FromSeconds(180)), "180 sn stall sayılmalıydı.");
+
+            var p62 = new SystemHealthProgress(SystemHealthOperationMode.Repair, "", 38, false, TimeSpan.FromMinutes(4), null, ActiveStep: 1, StepPercent: 62);
+            Assert(p62.GetLocalizedStepLabel().Contains(Strings.HealthRepairDism62NormalNotice, StringComparison.Ordinal),
+                $"DISM %62 ilerleme etiketi normal bekleme notunu içermeliydi; gerçek={p62.GetLocalizedStepLabel()}");
+
+            var pStall = new SystemHealthProgress(SystemHealthOperationMode.Repair, "", 38, false, TimeSpan.FromMinutes(7), null, ActiveStep: 1, IsStalled: true, StepPercent: 62);
+            Assert(pStall.GetLocalizedStepLabel().Contains(Strings.HealthRepairStallNotice, StringComparison.Ordinal),
+                $"Stall durumunda sakinleştirici stall uyarısı görünmeliydi; gerçek={pStall.GetLocalizedStepLabel()}");
+
+            Assert(!Strings.RestorePointProtectionOffNoJson.Contains("JSON", StringComparison.OrdinalIgnoreCase)
+                && BackupManager.IsRestorePointFailureNote(Strings.RestorePointProtectionOffNoJson),
+                "DISM/SFC geri yükleme noktası hatası JSON yedeğinden bahsetmemeli ve failure olarak işaretlenmeliydi.");
+
+            // Onarım akışında RestorePointNote DISM bitmeden progress üzerinden anında gelmeli
+            var bm = new BackupManager(tempDir);
+            bool sawRestorePointBeforeDism = false;
+            bool dismInvoked = false;
+            var runner = new MockSystemHealthRunner
+            {
+                Handler = (exe, args, onPct, ct) =>
+                {
+                    if (args.Contains("/RestoreHealth", StringComparison.OrdinalIgnoreCase))
+                        dismInvoked = true;
+                    onPct?.Invoke(100);
+                    int code = args.Equals("/scannow", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                    return Task.FromResult(new SystemHealthCommandResult(code, string.Empty, false));
+                }
+            };
+            var svc = new SystemHealthService(runner);
+            var repairRes = svc.RunRepairAsync(
+                isAdmin: true,
+                corruptionConfirmed: true,
+                backupManager: bm,
+                onProgress: p =>
+                {
+                    if (!dismInvoked && !string.IsNullOrWhiteSpace(p.RestorePointNote) && p.RestorePointFailed)
+                        sawRestorePointBeforeDism = true;
+                },
+                restorePointOverride: (_, _) => Strings.RestorePointProtectionOffNoJson).GetAwaiter().GetResult();
+
+            Assert(sawRestorePointBeforeDism, "RestorePointNote ve RestorePointFailed DISM başlamadan anında bildirilmeliydi.");
+            Assert(repairRes.RestorePointFailed && repairRes.GetLocalizedSummary().Contains("SFC=1", StringComparison.Ordinal),
+                $"Onarım sonucu RestorePointFailed=true ve insan dili SFC=1 özetini taşımalıydı; gerçek={repairRes.GetLocalizedSummary()}");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test75_BackupManagerJsonDeleteFailureAndServiceRestoreNotice()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test75_{Guid.NewGuid():N}");
+        string lockedFile = Path.Combine(tempDir, "locked_config.json");
+        try
+        {
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            Directory.CreateDirectory(tempDir);
+            var bm = new BackupManager(tempDir);
+
+            // 1. JsonFileEntries silme hatası -> Success=false ve yedek IsRestored=false kalmalı
+            var jsonBackup = new OptimizationBackup
+            {
+                ModuleId = "test_json_locked",
+                ModuleTitle = "Kilitli Dosya Testi",
+                RequiresAdmin = false,
+                JsonFileEntries = new List<JsonFileBackupEntry>
+                {
+                    new() { FilePath = lockedFile, Existed = false, OriginalContent = null }
+                }
+            };
+            string savedPath = bm.SaveBackup(jsonBackup);
+
+            using (var lockStream = new FileStream(lockedFile, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                var restoreRes = bm.RestoreBackupFile(savedPath, isAdmin: false);
+                Assert(!restoreRes.Success,
+                    $"Silinemeyen JsonFileEntries durumunda RestoreBackupFile Success=false dönmeliydi; gerçek={restoreRes.Message}");
+                var summaries = bm.ListBackups();
+                Assert(summaries.Count == 1 && !summaries[0].IsRestored,
+                    "Başarısız dosya silme sonrası yedek IsRestored=true işaretlenmemeliydi.");
+            }
+
+            // 2. Servis geri alımı başarılı -> otomatik yeniden başlatılmadığı açıkça bildirilmeli
+            var svcBackup = new OptimizationBackup
+            {
+                ModuleId = "test_svc_restore",
+                ModuleTitle = "Servis Geri Alım Testi",
+                RequiresAdmin = true,
+                ServiceEntries = new List<ServiceStartTypeBackupEntry>
+                {
+                    new() { ServiceName = "MockSvc", Existed = true, OriginalStartType = 3 }
+                }
+            };
+            bm.SaveBackup(svcBackup);
+
+            var svcOkRes = bm.RestoreBackupForTest(
+                svcBackup,
+                isAdmin: true,
+                isCrossAccountElevation: false,
+                serviceExistsOverride: _ => true,
+                setServiceStartTypeOverride: (_, _) => (true, string.Empty));
+
+            Assert(svcOkRes.Success && svcOkRes.Message.Contains(Strings.BackupServicesNotAutoRestartedNotice, StringComparison.Ordinal),
+                $"Servis geri alımı başarılı olunca otomatik yeniden başlatılmadığı bildirilmeliydi; gerçek={svcOkRes.Message}");
+
+            // 3. Servis geri alımı başarısız -> Success=false dönmeli
+            var svcFailRes = bm.RestoreBackupForTest(
+                svcBackup,
+                isAdmin: true,
+                isCrossAccountElevation: false,
+                serviceExistsOverride: _ => true,
+                setServiceStartTypeOverride: (_, _) => (false, "Access denied"));
+
+            Assert(!svcFailRes.Success,
+                $"Servis başlangıç türü geri yüklenemediğinde Success=false dönmeliydi; gerçek={svcFailRes.Message}");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test76_DualCcdX3dCoreParkingGuardAndLaptopSummary()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test76_{Guid.NewGuid():N}");
+        try
+        {
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            Assert(HardwareProbe.IsDualCcdRyzenX3D("AMD Ryzen 9 7950X3D 16-Core Processor"), "7950X3D Dual-CCD X3D olmalıydı.");
+            Assert(HardwareProbe.IsDualCcdRyzenX3D("AMD Ryzen 9 9950X3D"), "9950X3D Dual-CCD X3D olmalıydı.");
+            Assert(!HardwareProbe.IsDualCcdRyzenX3D("AMD Ryzen 7 9800X3D"), "9800X3D tek CCD X3D olduğu için hariç tutulmamalıydı.");
+            Assert(GameModeDvrModule.IsDualCcdRyzenX3D("AMD Ryzen 9 7900X3D") == HardwareProbe.IsDualCcdRyzenX3D("AMD Ryzen 9 7900X3D"),
+                "GameModeDvrModule ortak HardwareProbe.IsDualCcdRyzenX3D yardımcısını kullanmalıydı.");
+
+            var mod = new DesktopCoreParkingOffModule();
+            var x3dHw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1) with
+            {
+                CpuName = "AMD Ryzen 9 7950X3D 16-Core Processor",
+                IsLaptop = false
+            };
+            var x3dStatus = mod.Inspect(x3dHw);
+            Assert(x3dStatus.State == ModuleState.NotApplicable && x3dStatus.StateLabel == StateLabels.Gerekmez,
+                $"Dual-CCD X3D üzerinde desktop_core_parking_off NotApplicable olmalıydı; gerçek={x3dStatus.State}");
+
+            var bm = new BackupManager(tempDir);
+            var applyRes = mod.Apply(x3dHw, bm, isAdmin: true);
+            Assert(!applyRes.Success && applyRes.Message.Contains("X3D", StringComparison.OrdinalIgnoreCase),
+                $"Dual-CCD X3D Apply engellenmeliydi; gerçek={applyRes.Message}");
+
+            var advisorDec = AdvisorEngine.ClassifyModule(x3dStatus, x3dHw);
+            Assert(advisorDec.NotNeededReason == Strings.NotNeededDualCcdX3D,
+                $"AdvisorEngine Dual-CCD X3D için NotNeededDualCcdX3D dönmeliydi; gerçek={advisorDec.NotNeededReason}");
+
+            // Laptopta kart Optional kalır, ShortSummary laptopa özel dallanır (TR + EN)
+            var laptopHw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1) with
+            {
+                IsLaptop = true,
+                DeviceTypeLabel = "Laptop (Prizde)",
+                ActivePowerSchemeGuid = ""
+            };
+            var laptopStatusTr = mod.Inspect(laptopHw);
+            Assert(laptopStatusTr.State != ModuleState.NotApplicable, "Laptopta desktop_core_parking_off Optional olarak erişilebilir kalmalıydı.");
+            Assert(laptopStatusTr.ShortSummary.Contains("Dizüstü", StringComparison.OrdinalIgnoreCase)
+                && !laptopStatusTr.ShortSummary.Contains("Masaüstü", StringComparison.OrdinalIgnoreCase),
+                $"Laptop TR ShortSummary dizüstü bağlamına dallanmalıydı; gerçek={laptopStatusTr.ShortSummary}");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            var laptopStatusEn = ModuleLocalization.LocalizeModuleStatus(laptopStatusTr);
+            Assert(laptopStatusEn.ShortSummary.Contains("laptop", StringComparison.OrdinalIgnoreCase),
+                $"Laptop EN ShortSummary laptop uyarısı içermeliydi; gerçek={laptopStatusEn.ShortSummary}");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test77_Win10CompatibilityLabelsAndHomogeneousPowerOverlay()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test77_{Guid.NewGuid():N}");
+        try
+        {
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+
+            var osWin10 = new OsUptimeSnapshot("Windows 10 Home 22H2 (Build 19045)", TimeSpan.FromHours(3), "3 sa 0 dk", BuildNumber: 19045);
+            var osWin11 = new OsUptimeSnapshot("Windows 11 Pro 26H2 (Build 26300)", TimeSpan.FromHours(3), "3 sa 0 dk", BuildNumber: 26300);
+            Assert(!osWin10.IsWindows11 && osWin11.IsWindows11, "BuildNumber < 22000 Win10, >= 22000 Win11 sayılmalıydı.");
+
+            var win10HomoHw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1) with
+            {
+                OsInfo = osWin10,
+                ActiveOverlayAcPowerScheme = PowerNative.OverlayBestPowerEfficiencyGuid
+            };
+
+            // 1. Win10'da win11_ai_widgets_brake NotApplicable + Apply koruma + AdvisorEngine Win10 nedeni
+            var aiMod = new Win11AiWidgetsBrakeModule();
+            var aiStatus = aiMod.Inspect(win10HomoHw);
+            Assert(aiStatus.State == ModuleState.NotApplicable && aiStatus.StateLabel == StateLabels.Gerekmez,
+                $"Win10 üzerinde win11_ai_widgets_brake NotApplicable olmalıydı; gerçek={aiStatus.State}");
+            var bm = new BackupManager(tempDir);
+            var aiApply = aiMod.Apply(win10HomoHw, bm, isAdmin: true);
+            Assert(!aiApply.Success, "Win10 üzerinde win11_ai_widgets_brake Apply reddedilmeliydi.");
+            var aiDec = AdvisorEngine.ClassifyModule(aiStatus, win10HomoHw);
+            Assert(aiDec.NotNeededReason == Strings.NotNeededWindows10,
+                $"AdvisorEngine Win10 için NotNeededWindows10 dönmeliydi; gerçek={aiDec.NotNeededReason}");
+
+            // 2. Win10 + Homojen CPU power_overlay_efficiency_lock bulgusu: "Windows 10" yazmalı ve hybrid_cpu_epp'e yönlendirmemeli
+            var findings = HardwareProbe.BuildSmartFindings(win10HomoHw);
+            var overlayFinding = findings.Single(f => f.Key == "power_overlay_efficiency_lock");
+            Assert(overlayFinding.Title.Contains("Windows 10", StringComparison.Ordinal)
+                && !overlayFinding.Title.Contains("Windows 11", StringComparison.Ordinal),
+                $"Win10 bulgu başlığı Windows 10 yazmalıydı; gerçek={overlayFinding.Title}");
+            Assert(!overlayFinding.Detail.Contains("Hibrit CPU EPP", StringComparison.OrdinalIgnoreCase)
+                && overlayFinding.Detail.Contains("Ayarlar > Sistem > Güç", StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrEmpty(overlayFinding.ActionKey),
+                $"Homojen CPU verimlilik uyarısı Hibrit CPU EPP yerine Windows Güç Moduna yönlendirmeliydi; gerçek={overlayFinding.Detail}");
+
+            // 3. GameReadinessService: Homojen CPU'da go_optimizations aksiyonu vermemeli
+            var readiness = GameReadinessService.Evaluate(win10HomoHw, null, Array.Empty<string>());
+            var powerItem = readiness.Items.Single(i => i.Key == "power");
+            Assert(powerItem.Status == ReadinessStatus.Warn
+                && powerItem.ActionKey is null
+                && powerItem.Detail.Contains("Ayarlar > Sistem > Güç", StringComparison.OrdinalIgnoreCase),
+                $"Homojen CPU readiness güç öğesi doğrudan Windows Güç Modunu göstermeliydi; gerçek={powerItem.Detail}");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test78_SmbiosLpddrAndZeroSizeSingleChannelFilter()
+    {
+        static byte[] BuildSmbiosTable(params (ushort SizeMb, byte FormFactor, byte MemoryType, ushort Speed)[] entries)
+        {
+            using var ms = new MemoryStream();
+            ms.Write(new byte[8]); // RawSMBIOSData header
+            foreach (var e in entries)
+            {
+                var rec = new byte[0x24];
+                rec[0] = 17;   // Type 17
+                rec[1] = 0x24; // Length
+                BitConverter.GetBytes(e.SizeMb).CopyTo(rec, 0x0C);
+                rec[0x0E] = e.FormFactor;
+                rec[0x12] = e.MemoryType;
+                BitConverter.GetBytes(e.Speed).CopyTo(rec, 0x15);
+                BitConverter.GetBytes(e.Speed).CopyTo(rec, 0x20);
+                ms.Write(rec);
+                ms.WriteByte(0);
+                ms.WriteByte(0);
+            }
+            return ms.ToArray();
+        }
+
+        // 1. Lehimli LPDDR5 (FormFactor=0x0B Row of chips, MemoryType=0x23 LPDDR5) + boş 0x02 yer tutucu -> IsLpddrOrSoldered=true, uyarı yok
+        byte[] lpddrBuf = BuildSmbiosTable(
+            (16384, 0x0B, 0x23, 6400),
+            (0, 0x02, 0x02, 0));
+        var lpddrParsed = HardwareProbe.ParseSmbiosType17Table(lpddrBuf);
+        Assert(lpddrParsed.IsLpddrOrSoldered && lpddrParsed.PopulatedSlots == 1,
+            $"LPDDR5 lehimli tablo IsLpddrOrSoldered=true olmalıydı; gerçek={lpddrParsed}");
+
+        var lpddrHw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1) with
+        {
+            Memory = new MemorySnapshot(15.5, 6.0, 39, lpddrParsed.PopulatedSlots, 2, lpddrParsed.SpeedMTs, lpddrParsed.InstalledGb, lpddrParsed.IsLpddrOrSoldered)
+        };
+        Assert(!HardwareProbe.BuildSmartFindings(lpddrHw).Any(f => f.Key == "ram_single_channel"),
+            "LPDDR/lehimli bellekte ram_single_channel uyarısı bastırılmalıydı.");
+
+        // 2. Size=0 Unknown (0x02) yer tutucu kayıtları totalSlots'u şişirmemeli -> yanlış tek kanal uyarısı yok
+        byte[] placeholderBuf = BuildSmbiosTable(
+            (16384, 0x09, 0x22, 5600),
+            (0, 0x02, 0x02, 0),
+            (0, 0x00, 0x00, 0));
+        var phParsed = HardwareProbe.ParseSmbiosType17Table(placeholderBuf);
+        Assert(phParsed.PopulatedSlots == 1 && phParsed.TotalSlots == 1 && !phParsed.IsLpddrOrSoldered,
+            $"Size=0 yer tutucular TotalSlots'a eklenmemeliydi; gerçek={phParsed}");
+
+        // 3. Gerçek 2 SODIMM yuvada 1 dolu + 1 boş (FormFactor=0x0D) -> ram_single_channel uyarısı vermeye devam etmeli
+        byte[] realSingleBuf = BuildSmbiosTable(
+            (8192, 0x0D, 0x1A, 3200),
+            (0, 0x0D, 0x02, 0));
+        var realSingle = HardwareProbe.ParseSmbiosType17Table(realSingleBuf);
+        Assert(realSingle.PopulatedSlots == 1 && realSingle.TotalSlots == 2 && !realSingle.IsLpddrOrSoldered,
+            $"Gerçek 1/2 SODIMM tablo tek kanal olarak tespit edilmeliydi; gerçek={realSingle}");
+        var realSingleHw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1) with
+        {
+            Memory = new MemorySnapshot(7.8, 3.0, 38, realSingle.PopulatedSlots, realSingle.TotalSlots, realSingle.SpeedMTs, realSingle.InstalledGb, realSingle.IsLpddrOrSoldered)
+        };
+        Assert(HardwareProbe.BuildSmartFindings(realSingleHw).Any(f => f.Key == "ram_single_channel"),
+            "Gerçek tek kanal 1/2 SODIMM kurulumunda ram_single_channel uyarısı üretilmeliydi.");
+    }
+
+    private static void Test79_PrivacyMaskingIpAzureSidPreservationAndPlainTextReport()
+    {
+        string raw = string.Join(Environment.NewLine, new[]
+        {
+            "[22:58:14] Oyun Laboratuvarı (Modem 10.158.241.198): Ort 2,2 ms",
+            "[22:58:15] Game Lab (Gateway 192.168.1.1): Avg 1.64 ms",
+            "[22:58:16] Modem (fe80::1) • Gateway: 2001:db8::1",
+            "External probe: 8.8.8.8 and 2001:0db8:85a3:0000:0000:8a2e:0370:7334",
+            "AzureAD SID: S-1-12-1-1234567890-123456789-987654321-1001",
+            "Local SID: S-1-5-21-111111111-222222222-333333333-1001",
+            "GPU: NVIDIA GeForce RTX 4060 (v32.0.15.6636) • PCI\\VEN_10DE&DEV_2882&SUBSYS_12345678",
+            "OS: Windows 11 Pro 26H2 (Build 10.0.26300.1) • MAC: AA:BB:CC:DD:EE:FF • v1.2.2.0"
+        });
+
+        string masked = OptimizationEngine.SanitizeReportPrivacy(raw, @"C:\Users\TestUser", "TestUser", "TEST-PC");
+
+        Assert(masked.Contains("Modem <GATEWAY>", StringComparison.Ordinal)
+            && masked.Contains("Gateway <GATEWAY>", StringComparison.Ordinal)
+            && masked.Contains("Modem (<GATEWAY>)", StringComparison.Ordinal)
+            && masked.Contains("Gateway: <GATEWAY>", StringComparison.Ordinal),
+            $"Gateway IPv4/IPv6 adresleri <GATEWAY> olmalıydı; gerçek=\n{masked}");
+        Assert(!masked.Contains("10.158.241.198", StringComparison.Ordinal)
+            && !masked.Contains("192.168.1.1", StringComparison.Ordinal)
+            && !masked.Contains("fe80::1", StringComparison.Ordinal)
+            && !masked.Contains("2001:db8::1", StringComparison.Ordinal)
+            && !masked.Contains("8.8.8.8", StringComparison.Ordinal)
+            && !masked.Contains("2001:0db8:85a3", StringComparison.Ordinal),
+            $"Hiçbir ham IPv4/IPv6 sızmamalıydı; gerçek=\n{masked}");
+        Assert(masked.Contains("External probe: <IP> and <IP>", StringComparison.Ordinal),
+            $"Gateway dışı IPv4/IPv6 adresleri <IP> olmalıydı; gerçek=\n{masked}");
+        Assert(masked.Contains("AzureAD SID: <SID>", StringComparison.Ordinal)
+            && masked.Contains("Local SID: <SID>", StringComparison.Ordinal)
+            && !masked.Contains("S-1-12-1-", StringComparison.Ordinal),
+            $"AzureAD ve klasik SID'ler <SID> olmalıydı; gerçek=\n{masked}");
+
+        // Kritik koruma doğrulamaları: saat, MAC, PCI yolu, GPU sürücüsü, OS build ve v-sürüm bozulmamalı
+        Assert(masked.Contains("[22:58:14]", StringComparison.Ordinal)
+            && masked.Contains("AA:BB:CC:DD:EE:FF", StringComparison.Ordinal)
+            && masked.Contains(@"PCI\VEN_10DE&DEV_2882", StringComparison.Ordinal)
+            && masked.Contains("v32.0.15.6636", StringComparison.Ordinal)
+            && masked.Contains("10.0.26300.1", StringComparison.Ordinal)
+            && masked.Contains("v1.2.2.0", StringComparison.Ordinal),
+            $"Saat, MAC, PCI yolu, GPU sürücü ve OS build korunmalıydı; gerçek=\n{masked}");
+
+        // .txt düz metin dönüştürücü Markdown biçim işaretlerini temizlemeli
+        string sampleMd = "# TrueTick Report\n\n| Field | Value |\n| --- | --- |\n| **Version** | `v1.2.2` |\n\n```text\n[22:58:14] OK\n```\n";
+        string plain = OptimizationEngine.ConvertMarkdownReportToPlainText(sampleMd);
+        Assert(!plain.Contains("**", StringComparison.Ordinal)
+            && !plain.Contains("`", StringComparison.Ordinal)
+            && !plain.Contains("| --- |", StringComparison.Ordinal)
+            && plain.Contains("Version: v1.2.2", StringComparison.Ordinal)
+            && plain.Contains("[22:58:14] OK", StringComparison.Ordinal),
+            $"Düz metin raporu Markdown işaretlerini temizleyip okunabilir metin üretmeliydi; gerçek=\n{plain}");
+    }
+
+    private static void Test80_GpuSpacingReBarInfoFindingAndEnFallbackGuards()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        try
+        {
+            // 1. GPU Summary tek boşluk olmalı
+            var dgpu = new GpuDeviceInfo("  NVIDIA GeForce RTX 4060  ", " 32.0.15.6636 ", "01.01.2026", VramBytes: 8L * 1024 * 1024 * 1024, MaxBarMemoryMb: 256);
+            Assert(dgpu.Summary == "NVIDIA GeForce RTX 4060 (v32.0.15.6636)",
+                $"GPU özeti çift boşluk içermemeliydi; gerçek='{dgpu.Summary}'");
+
+            // 2. >= 6 GB harici dGPU + 256 MB BAR -> ReBAR [Info] bulgusu üretmeli; iGPU/APU üretmemeli
+            var hwDgpu = CreateMockHardware(isHetero: false, efficiencyClassCount: 1) with { GpuDevices = new[] { dgpu } };
+            var dgpuFindings = HardwareProbe.BuildSmartFindings(hwDgpu);
+            var rebarFinding = dgpuFindings.FirstOrDefault(f => f.Key == "rebar_disabled");
+            Assert(rebarFinding is not null && rebarFinding.Severity == "Info" && rebarFinding.Title.Contains("256 MB BAR", StringComparison.Ordinal),
+                $"8 GB dGPU + 256 MB BAR için rebar_disabled Info bulgusu üretilmeliydi; gerçek={rebarFinding?.Title}");
+            Assert(ProofSnapshotService.DetectPrimaryGpuReBar(hwDgpu).State == ReBarState.Disabled,
+                "ProofSnapshotService 256 MB BAR dGPU'yu Disabled olarak okumalıydı.");
+
+            var igpu = new GpuDeviceInfo("AMD Radeon(TM) 660M Graphics", "32.0", "01.01.2026", VramBytes: 8L * 1024 * 1024 * 1024, MaxBarMemoryMb: 256);
+            var hwIgpu = CreateMockHardware(isHetero: false, efficiencyClassCount: 1) with { GpuDevices = new[] { igpu } };
+            Assert(!HardwareProbe.BuildSmartFindings(hwIgpu).Any(f => f.Key == "rebar_disabled"),
+                "iGPU/APU için rebar_disabled bulgusu üretilmemeliydi.");
+
+            // 3. EN fallback sızıntı kontrolleri
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            Assert(ModuleLocalization.TranslateDeviceTypeLabel("Laptop (Pilde • Enerji Tasarrufu)") == "Laptop (On Battery • Energy Saver)",
+                "Pilde • Enerji Tasarrufu EN'e çevrilmeliydi.");
+            Assert(ModuleLocalization.TranslateTopologyLabel("GPU Tespit Edilemedi") == "No GPU Detected"
+                && ModuleLocalization.TranslateTopologyLabel("Çoklu GPU") == "Multi GPU",
+                "GPU topoloji etiketleri EN'e çevrilmeliydi.");
+            Assert(ModuleLocalization.TranslateSecurityFlag("Okunamadı") == "Unavailable",
+                "Okunamadı EN'e çevrilmeliydi.");
+            Assert(ModuleLocalization.TranslateCommonValue("Varsayılan format") == "Default format",
+                "Varsayılan format EN'e çevrilmeliydi.");
+
+            var enRebarTitle = ModuleLocalization.TranslateSmartFindingTitle(rebarFinding!);
+            Assert(enRebarTitle.Contains("Disabled", StringComparison.Ordinal), $"ReBAR EN başlığı Disabled olmalıydı; gerçek={enRebarTitle}");
+
+            var hybridWarnStatus = new OptimizationModuleStatus(
+                Id: OptimizationEngine.ModHybridCpuEpp, Title: "Hibrit İşlemci Dengesi", Category: "Sistem",
+                ShortSummary: "", EngineeringNote: "", State: ModuleState.Improvable, StateLabel: StateLabels.Iyilestirilebilir,
+                RequiresAdmin: true, DiffRows: Array.Empty<SettingDiffRow>(), AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false, ConflictWarning: "Uyarı: 3 katmanlı hibrit mimari tespit edildi", Tier: ModuleTier.Recommended);
+            var locHybrid = ModuleLocalization.LocalizeModuleStatus(hybridWarnStatus);
+            Assert(locHybrid.ConflictWarning == Strings.CautionThreeTierCpu,
+                $"ModHybridCpuEpp uyarısı EN modda çevrilmeliydi; gerçek={locHybrid.ConflictWarning}");
+
+            bool okProfile = ProfileManager.TryParseAndValidate("", null, out _, out string profErr);
+            Assert(!okProfile && !profErr.Contains("boş", StringComparison.OrdinalIgnoreCase) && profErr.Contains("empty", StringComparison.OrdinalIgnoreCase),
+                $"ProfileManager EN hata mesajı Türkçe sızdırmamalıydı; gerçek={profErr}");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+        }
+    }
+
+    private static void Test81_TempCleanupLockedTrackingTimerTimestampAndLogFolding()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test81_{Guid.NewGuid():N}");
+        try
+        {
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            SafeTempCleanupModule.ClearSessionLockedFilesForTest();
+            Directory.CreateDirectory(tempDir);
+
+            string cleanFile = Path.Combine(tempDir, "cleanable.tmp");
+            string lockedFile = Path.Combine(tempDir, "locked.tmp");
+            File.WriteAllBytes(cleanFile, new byte[4096]);
+            File.WriteAllBytes(lockedFile, new byte[8192]);
+
+            var before = SafeTempCleanupModule.MeasureFolder(tempDir);
+            Assert(before.FileCount == 2 && before.LockedCount == 0 && before.TotalBytes == 12288,
+                $"Başlangıç ölçümü 2 dosya olmalıydı; gerçek={before}");
+
+            SafeTempCleanupModule.RecordSessionLockedFile(lockedFile);
+            var after = SafeTempCleanupModule.MeasureFolder(tempDir);
+            Assert(after.FileCount == 1 && after.LockedCount == 1 && after.TotalBytes == 4096,
+                $"Oturum içi kilitli dosya temizlenebilir boyuttan düşülüp LockedCount=1 sayılmalıydı; gerçek={after}");
+
+            // Timer MeasuredAt & HH:mm:ss biçimi
+            var ts = new DateTime(2026, 12, 13, 14, 35, 22);
+            var snap = TimerResolutionSnapshot.From100Ns(156250, 5000, 10000, ts);
+            Assert(snap.MeasuredAt == ts, "TimerResolutionSnapshot.MeasuredAt korunmalıydı.");
+            string formattedTimer = Strings.LabTimerResultFormat(snap.CurrentMs, snap.MaxMs, snap.MinMs, snap.MeasuredAt);
+            Assert(formattedTimer.Contains("14:35:22", StringComparison.Ordinal),
+                $"Timer UI metni HH:mm:ss saat damgasını göstermeliydi; gerçek={formattedTimer}");
+
+            // Ardışık özdeş log katlama (x2 -> x3)
+            var lines = new List<string>();
+            string msg = Strings.LogLabTimerResultFormat(1.0, 0.5, 15.625);
+            AppSession.AppendOrFoldLogLineCore(lines, msg, new DateTime(2026, 12, 13, 14, 0, 1));
+            AppSession.AppendOrFoldLogLineCore(lines, msg, new DateTime(2026, 12, 13, 14, 0, 2));
+            AppSession.AppendOrFoldLogLineCore(lines, msg, new DateTime(2026, 12, 13, 14, 0, 3));
+            Assert(lines.Count == 1 && lines[0].Contains("[14:00:03]", StringComparison.Ordinal) && lines[0].EndsWith("(x3)", StringComparison.Ordinal),
+                $"Ardışık özdeş Timer logları tek satırda (x3) olarak katlanmalıydı; gerçek={string.Join(" | ", lines)}");
+        }
+        finally
+        {
+            SafeTempCleanupModule.ClearSessionLockedFilesForTest();
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test82_RawInputErrorReadinessStartupLogsAndHonestMicroCopy()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        try
+        {
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            string rawErrTr = Strings.LabMouseRegisterFailedFormat(87);
+            Assert(rawErrTr != Strings.LabMouseInsufficientSamples && rawErrTr.Contains("87", StringComparison.Ordinal),
+                $"Raw Input kayıt hatası yetersiz hareket uyarısından ayrı olmalıydı; gerçek={rawErrTr}");
+
+            string readyLogTr = Strings.LogReadinessDoneFormat(180, 6, 7, 2, new[] { "Şarj & Güç Durumu" });
+            Assert(readyLogTr.Contains("Şarj & Güç Durumu", StringComparison.Ordinal),
+                $"Oyuna Hazır mı? günlüğü eksik kriter adını içermeliydi; gerçek={readyLogTr}");
+
+            string startupLogTr = Strings.LogStartupScannedFormat(45, 13, 4, 8);
+            Assert(startupLogTr.Contains("(4 etkin)", StringComparison.Ordinal),
+                $"Bakım başlangıç günlüğü etkin sayısını içermeliydi; gerçek={startupLogTr}");
+
+            Assert(Strings.LabMouseDesc.Contains("Raw Input", StringComparison.Ordinal)
+                && Strings.LabMouseDesc.Contains("oyunlara bağlanmaz", StringComparison.OrdinalIgnoreCase),
+                $"LabMouseDesc dürüst sınır notu içermeliydi; gerçek={Strings.LabMouseDesc}");
+            Assert(Strings.LabGatewayDesc.Contains("oyun sunucusu pingi değildir", StringComparison.OrdinalIgnoreCase),
+                $"LabGatewayDesc dürüst sınır notu içermeliydi; gerçek={Strings.LabGatewayDesc}");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            Assert(Strings.LabMouseDesc.Contains("never hooks", StringComparison.OrdinalIgnoreCase),
+                $"EN LabMouseDesc dürüst sınır notu içermeliydi; gerçek={Strings.LabMouseDesc}");
+            Assert(Strings.LabGatewayDesc.Contains("not game server ping", StringComparison.OrdinalIgnoreCase),
+                $"EN LabGatewayDesc dürüst sınır notu içermeliydi; gerçek={Strings.LabGatewayDesc}");
+            Assert(Strings.LogStartupScannedFormat(45, 13, 4, 8).Contains("(4 enabled)", StringComparison.Ordinal),
+                "EN başlangıç günlüğü enabled sayısını içermeliydi.");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+        }
+    }
+
+    private static void Test83_CliStrictArgumentParsingAndExitCode2()
+    {
+        // 1. Boş veya yalnızca --elevating / --caller-sid -> GUI modu
+        var guiEmpty = App.TryParseCliArguments(Array.Empty<string>());
+        Assert(guiEmpty.Mode == App.CliMode.Gui && guiEmpty.ExitCode == 0, "Boş argüman GUI moduna gitmeliydi.");
+
+        var guiElev = App.TryParseCliArguments(new[] { "--elevating", "--caller-sid", "S-1-5-21-1-2-3-1001" });
+        Assert(guiElev.Mode == App.CliMode.Gui && guiElev.ExitCode == 0, "--elevating ve --caller-sid GUI moduna geçmeliydi.");
+
+        // 2. Geçerli --export-report (.txt) ve --apply-profile
+        var expTxt = App.TryParseCliArguments(new[] { "--export-report", @"C:\Temp\report.txt" });
+        Assert(expTxt.Mode == App.CliMode.ExportReport && expTxt.FilePath == @"C:\Temp\report.txt",
+            "Geçerli --export-report .txt ayrıştırılmalıydı.");
+
+        var applyProf = App.TryParseCliArguments(new[] { "--apply-profile", "my.truetick.json" });
+        Assert(applyProf.Mode == App.CliMode.ApplyProfile && applyProf.FilePath == "my.truetick.json",
+            "Geçerli --apply-profile ayrıştırılmalıydı.");
+
+        // 3. Tanınmayan bayrak -> Error (exit code 2), sessiz GUI açılmamalı
+        var unknown = App.TryParseCliArguments(new[] { "--unknown-flag" });
+        Assert(unknown.Mode == App.CliMode.Error && unknown.ExitCode == 2,
+            $"Tanınmayan CLI bayrağı exit code 2 dönmeliydi; gerçek={unknown}");
+
+        // 4. Eksik veya bayrak benzeri değer -> Error (exit code 2)
+        var missingVal = App.TryParseCliArguments(new[] { "--export-report" });
+        var flagVal = App.TryParseCliArguments(new[] { "--export-report", "--apply-profile" });
+        Assert(missingVal.Mode == App.CliMode.Error && missingVal.ExitCode == 2
+            && flagVal.Mode == App.CliMode.Error && flagVal.ExitCode == 2,
+            "Eksik veya bayrak benzeri CLI değeri exit code 2 dönmeliydi.");
+
+        // 5. Çakışan --export-report + --apply-profile -> Error (exit code 2)
+        var conflict = App.TryParseCliArguments(new[] { "--export-report", "a.md", "--apply-profile", "b.json" });
+        Assert(conflict.Mode == App.CliMode.Error && conflict.ExitCode == 2,
+            $"Çakışan CLI bayrakları exit code 2 dönmeliydi; gerçek={conflict}");
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

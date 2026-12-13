@@ -144,80 +144,197 @@ public partial class App : Application
         catch { }
     }
 
+    internal enum CliMode
+    {
+        Gui,
+        ExportReport,
+        ApplyProfile,
+        Error
+    }
+
+    internal sealed record CliParseResult(
+        CliMode Mode,
+        string? FilePath = null,
+        int ExitCode = 0,
+        string? ErrorMessage = null);
+
+    private static string CliText(string tr, string en) => LocalizationService.IsEnglish ? en : tr;
+
+    private static string CliUsageText => CliText(
+        "Kullanım: --export-report <dosya.md|dosya.txt> | --apply-profile <profil.truetick.json>",
+        "Usage: --export-report <file.md|file.txt> | --apply-profile <profile.truetick.json>");
+
+    internal static CliParseResult TryParseCliArguments(string[]? args)
+    {
+        if (args is null || args.Length == 0)
+            return new CliParseResult(CliMode.Gui);
+
+        string? exportReportPath = null;
+        string? applyProfilePath = null;
+        bool hasExportFlag = false;
+        bool hasApplyFlag = false;
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            string arg = args[i] ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(arg))
+                continue;
+
+            if (string.Equals(arg, "--elevating", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (string.Equals(arg, "--caller-sid", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                {
+                    return new CliParseResult(
+                        CliMode.Error,
+                        ExitCode: 2,
+                        ErrorMessage: CliText(
+                            $"[TrueTick] Hata: --caller-sid için değer belirtilmedi. {CliUsageText}",
+                            $"[TrueTick] Error: missing value for --caller-sid. {CliUsageText}"));
+                }
+                i++;
+                continue;
+            }
+
+            if (string.Equals(arg, "--export-report", StringComparison.OrdinalIgnoreCase))
+            {
+                if (hasExportFlag)
+                {
+                    return new CliParseResult(
+                        CliMode.Error,
+                        ExitCode: 2,
+                        ErrorMessage: CliText(
+                            $"[TrueTick] Hata: --export-report birden fazla kez belirtilemez. {CliUsageText}",
+                            $"[TrueTick] Error: --export-report cannot be specified multiple times. {CliUsageText}"));
+                }
+                hasExportFlag = true;
+                if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                {
+                    return new CliParseResult(
+                        CliMode.Error,
+                        ExitCode: 2,
+                        ErrorMessage: CliText(
+                            $"[TrueTick] Hata: --export-report için çıktı dosya yolu belirtilmedi. {CliUsageText}",
+                            $"[TrueTick] Error: missing output file path for --export-report. {CliUsageText}"));
+                }
+                exportReportPath = args[++i].Trim();
+                continue;
+            }
+
+            if (string.Equals(arg, "--apply-profile", StringComparison.OrdinalIgnoreCase))
+            {
+                if (hasApplyFlag)
+                {
+                    return new CliParseResult(
+                        CliMode.Error,
+                        ExitCode: 2,
+                        ErrorMessage: CliText(
+                            $"[TrueTick] Hata: --apply-profile birden fazla kez belirtilemez. {CliUsageText}",
+                            $"[TrueTick] Error: --apply-profile cannot be specified multiple times. {CliUsageText}"));
+                }
+                hasApplyFlag = true;
+                if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                {
+                    return new CliParseResult(
+                        CliMode.Error,
+                        ExitCode: 2,
+                        ErrorMessage: CliText(
+                            $"[TrueTick] Hata: --apply-profile için profil dosya yolu belirtilmedi. {CliUsageText}",
+                            $"[TrueTick] Error: missing profile file path for --apply-profile. {CliUsageText}"));
+                }
+                applyProfilePath = args[++i].Trim();
+                continue;
+            }
+
+            return new CliParseResult(
+                CliMode.Error,
+                ExitCode: 2,
+                ErrorMessage: CliText(
+                    $"[TrueTick] Hata: Tanınmayan CLI argümanı '{arg}'. {CliUsageText}",
+                    $"[TrueTick] Error: Unrecognized CLI argument '{arg}'. {CliUsageText}"));
+        }
+
+        if (hasExportFlag && hasApplyFlag)
+        {
+            return new CliParseResult(
+                CliMode.Error,
+                ExitCode: 2,
+                ErrorMessage: CliText(
+                    $"[TrueTick] Hata: --export-report ve --apply-profile birlikte kullanılamaz. {CliUsageText}",
+                    $"[TrueTick] Error: --export-report and --apply-profile cannot be combined. {CliUsageText}"));
+        }
+
+        if (hasExportFlag)
+            return new CliParseResult(CliMode.ExportReport, FilePath: exportReportPath);
+
+        if (hasApplyFlag)
+            return new CliParseResult(CliMode.ApplyProfile, FilePath: applyProfilePath);
+
+        return new CliParseResult(CliMode.Gui);
+    }
+
     private static bool TryHandleCli(string[] args, out int exitCode)
     {
         exitCode = 0;
 
-        string? exportReportPath = null;
-        string? applyProfilePath = null;
-        bool isCli = false;
-
-        for (int i = 0; i < args.Length; i++)
-        {
-            string arg = args[i];
-            if (string.Equals(arg, "--export-report", StringComparison.OrdinalIgnoreCase))
-            {
-                isCli = true;
-                if (i + 1 < args.Length) exportReportPath = args[++i];
-            }
-            else if (string.Equals(arg, "--apply-profile", StringComparison.OrdinalIgnoreCase))
-            {
-                isCli = true;
-                if (i + 1 < args.Length) applyProfilePath = args[++i];
-            }
-        }
-
-        if (!isCli) return false;
+        var parsed = TryParseCliArguments(args);
+        if (parsed.Mode == CliMode.Gui)
+            return false;
 
         try { _ = AttachConsole(ATTACH_PARENT_PROCESS); } catch { }
+
+        if (parsed.Mode == CliMode.Error)
+        {
+            Console.Error.WriteLine(parsed.ErrorMessage ?? CliUsageText);
+            exitCode = parsed.ExitCode != 0 ? parsed.ExitCode : 2;
+            return true;
+        }
 
         try
         {
             var backupManager = new BackupManager();
             var engine = new OptimizationEngine(backupManager);
 
-            if (exportReportPath is not null)
+            if (parsed.Mode == CliMode.ExportReport && !string.IsNullOrWhiteSpace(parsed.FilePath))
             {
-                if (string.IsNullOrWhiteSpace(exportReportPath))
-                {
-                    Console.Error.WriteLine("[TrueTick] Hata: --export-report için çıktı dosya yolu belirtilmedi.");
-                    exitCode = 2;
-                    return true;
-                }
-
                 var hw = HardwareProbe.Probe();
                 var modules = engine.InspectAll(hw);
-                string md = engine.BuildDiagnosticMarkdownReport(hw, modules);
+                string fullPath = Path.GetFullPath(parsed.FilePath);
+                bool isPlainText = string.Equals(Path.GetExtension(fullPath), ".txt", StringComparison.OrdinalIgnoreCase);
+                string content = isPlainText
+                    ? engine.BuildDiagnosticPlainTextReport(hw, modules)
+                    : engine.BuildDiagnosticMarkdownReport(hw, modules);
 
-                string fullPath = Path.GetFullPath(exportReportPath);
                 string? dir = Path.GetDirectoryName(fullPath);
                 if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-                File.WriteAllText(fullPath, md, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                File.WriteAllText(fullPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-                Console.WriteLine($"[TrueTick] Teşhis raporu dışa aktarıldı: {fullPath}");
+                Console.WriteLine(CliText(
+                    $"[TrueTick] Teşhis raporu dışa aktarıldı: {fullPath}",
+                    $"[TrueTick] Diagnostic report exported: {fullPath}"));
                 exitCode = 0;
                 return true;
             }
 
-            if (applyProfilePath is not null)
+            if (parsed.Mode == CliMode.ApplyProfile && !string.IsNullOrWhiteSpace(parsed.FilePath))
             {
-                if (string.IsNullOrWhiteSpace(applyProfilePath))
+                if (!ProfileManager.TryImportFromFile(parsed.FilePath, engine.RegisteredModuleIds, out var profile, out string err) || profile is null)
                 {
-                    Console.Error.WriteLine("[TrueTick] Hata: --apply-profile için profil dosya yolu belirtilmedi.");
-                    exitCode = 2;
-                    return true;
-                }
-
-                if (!ProfileManager.TryImportFromFile(applyProfilePath, engine.RegisteredModuleIds, out var profile, out string err) || profile is null)
-                {
-                    Console.Error.WriteLine($"[TrueTick] Profil geçersiz: {err}");
+                    Console.Error.WriteLine(CliText(
+                        $"[TrueTick] Profil geçersiz: {err}",
+                        $"[TrueTick] Invalid profile: {err}"));
                     exitCode = 3;
                     return true;
                 }
 
                 var hw = HardwareProbe.Probe();
                 var res = engine.ApplyProfile(profile, hw);
-                Console.WriteLine($"[TrueTick] {(res.Success ? "BAŞARILI" : "HATA")}: {res.Message}");
+                string statusTag = res.Success ? CliText("BAŞARILI", "OK") : CliText("HATA", "ERROR");
+                Console.WriteLine($"[TrueTick] {statusTag}: {res.Message}");
                 if (res.ProofSummaryLines is not null)
                 {
                     foreach (string line in res.ProofSummaryLines)
@@ -228,14 +345,18 @@ public partial class App : Application
                 return true;
             }
 
-            Console.Error.WriteLine("[TrueTick] Geçersiz CLI argümanı. Kullanım: --export-report <dosya.md> | --apply-profile <profil.truetick.json>");
+            Console.Error.WriteLine(CliText(
+                $"[TrueTick] Geçersiz CLI argümanı. {CliUsageText}",
+                $"[TrueTick] Invalid CLI argument. {CliUsageText}"));
             exitCode = 2;
             return true;
         }
         catch (Exception ex)
         {
             WriteCrashLog("CLI", ex);
-            Console.Error.WriteLine($"[TrueTick] Beklenmeyen CLI hatası: {ex.Message}");
+            Console.Error.WriteLine(CliText(
+                $"[TrueTick] Beklenmeyen CLI hatası: {ex.Message}",
+                $"[TrueTick] Unexpected CLI error: {ex.Message}"));
             exitCode = 1;
             return true;
         }

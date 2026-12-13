@@ -30,7 +30,7 @@ public static class ModuleLocalization
             "Game thread scheduling and multimedia priority are configured for low latency.",
             "Prioritizes active game threads and reduces background multimedia scheduling overhead.",
             "Not applicable on this system.",
-            "Configures Win32PrioritySeparation=0x26, SystemResponsiveness=10%, and MMCSS Games profile priorities (GPU/CPU/SFIO/Latency Sensitive).",
+            "Configures Win32PrioritySeparation=0x26, SystemResponsiveness=10%, preserves the Windows default NetworkThrottlingIndex=10, and sets MMCSS Games profile priorities (GPU/CPU/SFIO/Latency Sensitive). Low-risk scheduler preference with no direct FPS gain claims.",
             null),
 
         ["mouse_raw_precision"] = new(
@@ -80,8 +80,8 @@ public static class ModuleLocalization
             "Hardware GPU scheduling, flip presentation, and driver sleep guards are optimal.",
             "Optimizes hardware GPU scheduling, fullscreen optimizations, and prevents idle driver stalls.",
             "Not applicable on this GPU configuration.",
-            "Ensures HwSchMode=2 (when VRAM threshold is met), global FSO enabled, and disables AMD EnableUlps on supported GPUs.",
-            "Automatically excluded from the safe package on low-VRAM or integrated-only GPUs."),
+            "Ensures HwSchMode=2 (HAGS — required for DLSS/FSR Frame Generation; takes effect after restart), global FSO enabled (GameDVR_FSEBehaviorMode=0, GameDVR_HonorUserFSEBehaviorMode=0), and disables AMD EnableUlps on supported GPUs.",
+            "Automatically excluded from the safe package on integrated-only or <6 GB VRAM GPUs; applying manually on low-VRAM hardware may increase memory pressure. Restart required for HAGS."),
 
         ["game_mode_dvr"] = new(
             "Oyun Modu & Arka Plan Kaydı",
@@ -131,7 +131,7 @@ public static class ModuleLocalization
             "Restricts background telemetry, P2P Windows Update uploads, and Edge background launch.",
             "Not applicable on this system.",
             "Sets AllowTelemetry (preserving stricter 0), DODownloadMode=0 (HTTP only), and disables Edge StartupBoost/BackgroundMode.",
-            "Tradeoff: Browser cold launch may take slightly longer without background preloading."),
+            "Tradeoff: Browser cold launch may take slightly longer without background preloading. Because official HKLM policies are used, Windows Settings or Edge may show a 'Managed by your organization' banner until reverted."),
 
         ["global_timer_res"] = new(
             "Genel Zamanlayıcı Hassasiyeti",
@@ -169,9 +169,9 @@ public static class ModuleLocalization
             "System",
             "Windows AI features, Widgets policy, and AI fabric service are restrained.",
             "Disables taskbar Widgets, Click to Do, Recall data analysis, and curbs AI fabric overhead.",
-            "Not applicable on this system.",
+            "Applies only to Windows 11 systems.",
             "Applies official HKLM policies (DisableClickToDo=1, DisableAIDataAnalysis=1, AllowNewsAndInterests=0), best-effort TaskbarDa=0, and preserves stricter service states.",
-            "Tradeoff: Taskbar Widgets panel, Click to Do, and Windows AI screen analysis are disabled."),
+            "Tradeoff: Taskbar Widgets panel, Click to Do, and Windows AI screen analysis are disabled. Because official HKLM policies are used, Windows Settings may show 'Some settings are managed by your organization' until reverted."),
 
         ["dwm_mpo_toggle"] = new(
             "Çoklu Ekran Akıcılık",
@@ -181,7 +181,7 @@ public static class ModuleLocalization
             "Disables DWM Multi-Plane Overlay to eliminate windowed/mixed-Hz stuttering or flicker.",
             "Not applicable on this system.",
             "Sets HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm\\OverlayTestMode=5 (reboot required).",
-            "Tradeoff: Only apply if you experience windowed stuttering or multi-monitor flicker."),
+            "Tradeoff: Usually unnecessary on single-display setups; apply only if you experience windowed stuttering or multi-monitor flicker."),
 
         ["desktop_core_parking_off"] = new(
             "Çekirdek Park Etme Kapalı",
@@ -189,8 +189,8 @@ public static class ModuleLocalization
             "System",
             "All CPU cores remain unparked and PCIe ASPM is disabled on AC power.",
             "Keeps all CPU cores awake and disables PCIe link power saving on AC.",
-            "Not needed on this hardware profile.",
-            "Sets AC CPMINCORES=100% (plus CPMINCORES1=100% on hybrid CPUs) and PCIe ASPM=0.",
+            "Not applied on dual-CCD Ryzen X3D CPUs to protect 3D V-Cache core parking.",
+            "Sets AC CPMINCORES=100% (plus CPMINCORES1=100% on hybrid CPUs) and PCIe ASPM=0. Disabled automatically on dual-CCD Ryzen X3D CPUs.",
             "Tradeoff: Designed for desktops; on laptops it raises idle temperatures and fan activity."),
 
         ["os_services_faststartup"] = new(
@@ -369,6 +369,13 @@ public static class ModuleLocalization
             _ => meta.SummaryImprovable
         };
 
+        if (string.Equals(status.Id, OptimizationEngine.ModDesktopCoreParkingOff, StringComparison.OrdinalIgnoreCase)
+            && status.State != ModuleState.NotApplicable
+            && !string.IsNullOrWhiteSpace(status.ConflictWarning))
+        {
+            summary = "Keeps CPU cores awake on AC power; may raise laptop idle heat and fan noise.";
+        }
+
         var localizedRows = status.DiffRows
             .Select(r => r with
             {
@@ -403,6 +410,8 @@ public static class ModuleLocalization
         return raw
             .Replace("Masaüstü", "Desktop", StringComparison.OrdinalIgnoreCase)
             .Replace("Dizüstü", "Laptop", StringComparison.OrdinalIgnoreCase)
+            .Replace("(Pilde • Enerji Tasarrufu)", "(On Battery • Energy Saver)", StringComparison.OrdinalIgnoreCase)
+            .Replace("Enerji Tasarrufu", "Energy Saver", StringComparison.OrdinalIgnoreCase)
             .Replace("(Prizde)", "(AC Power)", StringComparison.OrdinalIgnoreCase)
             .Replace("(Pilde)", "(On Battery)", StringComparison.OrdinalIgnoreCase);
     }
@@ -413,6 +422,8 @@ public static class ModuleLocalization
             return raw;
 
         return raw
+            .Replace("GPU Tespit Edilemedi", "No GPU Detected", StringComparison.OrdinalIgnoreCase)
+            .Replace("Çoklu GPU", "Multi GPU", StringComparison.OrdinalIgnoreCase)
             .Replace("Hibrit", "Hybrid", StringComparison.OrdinalIgnoreCase)
             .Replace("Katmanlı", "Tier", StringComparison.OrdinalIgnoreCase)
             .Replace("Standart", "Standard", StringComparison.OrdinalIgnoreCase)
@@ -451,6 +462,7 @@ public static class ModuleLocalization
             .Replace("Kapalı", "Off", StringComparison.OrdinalIgnoreCase)
             .Replace("Duraklatıldı", "Paused", StringComparison.OrdinalIgnoreCase)
             .Replace("Kilitli", "Locked", StringComparison.OrdinalIgnoreCase)
+            .Replace("Okunamadı", "Unavailable", StringComparison.OrdinalIgnoreCase)
             .Replace("Bilinmiyor", "Unknown", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -494,6 +506,7 @@ public static class ModuleLocalization
             "ram_high_idle" => "High memory utilization",
             "ram_16gb_apu_uma" => "16 GB APU / UMA memory pressure",
             "pcie_link_width_drop" => "GPU PCIe link width below maximum",
+            "rebar_disabled" => f.Title.Replace("Kapalı", "Disabled", StringComparison.OrdinalIgnoreCase),
             "hpet_forced" => "Forced HPET platform clock detected",
             "trim_disabled" => "SSD TRIM is disabled",
             "power_overlay_efficiency_lock" => "Power efficiency overlay lock active on AC",
@@ -523,9 +536,12 @@ public static class ModuleLocalization
             "ram_high_idle" => "High RAM usage leaves less headroom for modern games.",
             "ram_16gb_apu_uma" => "Integrated GPU UMA allocation reduces available system memory; heavy games may experience memory pressure.",
             "pcie_link_width_drop" => "Discrete GPU is operating below its rated PCIe lane width; verify slot seating or power state.",
+            "rebar_disabled" => "Resizable BAR appears disabled on your discrete GPU (<=256 MB PCIe BAR window). You can enable Above 4G Decoding and ReBAR in BIOS if supported.",
             "hpet_forced" => "Forced platform clock (useplatformclock) can increase timer overhead.",
             "trim_disabled" => "Enabling TRIM preserves long-term SSD/NVMe write performance.",
-            "power_overlay_efficiency_lock" => "Windows power slider is locked to efficiency mode on AC power.",
+            "power_overlay_efficiency_lock" => f.Detail.Contains("Ayarlar > Sistem > Güç", StringComparison.OrdinalIgnoreCase)
+                ? "Windows power slider is locked to efficiency mode on AC power. Set Power Mode to 'Balanced' or 'Best performance' in Settings > System > Power."
+                : "Windows power slider is locked to efficiency mode on AC power; applying Hybrid CPU Balance aligns it to Balanced.",
             "improvable_modules" => "Hardware-matched, backed-up baseline optimizations are ready to apply with one-click undo.",
             _ => f.Detail
         };
@@ -558,6 +574,13 @@ public static class ModuleLocalization
 
         return moduleId switch
         {
+            OptimizationEngine.ModHybridCpuEpp => fallback.Contains("katmanlı", StringComparison.OrdinalIgnoreCase)
+                ? Strings.CautionThreeTierCpu
+                : fallback.Contains("verimlilik", StringComparison.OrdinalIgnoreCase)
+                    ? "Windows is locked to 'Best Power Efficiency' on AC; applying aligns it to Balanced (00000000)."
+                    : fallback.Contains("profil değişimleri", StringComparison.OrdinalIgnoreCase)
+                        ? "Note: Changing power/performance modes in OEM control software may reset Windows power plan settings."
+                        : Strings.CautionThreeTierCpu,
             OptimizationEngine.ModHybridGpuRouting => Strings.CautionHybridGpuDesktop,
             OptimizationEngine.ModAudioPureStereo => Strings.CautionAudioSuiteDetected,
             OptimizationEngine.ModDesktopCoreParkingOff => Strings.CautionCoreParking,
@@ -594,6 +617,7 @@ public static class ModuleLocalization
             .Replace("Desteklenmiyor", "Unsupported", StringComparison.Ordinal)
             .Replace("Efektler Açık", "Effects On", StringComparison.Ordinal)
             .Replace("Kapalı / Saf", "Off / Pure", StringComparison.Ordinal)
+            .Replace("Varsayılan format", "Default format", StringComparison.Ordinal)
             .Replace("Varsayılan", "Default", StringComparison.Ordinal)
             .Replace("Devre Dışı", "Disabled", StringComparison.Ordinal)
             .Replace("Kapalı", "Off", StringComparison.Ordinal)
@@ -614,6 +638,7 @@ public static class ModuleLocalization
             .Replace("Makine politikasıyla kapalı", "Disabled via machine policy", StringComparison.Ordinal)
             .Replace("Saf Stereo", "Pure Stereo", StringComparison.Ordinal)
             .Replace("Kilitli olmayanları temizle", "Clean unlocked files", StringComparison.Ordinal)
+            .Replace("kilitli atlandı", "locked skipped", StringComparison.Ordinal)
             .Replace("Temizle", "Clean", StringComparison.Ordinal)
             .Replace("dosya", "files", StringComparison.Ordinal)
             .Replace("Yalnız HTTP", "HTTP Only", StringComparison.Ordinal)

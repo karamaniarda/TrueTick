@@ -98,11 +98,12 @@ public sealed class HybridCpuEppModule : IOptimizationModule
                 overlayLocked ? "Dengeli (00000000)" : PowerNative.FormatOverlayFriendlyName(overlayAc),
                 $@"HKLM\{PowerNative.PowerSchemesSubKey}"));
 
+        string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
         string? warning = null;
         if (isThreeTier)
             warning = $"Uyarı: {hw.EfficiencyClassCount} katmanlı hibrit mimari tespit edildi (ör. Intel Core Ultra LP-E/E/P); otomatik öneriden çıkarıldı, manuel uygulanabilir.";
         else if (overlayLocked)
-            warning = "Windows 11 prizde 'En İyi Güç Verimliliği' katmanında kilitli; uygulama sırasında Dengeli (00000000) katmanı ile hizalanır.";
+            warning = $"{winLabel} prizde 'En İyi Güç Verimliliği' katmanında kilitli; uygulama sırasında Dengeli (00000000) katmanı ile hizalanır.";
         else if (hw.OemSuites.Count > 0)
             warning = $"Not: {string.Join(", ", hw.OemSuites)} profil değişimleri Windows güç planı değerlerini sıfırlayabilir.";
 
@@ -233,10 +234,11 @@ public sealed class HybridCpuEppModule : IOptimizationModule
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintPerf1, 0);
         ModuleHelpers.ReactivatePowerScheme(scheme);
 
+        string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
         return new OperationResult(
             true,
             ModuleHelpers.T(
-                "Hibrit CPU EPP ve P-Core gecikme ipuçları Windows 11 varsayılanlarına döndürüldü.",
-                "Hybrid CPU EPP and P-Core latency hints restored to Windows 11 defaults."));
+                $"Hibrit CPU EPP ve P-Core gecikme ipuçları {winLabel} varsayılanlarına döndürüldü.",
+                $"Hybrid CPU EPP and P-Core latency hints restored to {winLabel} defaults."));
     }
 }

@@ -123,7 +123,7 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Donanım grafik zamanlamasını ve akıcı oyun sunumunu düzenler.",
-            EngineeringNote: "HwSchMode=2 (HAGS, yeniden başlatma sonrası etkinleşir), global Fullscreen Optimizations=0 (DX12 flip-model korur) ve yalnızca gerçek AMD dGPU veya laptop AMD GPU'da EnableUlps=0 ayarlar. NVIDIA ShadowPlay / Instant Replay (DwmDvrEnabledV1) kayıt tercihine dokunmaz.",
+            EngineeringNote: "HwSchMode=2 (HAGS — DLSS/FSR Frame Generation için gereklidir, yeniden başlatma sonrası etkinleşir; iGPU veya <6 GB VRAM sistemlerde otomatik paketten çıkarılır, elle uygulanırsa bellek baskısı artabilir), global Fullscreen Optimizations=0 (DX12 flip-model korur) ve yalnızca gerçek AMD dGPU veya laptop AMD GPU'da EnableUlps=0 ayarlar. NVIDIA ShadowPlay / Instant Replay (DwmDvrEnabledV1) kayıt tercihine dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: RequiresAdmin,
@@ -203,11 +203,12 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode", 0);
             foreach (var amd in GetAmdUlpsTargetGpus(hw))
                 ModuleHelpers.WriteRegDword("HKLM", $@"{DisplayClassBaseKey}\{amd.ClassSubKey}", "EnableUlps", 1);
+            string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
             return new OperationResult(
                 true,
                 ModuleHelpers.T(
-                    "GPU sunum ayarları Windows 11 varsayılanlarına döndürüldü.",
-                    "GPU presentation settings restored to Windows 11 defaults."));
+                    $"GPU sunum ayarları {winLabel} varsayılanlarına döndürüldü.",
+                    $"GPU presentation settings restored to {winLabel} defaults."));
         }
         catch (Exception ex)
         {

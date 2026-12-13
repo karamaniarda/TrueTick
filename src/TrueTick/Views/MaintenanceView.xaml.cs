@@ -8,6 +8,7 @@ namespace TrueTick.Views;
 public partial class MaintenanceView : UserControl
 {
     private AppSession? _session;
+    private int _renderPending;
 
     public event Action<string>? ApplyModuleRequested;
     public event Action<string>? RevertModuleRequested;
@@ -61,10 +62,16 @@ public partial class MaintenanceView : UserControl
     {
         if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
             return;
-        if (Dispatcher.CheckAccess())
+        if (Interlocked.Exchange(ref _renderPending, 1) != 0)
+            return;
+
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            Interlocked.Exchange(ref _renderPending, 0);
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
             RenderFromSession();
-        else
-            Dispatcher.Invoke(RenderFromSession);
+        });
     }
 
     private void RenderFromSession()
@@ -219,7 +226,16 @@ public partial class MaintenanceView : UserControl
 
             if (progress.Mode == SystemHealthOperationMode.Repair)
             {
-                TxtHealthRestorePointNote.Text = Strings.HealthCancelLockedNotice;
+                if (!string.IsNullOrWhiteSpace(progress.RestorePointNote))
+                {
+                    TxtHealthRestorePointNote.Text = $"{Strings.HealthCancelLockedNotice} • {progress.RestorePointNote}";
+                    TxtHealthRestorePointNote.Foreground = (Brush)FindResource(progress.RestorePointFailed ? "StatusWarnFg" : "TextSecondary");
+                }
+                else
+                {
+                    TxtHealthRestorePointNote.Text = Strings.HealthCancelLockedNotice;
+                    TxtHealthRestorePointNote.Foreground = (Brush)FindResource("TextSecondary");
+                }
                 TxtHealthRestorePointNote.Visibility = Visibility.Visible;
             }
             else
@@ -263,6 +279,7 @@ public partial class MaintenanceView : UserControl
         if (!string.IsNullOrWhiteSpace(last.RestorePointNote))
         {
             TxtHealthRestorePointNote.Text = last.RestorePointNote;
+            TxtHealthRestorePointNote.Foreground = (Brush)FindResource(last.RestorePointFailed ? "StatusWarnFg" : "TextSecondary");
             TxtHealthRestorePointNote.Visibility = Visibility.Visible;
         }
         else

@@ -3,6 +3,23 @@
 Bu projedeki tüm önemli değişiklikler bu dosyada belgelenir.
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) standardını ve [Anlamsal Sürümleme (SemVer)](https://semver.org/) ilkelerini izler.
 
+## [1.2.2] - 2026-12-13
+
+### Güvenlik
+* **DLL Arama Yolu & Tam `System32` Yolları:** Assembly düzeyinde `[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]` eklendi; `schtasks.exe`, `dism.exe`, `sfc.exe` ve `shutdown.exe` çağrıları `Environment.SystemDirectory` tam yoluna sabitlendi.
+* **`NativeAudioHelper` Sıkılaştırma:** `SeBackupPrivilege` / `SeRestorePrivilege` ayrıcalıkları yazma/silme bitiminde `finally` içinde geri kapatılır; ses uç noktası GUID formatı (`{GUID}`) ve `MMDevices\Audio\Render\{GUID}` (`Properties`/`FxProperties`) alt anahtar izin listesi (path traversal reddi) zorunlu doğrulamaya alındı.
+* **`safe_temp_cleanup` ReparsePoint & NVIDIA Geçici Kayıt Koruması:** Kök ve alt taramalarda `FileAttributes.ReparsePoint` (symlink/junction) açıkça atlanır; `%LOCALAPPDATA%\Temp` altındaki NVIDIA geçici kayıt klasörleri (`Highlights`, `NVIDIA`, `NVIDIA Corporation`, `NvCamera`, `NvContainer`, `NvApp`, `ShadowPlay`) temizlik dışı bırakıldı.
+
+### Düzeltilenler
+* **Saha Doğruluğu & Donanım Kapıları:** Dual-CCD Ryzen X3D işlemcilerde `desktop_core_parking_off` otomatik `Gerekmez` + uygulama korumasına alındı (`HardwareProbe.IsDualCcdRyzenX3D` ortaklaştırıldı); laptop özeti dallandırıldı ve ölü `NotNeededLaptopBattery` dalı kaldırıldı. Windows 10 (`Build < 22000`) sistemlerde `win11_ai_widgets_brake` `Gerekmez` döner ve modüllerdeki sabit `"Windows 11"` dizeleri işletim sistemine göre hizalanır. Homojen CPU'larda `ActiveOverlayAcPowerScheme` uyarısı artık kapalı olan `hybrid_cpu_epp` yerine doğrudan Windows Güç Modu ayarına yönlendirir. SMBIOS Type 17 okuyucusunda `LPDDR` / lehimli (`Row of chips` / `Die`) ve `Size=0` yer tutucu kayıtları yanlış tek-kanal RAM uyarısından hariç tutuldu.
+* **Gizlilik Maskeleme & `.txt` Rapor:** `SanitizeReportPrivacy` AzureAD (`S-1-12-1-*`) SID'lerini `<SID>`, modem/ağ geçidi IP'lerini `<GATEWAY>` ve diğer geçerli IPv4/IPv6 adreslerini `<IP>` olarak maskeler (saat, MAC, GPU sürücü ve OS build numaraları korunur). Rapor dışa aktarma (GUI + `--export-report`) `.txt` seçildiğinde Markdown işaretlerinden arındırılmış düz metin üretir.
+* **Performans, DISM/SFC Dayanıklılığı & Geri Alma Dürüstlüğü:** `BackupsView` gizliyken disk/Registry fark taraması yapmaz, görünürken asenkron yeniler ve tüm `_session.Changed` aboneleri `Dispatcher.InvokeAsync` + coalescing kullanır. `DISM /RestoreHealth` pencere kapatma kilidi korunurken `%62` normal bekleme notu, `180 sn` stall bilgilendirmesi, anlık tekil `[Geri Yükleme Noktası]` logu, `SRSetRestorePointW` başarısızlığında dürüst uyarı ve `DISM=0 / SFC=1` ile `3010` çıktılarının sade özeti eklendi. `BackupManager` `JsonFileEntries` veya servis geri yükleme hatalarında `Success: false` döner ve geri yüklenen servislerin otomatik yeniden başlatılmadığını açıkça bildirir.
+* **UX, Günlükler, EN Sızıntıları & CLI:** `safe_temp_cleanup` aynı oturumda silinemeyen kilitli dosyaları takip edip kartı `Aktif` durumuna sakinleştirir (`DiffRows` notuyla şeffaf); Oyun Lab `Timer` saat damgası (`HH:mm:ss`) ve ardışık özdeş log katlama `(xN)` eklendi; Raw Input kayıt hatası ayrıştırıldı; `Oyuna Hazır mı?` günlüğüne eksik kriter adları, Bakım başlangıç günlüğüne `(X etkin)` sayısı eklendi; GPU başlığındaki çift boşluk ve EN moddaki Türkçe fallback sızıntıları temizlendi; harici dGPU (`>= 6 GB`) için `ReBAR: Kapalı (256 MB BAR)` `[Info]` bulgusu eklendi; tanınmayan/eksik/çakışan CLI bayrakları artık sessiz GUI açmak yerine çıkış kodu `2` ile hata döner.
+
+### Değişenler
+* **Dürüst Mikro-Metinler & Doküman Eşitleme:** Oyun Laboratuvarı fare/modem sınır notları ve `ⓘ` detay notları (`kuruluşunuz tarafından yönetiliyor` bandı, HAGS Frame Gen/düşük VRAM uyarısı, `NetworkThrottlingIndex=10`, tek ekran MPO) netleştirildi; `README.md`, `README.tr.md`, `SECURITY.md`, `AGENTS.md` ve `ARCHITECTURE.md` kodla eşitlendi.
+* **Test Paketi:** `70` → `83` izole deterministik test (`83/83 PASS`).
+
 ## [1.2.1] - 2026-12-11
 
 ### Düzeltilenler

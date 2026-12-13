@@ -7,11 +7,11 @@
 
 [English](README.md) · [Türkçe](README.tr.md)
 
-TrueTick, Windows 11 (`x64`) sistemlerde donanım topolojisini Win32 API'leriyle salt-okunur inceleyen ve yalnızca makinenize uyan, geri alınabilir, katmanlı düşük gecikme ayarlarını uygulayan yerel bir masaüstü ve CLI aracıdır. Arka plan servisi, ağ bağlantısı ve harici NuGet paketi içermez (`.NET 10` + `WPF`).
+TrueTick, Windows 11 (`x64`) sistemlerde donanım topolojisini Win32 API'leriyle salt-okunur inceleyen ve yalnızca makinenize uyan, geri alınabilir, katmanlı düşük gecikme ayarlarını uygulayan yerel bir masaüstü ve CLI aracıdır. Arka plan servisi, internete ağ trafiği (yalnızca Oyun Laboratuvarı'nda kullanıcı tetiklemeli yerel modem ICMP pingi) ve harici NuGet paketi içermez (`.NET 10` + `WPF`).
 
 Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya sisteminiz zaten sağlıklıysa bunu açıkça *"Gerekmez"* olarak işaretler ve dokunmaz. Her modül uygulamadan önce düz özetini, dürüst yan etkisini (`Tradeoff`) ve kesin `Mevcut → Hedef` Kayıt Defteri, Servis veya PowerCfg yolunu gösterir.
 
-**[TrueTick.exe İndir (`v1.2.1`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.1/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.1) · [Değişiklik Günlüğü (`v1.2.1`)](CHANGELOG.md)
+**[TrueTick.exe İndir (`v1.2.2`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.2/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.2) · [Değişiklik Günlüğü (`v1.2.2`)](CHANGELOG.md)
 
 ![TrueTick Modül Detayı — uygulamadan önce düz özet, yan etki ve kesin Mevcut-Hedef teknik yolu](docs/screenshots/detail.png)
 
@@ -37,7 +37,7 @@ Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya s
 ## TrueTick Ne Yapmaz?
 
 * **Arka plan servisi veya başlangıç ajanı bırakmaz:** Aç, uygula, kapat. Pencere kapandığında çalışan daemon, Windows servisi, zamanlanmış görev veya başlangıç kaydı kalmaz; drift (sürüklenme) kontrolü yalnızca siz uygulamayı açtığınızda yapılır.
-* **Ağ bağlantısı ve telemetri yoktur:** Makinenizden dışarı veri çıkmaz. Dışa aktarılan Markdown raporları (`TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX`) yerelde kalır, tek yönlü SHA-256 anonim donanım kodu kullanır ve `%USERPROFILE%`, kullanıcı adları, 8.3 kısa yollar, Windows SID dizeleri (`<SID>`) ile bilgisayar adını temizler.
+* **İnternete ağ trafiği ve telemetri yoktur:** Makinenizden dış ağa veri çıkmaz; tek ağ işlemi Oyun Laboratuvarı'ndaki isteğe bağlı, kullanıcı tetiklemeli yerel modem ICMP pingidir. Dışa aktarılan Markdown/metin raporları (`TT_YYMMDD_HHmm_LXXXX.md` / `.txt`) yerelde kalır, tek yönlü SHA-256 anonim donanım kodu kullanır ve `%USERPROFILE%`, kullanıcı adları, 8.3 kısa yollar, Windows/AzureAD SID dizeleri (`<SID>`), bilgisayar adı ve yerel/genel IPv4/IPv6 adreslerini (`<GATEWAY>` / `<IP>`) maskeler.
 * **Anti-cheat veya süreç teması yoktur:** `OpenProcess` çağırmaz, çekirdek sürücüsü yüklemez, DLL enjeksiyonu yapmaz, üçüncü parti süreçleri öldürmez (`Process.Kill`) ve `HVCI`/`VBS` güvenlik sınırlarını zayıflatmaz.
 * **Oyun dosyalarına ve önbelleklere dokunmaz:** Oyun `.ini`/`.cfg` dosyalarını düzenlemez, GPU shader önbelleklerini (`DXCache`/`D3DSCache`) silmez ve PCI ses denetleyicilerine `MSISupported=1` yazmaz.
 * **Mevcut sıkı kullanıcı tercihini gevşetmez:** Daha sıkı ayarlanmış kayıtlar (ör. `AllowTelemetry = 0` veya zaten `Devre Dışı` olan bir servis) asla gevşetilmez.
@@ -46,13 +46,13 @@ Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya s
 
 ## Geri Alınabilirlik
 
-Her yazma işleminden önce `%LOCALAPPDATA%\TrueTick\Backups\` altında atomik JSON yedeği alınır; tüm Kayıt Defteri türleri (`DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`) ile `PowerCfg`, `ServiceStartType`, `ScheduledTask` ve `JsonFile` kayıtları saklanır. Tekil geri alma ve `RestoreAll`, aktif güç planınızı korur ve geri yüklenen kayıtları arşive ayırır.
+Geri alınabilir her sistem yazma işleminden önce `%LOCALAPPDATA%\TrueTick\Backups\` altında atomik JSON yedeği alınır; tüm Kayıt Defteri türleri (`DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`) ile `PowerCfg`, `ServiceStartType`, `ScheduledTask`, `JsonFile` ve `DisplayMode` (`DisplayModeEntries`) kayıtları saklanır. Tekil geri alma ve `RestoreAll`, aktif güç planınızı korur ve geri yüklenen kayıtları arşive ayırır. *(İstisna: isteğe bağlı `safe_temp_cleanup` bakım aracı `%LOCALAPPDATA%\Temp` ve `CrashDumps` içindeki kilitli olmayan dosyaları yedek almadan kalıcı siler.)*
 
 ---
 
 ## 20 Modüllük Katmanlı Motor
 
-TrueTick, 20 donanım farkındalıklı modülü üç katmanda toplar; bunlara salt-okunur Oyun Laboratuvarı teşhisleri ve yedek korumalı Bakım araçları eşlik eder:
+TrueTick, 20 donanım farkındalıklı modülü üç katmanda toplar; bunlara isteğe bağlı Oyun Laboratuvarı teşhisleri ve Bakım araçları eşlik eder:
 
 * **Önerilen (10 modül):** **"Önerilenleri Uygula"** yalnızca algılanan donanım için `AutoRecommended == true` olan modülleri çalıştırır; sisteminize uymayanlar *"Sistemin için gerekmez"* altında kapalı kalır.
 * **İsteğe Bağlı / Uzman (8 modül):** Otomatik pakete asla girmez. Her biri açık kullanıcı onayı gerektirir ve yan etkisini (ör. laptop boşta güç tüketimi veya karma-Hz MPO davranışı) açıkça belirtir.
@@ -76,10 +76,10 @@ Sistem durumunu doğrudan `powrprof.dll`, `cfgmgr32.dll`, `IOCTL_STORAGE_QUERY_P
 3. `nvme_apst_latency` — AC NVMe Idle/Primary/Secondary gecikme toleransını `powrprof.dll` ile `0 ms` yapar.
 4. `usb_power_guard` — AC USB Seçmeli Askıya Alma ve USB 3 Bağlantı Güç Yönetimini (`d4e98f31-...`) kapatır.
 5. `hybrid_cpu_epp` — Hibrit CPU'lar: `PERFEPP=%60`, `PERFEPP1=%20`, yalnızca Class 1 P-Core `LATENCYHINTEPP1=%0` ve `LATENCYHINTPERF1=%100` + `ActiveOverlayAcPowerScheme` Dengeli hizalaması (3+ katmanlı CPU'larda manuel).
-6. `gpu_presentation_hygiene` — `HwSchMode=2` (HAGS — yalnızca `>= 6 GB VRAM` dGPU'da otomatik önerilir), genel FSO=0 (`GameDVR_FSEBehaviorMode=0`) ve gerçek AMD dGPU/laptop GPU'da `EnableUlps=0`; NVIDIA ShadowPlay / Instant Replay (`DwmDvrEnabledV1`) tercihine dokunulmaz.
+6. `gpu_presentation_hygiene` — `HwSchMode=2` (HAGS — yalnızca `>= 6 GB VRAM` dGPU'da otomatik önerilir, yeniden başlatma gerekir), genel FSO etkin (`GameDVR_FSEBehaviorMode=0` ve `GameDVR_HonorUserFSEBehaviorMode=0`) ve gerçek AMD dGPU/laptop GPU'da `EnableUlps=0`; NVIDIA ShadowPlay / Instant Replay (`DwmDvrEnabledV1`) tercihine dokunulmaz.
 7. `game_mode_dvr` — `AutoGameModeEnabled=1`, `AppCaptureEnabled=0`, `GameDVR_Enabled=0` (yalnızca HKCU; Dual-CCD Ryzen `7900X3D`/`7950X3D`/`9900X3D`/`9950X3D` işlemcilerde otomatik hariç).
 8. `hybrid_gpu_routing` — Jeton-korumalı `GpuPreference=1;` (`AutoHDREnable`/`SwapEffectUpgradeEnable` korunur), ölü `Discord\app-*` ve `Opera GX\*` yollarının otomatik temizliği ve Spotify kapalıyken `prefs` donanım hızlandırma onarımı.
-9. `ethernet_eee_guard` — Aktif fiziksel Ethernet üzerinde `*EEE`, `AdvancedEEE`, `PowerSavingMode`, `EnableGreenEthernet` ve `GigaLite` kapatılır.
+9. `ethernet_eee_guard` — Aktif fiziksel Ethernet üzerinde `*EEE`, `AdvancedEEE`, `PowerSavingMode`, `EnableGreenEthernet`, `GigaLite`, `EEELinkAdvertisement`, `ULPMode` ve `ReduceSpeedOnPowerDown` kapatılır.
 10. `audio_pure_stereo` — Varsayılan ses çıkışında `DisableSysFx=1` (G HUB, Sonar, Synapse, Nahimic, Dolby Access, Equalizer APO, Realtek/DTS, Waves MaxxAudio veya FXSound algılanırsa otomatik hariç).
 
 ### İsteğe Bağlı / Uzman (8 Modül — 4×2, Asla Otomatik Uygulanmaz)
@@ -94,7 +94,7 @@ Sistem durumunu doğrudan `powrprof.dll`, `cfgmgr32.dll`, `IOCTL_STORAGE_QUERY_P
 
 ### Bakım (2 Modül — Asla Otomatik Uygulanmaz)
 19. `broken_tweak_repair` — `IoPageLockLimit=1`, `<100` fare/klavye kuyruk boyutları ve eski `GameDVR_DXGIHonorFSEWindowsCompatible=1` kayıtlarını yedekli onarır.
-20. `safe_temp_cleanup` — `%LOCALAPPDATA%\Temp` ve `%LOCALAPPDATA%\CrashDumps` temizler; `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache` ve kilitli dosyaları kesinlikle hariç tutar.
+20. `safe_temp_cleanup` — `%LOCALAPPDATA%\Temp` ve `%LOCALAPPDATA%\CrashDumps` içindeki kilitli olmayan dosyaları kalıcı siler (geri alınmayan bakım aracı); `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, aktif NVIDIA geçici kayıt/Highlights klasörleri, symlink/junction (`ReparsePoint`) noktaları ve kilitli dosyaları kesinlikle hariç tutar.
 
 </details>
 
@@ -119,10 +119,11 @@ Arayüzden gizlilik temiz `.truetick.json` profilleri dışa/içe aktarabilir (y
 Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
 
 ```powershell
+# Çözümü derle (0 hata, 0 uyarı) ve 83 deterministik testi çalıştır
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
-dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.1_Portable
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.2_Portable
 ```
 
 ---

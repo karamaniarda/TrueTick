@@ -8,6 +8,7 @@ namespace TrueTick.Views;
 public partial class GameView : UserControl
 {
     private AppSession? _session;
+    private int _renderPending;
 
     public event Action? CheckReadinessRequested;
     public event Action<string>? ReadinessActionRequested;
@@ -59,10 +60,16 @@ public partial class GameView : UserControl
     {
         if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
             return;
-        if (Dispatcher.CheckAccess())
+        if (Interlocked.Exchange(ref _renderPending, 1) != 0)
+            return;
+
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            Interlocked.Exchange(ref _renderPending, 0);
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
             RenderFromSession();
-        else
-            Dispatcher.Invoke(RenderFromSession);
+        });
     }
 
     private void RenderFromSession()
@@ -131,7 +138,7 @@ public partial class GameView : UserControl
         if (_session.LastTimerResolution is { } timer)
         {
             TxtLabTimerResult.Text = timer.IsSupported
-                ? Strings.LabTimerResultFormat(timer.CurrentMs, timer.MaxMs, timer.MinMs)
+                ? Strings.LabTimerResultFormat(timer.CurrentMs, timer.MaxMs, timer.MinMs, timer.MeasuredAt)
                 : Strings.ProofUnavailable;
             TxtLabTimerResult.Foreground = timer.IsSupported ? okFg : warnFg;
         }

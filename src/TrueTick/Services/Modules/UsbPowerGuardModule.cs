@@ -113,8 +113,9 @@ public sealed class UsbPowerGuardModule : IOptimizationModule
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.UsbSelectiveSuspend, 1);
         ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.Usb3LinkPowerManagement, 2);
         ModuleHelpers.ReactivatePowerScheme(scheme);
+        string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
         return new OperationResult(
             true,
-            ModuleHelpers.T("USB güç ayarları Windows 11 varsayılanlarına (Suspend=1, LPM=2) döndürüldü.", "USB power settings restored to Windows 11 defaults (Suspend=1, LPM=2)."));
+            ModuleHelpers.T($"USB güç ayarları {winLabel} varsayılanlarına (Suspend=1, LPM=2) döndürüldü.", $"USB power settings restored to {winLabel} defaults (Suspend=1, LPM=2)."));
     }
 }

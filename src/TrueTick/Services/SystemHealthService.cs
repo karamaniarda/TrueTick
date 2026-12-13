@@ -65,22 +65,46 @@ public sealed record SystemHealthProgress(
     bool CanCancel,
     TimeSpan Elapsed = default,
     IReadOnlyList<SystemHealthLogEntry>? LogEntries = null,
-    int ActiveStep = 0
+    int ActiveStep = 0,
+    string? RestorePointNote = null,
+    bool RestorePointFailed = false,
+    bool IsStalled = false,
+    int StepPercent = 0
 )
 {
     public string GetLocalizedStepLabel() => Mode switch
     {
         SystemHealthOperationMode.QuickCheck => Strings.HealthQuickCheckRunningElapsedFormat(Elapsed),
         SystemHealthOperationMode.DeepVerify => Strings.HealthDeepVerifyRunningElapsedFormat(Percent, Elapsed),
-        SystemHealthOperationMode.Repair => ActiveStep switch
-        {
-            0 => Strings.HealthRepairRestorePointElapsedFormat(Elapsed),
-            1 => Strings.HealthRepairDismStepElapsedFormat(Math.Clamp((int)Math.Round((Percent - 10) / 0.45), 0, 100), Elapsed),
-            2 => Strings.HealthRepairSfcStepElapsedFormat(Math.Clamp((int)Math.Round((Percent - 55) / 0.45), 0, 100), Elapsed),
-            _ => StepLabel
-        },
+        SystemHealthOperationMode.Repair => BuildRepairStepLabel(),
         _ => StepLabel
     };
+
+    private string BuildRepairStepLabel()
+    {
+        if (ActiveStep == 0)
+            return Strings.HealthRepairRestorePointElapsedFormat(Elapsed);
+
+        if (ActiveStep == 1)
+        {
+            int dismPct = StepPercent > 0 ? StepPercent : Math.Clamp((int)Math.Round((Percent - 10) / 0.45), 0, 100);
+            string baseText = Strings.HealthRepairDismStepElapsedFormat(dismPct, Elapsed);
+            if (IsStalled)
+                return $"{baseText} — {Strings.HealthRepairStallNotice}";
+            if (dismPct is >= 60 and <= 65)
+                return $"{baseText} — {Strings.HealthRepairDism62NormalNotice}";
+            return baseText;
+        }
+
+        if (ActiveStep == 2)
+        {
+            int sfcPct = StepPercent > 0 ? StepPercent : Math.Clamp((int)Math.Round((Percent - 55) / 0.45), 0, 100);
+            string baseText = Strings.HealthRepairSfcStepElapsedFormat(sfcPct, Elapsed);
+            return IsStalled ? $"{baseText} — {Strings.HealthRepairStallNotice}" : baseText;
+        }
+
+        return StepLabel;
+    }
 }
 
 public sealed record SystemHealthResult(
@@ -95,7 +119,9 @@ public sealed record SystemHealthResult(
     int PrimaryExitCode = 0,
     int? SecondaryExitCode = null,
     bool RejectedWithoutCorruption = false,
-    TimeSpan Elapsed = default
+    TimeSpan Elapsed = default,
+    bool RestorePointFailed = false,
+    string? SfcRawOutput = null
 )
 {
     public string GetLocalizedSummary()
@@ -123,7 +149,7 @@ public sealed record SystemHealthResult(
             SystemHealthOperationMode.Repair => Verdict switch
             {
                 SystemHealthVerdict.Repaired => Strings.HealthRepairCompleted,
-                _ => Strings.HealthRepairPartialOrFailedFormat(PrimaryExitCode, SecondaryExitCode ?? -1)
+                _ => SystemHealthService.FormatRepairSummary(PrimaryExitCode, SecondaryExitCode ?? -1, SfcRawOutput)
             },
             _ => Summary
         };
@@ -156,6 +182,27 @@ public sealed class SystemHealthService
     private static readonly Regex PercentAfterRegex = new(@"(\d{1,3})(?:[.,]\d+)?\s*%", RegexOptions.Compiled);
     private static readonly Regex PercentBeforeRegex = new(@"%\s*(\d{1,3})(?:[.,]\d+)?", RegexOptions.Compiled);
     private static readonly Regex ProgressBarOnlyRegex = new(@"^[\[\]=\s\.\-0-9,%]+$", RegexOptions.Compiled);
+
+    internal const int StallWarningThresholdSeconds = 180;
+
+    internal static string ResolveSystemToolPath(string exeName)
+        => Path.IsPathRooted(exeName) ? exeName : Path.Combine(Environment.SystemDirectory, exeName);
+
+    internal static bool IsRepairStalled(TimeSpan timeSinceLastProgress, int thresholdSeconds = StallWarningThresholdSeconds)
+        => timeSinceLastProgress.TotalSeconds >= thresholdSeconds;
+
+    internal static string FormatRepairSummary(int dismExit, int sfcExit, string? sfcOutput = null)
+    {
+        if (dismExit == 0 && sfcExit == 0)
+            return Strings.HealthRepairCompleted;
+        if (dismExit == 3010 || sfcExit == 3010)
+            return Strings.HealthRepairRebootRequiredFormat(dismExit, sfcExit);
+        if (dismExit == 0 && sfcExit == 1)
+            return Strings.HealthRepairDismOkSfc1;
+        if (dismExit == 0 && sfcExit != 0)
+            return Strings.HealthRepairDismOkSfcFailedFormat(sfcExit);
+        return Strings.HealthRepairPartialOrFailedFormat(dismExit, sfcExit);
+    }
 
     private readonly ISystemHealthCommandRunner _runner;
     private readonly object _cancelLock = new();
@@ -494,7 +541,7 @@ public sealed class SystemHealthService
 
             int lastLoggedPct = -1;
             var res = await _runner.RunAsync(
-                "dism.exe",
+                ResolveSystemToolPath("dism.exe"),
                 "/Online /Cleanup-Image /CheckHealth",
                 pct =>
                 {
@@ -622,7 +669,7 @@ public sealed class SystemHealthService
 
             int lastLoggedPct = -1;
             var res = await _runner.RunAsync(
-                "sfc.exe",
+                ResolveSystemToolPath("sfc.exe"),
                 "/verifyonly",
                 pct =>
                 {
@@ -744,6 +791,12 @@ public sealed class SystemHealthService
         int activeStep = 0; // 0=RestorePoint, 1=DISM, 2=SFC
         int stepPercent = 0;
         int overallPercent = 5;
+        string? rpNote = null;
+        bool rpFailed = false;
+        long lastProgressTicks = DateTime.UtcNow.Ticks;
+
+        void MarkProgressActivity()
+            => Interlocked.Exchange(ref lastProgressTicks, DateTime.UtcNow.Ticks);
 
         void AddLog(SystemHealthLogKind kind, int? percent = null, int? exitCode = null, string? detail = null)
         {
@@ -758,21 +811,24 @@ public sealed class SystemHealthService
 
         void EmitRepairProgress()
         {
-            string label = activeStep switch
-            {
-                0 => Strings.HealthRepairRestorePointElapsedFormat(sw.Elapsed),
-                1 => Strings.HealthRepairDismStepElapsedFormat(stepPercent, sw.Elapsed),
-                _ => Strings.HealthRepairSfcStepElapsedFormat(stepPercent, sw.Elapsed)
-            };
+            long prevTicks = Interlocked.Read(ref lastProgressTicks);
+            bool stalled = (activeStep == 1 || activeStep == 2)
+                && IsRepairStalled(DateTime.UtcNow - new DateTime(prevTicks, DateTimeKind.Utc));
 
-            onProgress?.Invoke(new SystemHealthProgress(
+            var progress = new SystemHealthProgress(
                 SystemHealthOperationMode.Repair,
-                label,
+                string.Empty,
                 overallPercent,
                 CanCancel: false,
                 Elapsed: sw.Elapsed,
                 LogEntries: SnapshotLogs(),
-                ActiveStep: activeStep));
+                ActiveStep: activeStep,
+                RestorePointNote: rpNote,
+                RestorePointFailed: rpFailed,
+                IsStalled: stalled,
+                StepPercent: stepPercent);
+
+            onProgress?.Invoke(progress with { StepLabel = progress.GetLocalizedStepLabel() });
         }
 
         using var tickerCts = new CancellationTokenSource();
@@ -784,25 +840,41 @@ public sealed class SystemHealthService
             AddLog(SystemHealthLogKind.RestorePointAttempt);
             EmitRepairProgress();
 
-            string rpNote = await Task.Run(() => restorePointOverride is not null
-                ? restorePointOverride(isAdmin, Strings.HealthRepairRestorePointLabel)
-                : backupManager.TryCreateDailyRestorePoint(isAdmin, Strings.HealthRepairRestorePointLabel));
+            if (restorePointOverride is not null)
+            {
+                rpNote = await Task.Run(() => restorePointOverride(isAdmin, Strings.HealthRepairRestorePointLabel));
+                rpFailed = BackupManager.IsRestorePointFailureNote(rpNote);
+            }
+            else
+            {
+                var rpResult = await Task.Run(() =>
+                    backupManager.TryCreateDailyRestorePointWithStatus(isAdmin, Strings.HealthRepairRestorePointLabel, hasJsonBackup: false));
+                rpNote = rpResult.Note;
+                rpFailed = rpResult.IsFailure;
+            }
+
             AddLog(SystemHealthLogKind.RestorePointResult, detail: rpNote);
+            MarkProgressActivity();
+            EmitRepairProgress();
 
             // Adım 1: DISM /Online /Cleanup-Image /RestoreHealth (CancellationToken.None — yarıda kesilmez!)
             activeStep = 1;
             stepPercent = 0;
             overallPercent = 10;
+            MarkProgressActivity();
             AddLog(SystemHealthLogKind.DismRestoreStart);
             EmitRepairProgress();
 
             int lastDismLogged = -1;
             var dismRes = await _runner.RunAsync(
-                "dism.exe",
+                ResolveSystemToolPath("dism.exe"),
                 "/Online /Cleanup-Image /RestoreHealth",
                 pct =>
                 {
-                    stepPercent = Math.Clamp(pct, 0, 100);
+                    int clamped = Math.Clamp(pct, 0, 100);
+                    if (clamped != stepPercent)
+                        MarkProgressActivity();
+                    stepPercent = clamped;
                     overallPercent = 10 + (int)(stepPercent * 0.45);
                     if (stepPercent > lastDismLogged && (stepPercent == 100 || lastDismLogged < 0 || stepPercent - lastDismLogged >= 15))
                     {
@@ -826,16 +898,20 @@ public sealed class SystemHealthService
             activeStep = 2;
             stepPercent = 0;
             overallPercent = 55;
+            MarkProgressActivity();
             AddLog(SystemHealthLogKind.SfcScanStart);
             EmitRepairProgress();
 
             int lastSfcLogged = -1;
             var sfcRes = await _runner.RunAsync(
-                "sfc.exe",
+                ResolveSystemToolPath("sfc.exe"),
                 "/scannow",
                 pct =>
                 {
-                    stepPercent = Math.Clamp(pct, 0, 100);
+                    int clamped = Math.Clamp(pct, 0, 100);
+                    if (clamped != stepPercent)
+                        MarkProgressActivity();
+                    stepPercent = clamped;
                     overallPercent = 55 + (int)(stepPercent * 0.45);
                     if (stepPercent > lastSfcLogged && (stepPercent == 100 || lastSfcLogged < 0 || stepPercent - lastSfcLogged >= 15))
                     {
@@ -861,7 +937,7 @@ public sealed class SystemHealthService
             AddLog(SystemHealthLogKind.StepExit, exitCode: sfcRes.ExitCode, detail: "sfc /scannow");
 
             bool ok = dismRes.ExitCode == 0 && sfcRes.ExitCode == 0;
-            string summary = ok ? Strings.HealthRepairCompleted : Strings.HealthRepairPartialOrFailedFormat(dismRes.ExitCode, sfcRes.ExitCode);
+            string summary = FormatRepairSummary(dismRes.ExitCode, sfcRes.ExitCode, sfcRes.Output);
             var finalLogs = SnapshotLogs();
 
             onProgress?.Invoke(new SystemHealthProgress(
@@ -871,7 +947,11 @@ public sealed class SystemHealthService
                 CanCancel: false,
                 Elapsed: sw.Elapsed,
                 LogEntries: finalLogs,
-                ActiveStep: 2));
+                ActiveStep: 2,
+                RestorePointNote: rpNote,
+                RestorePointFailed: rpFailed,
+                IsStalled: false,
+                StepPercent: 100));
 
             return new SystemHealthResult(
                 SystemHealthOperationMode.Repair,
@@ -883,7 +963,9 @@ public sealed class SystemHealthService
                 LogEntries: finalLogs,
                 PrimaryExitCode: dismRes.ExitCode,
                 SecondaryExitCode: sfcRes.ExitCode,
-                Elapsed: sw.Elapsed);
+                Elapsed: sw.Elapsed,
+                RestorePointFailed: rpFailed,
+                SfcRawOutput: sfcRes.Output);
         }
         finally
         {
@@ -998,8 +1080,9 @@ public sealed class SystemHealthService
             Action<int>? onPercent,
             CancellationToken cancellationToken)
         {
+            string resolvedPath = ResolveSystemToolPath(fileName);
             var sb = new StringBuilder();
-            var psi = new ProcessStartInfo(fileName, arguments)
+            var psi = new ProcessStartInfo(resolvedPath, arguments)
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,

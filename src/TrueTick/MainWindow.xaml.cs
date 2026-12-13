@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     private bool _hasScannedMaintenance;
     private int _lastPostActionCount;
     private bool _lastPostActionRequiresReboot;
+    private int _shellRenderPending;
 
     public MainWindow()
     {
@@ -239,11 +240,16 @@ public partial class MainWindow : Window
     {
         if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
             return;
+        if (Interlocked.Exchange(ref _shellRenderPending, 1) != 0)
+            return;
 
-        if (Dispatcher.CheckAccess())
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            Interlocked.Exchange(ref _shellRenderPending, 0);
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
             RenderShellFromSession();
-        else
-            Dispatcher.Invoke(RenderShellFromSession);
+        });
     }
 
     private void RenderShellFromSession()
@@ -405,13 +411,22 @@ public partial class MainWindow : Window
         btn.BorderBrush = active ? (Brush)FindResource("AccentBrush") : Brushes.Transparent;
     }
 
-    private void AppendLog(string message)
+    private void AppendLog(string message, bool foldConsecutive = false)
     {
-        string line = $"[{DateTime.Now:HH:mm:ss}] {message}";
-        _logLines.Add(line);
-        if (_logLines.Count > 300)
-            _logLines.RemoveAt(0);
-        _session.AppendSessionLogLine(line);
+        DateTime now = DateTime.Now;
+        if (foldConsecutive)
+        {
+            AppSession.AppendOrFoldLogLineCore(_logLines, message, now, 300);
+            _session.AppendOrFoldSessionLogLine(message, now);
+        }
+        else
+        {
+            string line = $"[{now:HH:mm:ss}] {message}";
+            _logLines.Add(line);
+            if (_logLines.Count > 300)
+                _logLines.RemoveAt(0);
+            _session.AppendSessionLogLine(line);
+        }
 
         TxtLogConsole.Text = string.Join(Environment.NewLine, _logLines);
         TxtLogConsole.ScrollToEnd();
@@ -554,11 +569,12 @@ public partial class MainWindow : Window
     internal static (string FileName, string Arguments) BuildSafeRestartCommand(int delaySeconds = 5)
     {
         int safeDelay = Math.Clamp(delaySeconds, 5, 60);
-        return ("shutdown", $"/r /t {safeDelay} /c \"{Strings.RestartShutdownComment}\"");
+        string shutdownExe = Path.Combine(Environment.SystemDirectory, "shutdown.exe");
+        return (shutdownExe, $"/r /t {safeDelay} /c \"{Strings.RestartShutdownComment}\"");
     }
 
     internal static (string FileName, string Arguments) BuildAbortRestartCommand()
-        => ("shutdown", "/a");
+        => (Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/a");
 
     internal static bool ShouldPromptPendingRebootOnClose(bool pendingReboot, bool alreadyAcknowledged)
         => pendingReboot && !alreadyAcknowledged;
@@ -1018,7 +1034,11 @@ public partial class MainWindow : Window
             var selected = _session.GetSelectedGame();
             var report = await Task.Run(() => GameReadinessService.RunLiveCheck(hw, selected, _session.Elevation));
             _session.SetReadinessReport(report);
-            AppendLog(Strings.LogReadinessDoneFormat(report.ElapsedMs, report.OkCount, report.Items.Count, report.DetectedOverlays.Count));
+            var nonOkTitles = report.Items
+                .Where(i => i.Status != ReadinessStatus.Ok)
+                .Select(i => i.Title)
+                .ToList();
+            AppendLog(Strings.LogReadinessDoneFormat(report.ElapsedMs, report.OkCount, report.Items.Count, report.DetectedOverlays.Count, nonOkTitles));
         }
         finally
         {
@@ -1233,7 +1253,8 @@ public partial class MainWindow : Window
             var snapshot = await Task.Run(StartupAuditorService.ScanAll);
             sw.Stop();
             _session.UpdateStartupAudit(snapshot);
-            AppendLog(Strings.LogStartupScannedFormat(sw.ElapsedMilliseconds, snapshot.StartupEntries.Count, snapshot.ScheduledTasks.Count));
+            int enabledCount = snapshot.StartupEntries.Count(e => e.IsEnabled);
+            AppendLog(Strings.LogStartupScannedFormat(sw.ElapsedMilliseconds, snapshot.StartupEntries.Count, enabledCount, snapshot.ScheduledTasks.Count));
             if (snapshot.GetLocalizedScheduledTasksWarning() is { } taskWarn)
                 AppendLog(Strings.LogWarnPrefixFormat(taskWarn));
             if (showToast)
@@ -1421,15 +1442,38 @@ public partial class MainWindow : Window
 
         try
         {
+            int restorePointLogged = 0;
             var res = await Task.Run(() => _healthService.RunRepairAsync(
                 OptimizationEngine.IsAdministrator(),
                 _session.CanOfferHealthRepair,
                 _session.BackupManager,
-                p => _session.SetHealthProgress(p)));
+                p =>
+                {
+                    _session.SetHealthProgress(p);
+                    if (!string.IsNullOrWhiteSpace(p.RestorePointNote)
+                        && Interlocked.Exchange(ref restorePointLogged, 1) == 0)
+                    {
+                        string note = p.RestorePointNote;
+                        bool rpFailed = p.RestorePointFailed;
+                        _ = Dispatcher.InvokeAsync(() =>
+                        {
+                            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                                return;
+                            AppendLog(Strings.LogRestorePointNoteFormat(note));
+                            if (rpFailed)
+                                ShowToast(note, isError: false, isWarning: true);
+                        });
+                    }
+                }));
 
             _session.SetHealthResult(res);
-            if (!string.IsNullOrWhiteSpace(res.RestorePointNote))
+            if (!string.IsNullOrWhiteSpace(res.RestorePointNote)
+                && Interlocked.Exchange(ref restorePointLogged, 1) == 0)
+            {
                 AppendLog(Strings.LogRestorePointNoteFormat(res.RestorePointNote));
+                if (res.RestorePointFailed)
+                    ShowToast(res.RestorePointNote, isError: false, isWarning: true);
+            }
             AppendLog(Strings.LogHealthRepairFormat(res.GetLocalizedSummary()));
             _session.RecordAppliedAction(Strings.HealthRepairTitle, res.GetLocalizedSummary(), res.Verdict == SystemHealthVerdict.Repaired);
             if (res.RequiresElevation)
@@ -1466,9 +1510,11 @@ public partial class MainWindow : Window
             _mouseRawInputHooked = _hwndSource is not null;
         }
 
-        if (!GameLabService.RegisterWindowMouseRawInput(hwnd))
+        if (!GameLabService.RegisterWindowMouseRawInput(hwnd, out int win32Error))
         {
-            ShowToast(Strings.LabMouseInsufficientSamples, isError: false, isWarning: true);
+            string errMsg = Strings.LabMouseRegisterFailedFormat(win32Error);
+            AppendLog(errMsg);
+            ShowToast(errMsg, isError: true);
             return;
         }
 
@@ -1531,10 +1577,12 @@ public partial class MainWindow : Window
     private void MeasureTimerResolution()
     {
         var snap = GameLabService.QueryTimerResolution();
-        _session.SetTimerResolution(snap);
-        AppendLog(snap.IsSupported
-            ? Strings.LogLabTimerResultFormat(snap.CurrentMs, snap.MaxMs, snap.MinMs)
-            : Strings.LogLabTimerUnavailable);
+        _session.SetTimerResolution(snap, forceNotify: true);
+        AppendLog(
+            snap.IsSupported
+                ? Strings.LogLabTimerResultFormat(snap.CurrentMs, snap.MaxMs, snap.MinMs)
+                : Strings.LogLabTimerUnavailable,
+            foldConsecutive: true);
     }
 
     private async Task MeasureGatewayPingAsync()
@@ -1679,11 +1727,12 @@ public partial class MainWindow : Window
 
         try
         {
-            string md = _session.Engine.BuildDiagnosticMarkdownReport(
-                _session.Hardware,
-                _session.Modules,
-                _session.BuildReportSessionContext(60));
-            File.WriteAllText(dlg.FileName, md, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            var ctx = _session.BuildReportSessionContext(60);
+            bool isPlainText = string.Equals(Path.GetExtension(dlg.FileName), ".txt", StringComparison.OrdinalIgnoreCase);
+            string reportContent = isPlainText
+                ? _session.Engine.BuildDiagnosticPlainTextReport(_session.Hardware, _session.Modules, ctx)
+                : _session.Engine.BuildDiagnosticMarkdownReport(_session.Hardware, _session.Modules, ctx);
+            File.WriteAllText(dlg.FileName, reportContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             AppendLog(Strings.LogReportSavedFormat(Path.GetFileName(dlg.FileName)));
             ShowToast(Strings.ReportSavedToastFormat(Path.GetFileName(dlg.FileName)));
         }

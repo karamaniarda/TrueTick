@@ -31,9 +31,11 @@ public static class ProfileManager
         PropertyNameCaseInsensitive = true
     };
 
+    private static string T(string tr, string en) => LocalizationService.IsEnglish ? en : tr;
+
     public static TrueTickProfile CreateFromModules(
         IEnumerable<string> selectedModuleIds,
-        string profileName = "TrueTick Profili",
+        string? profileName = null,
         IEnumerable<string>? customAppNames = null)
     {
         var cleanModules = selectedModuleIds
@@ -50,10 +52,11 @@ public static class ProfileManager
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        string defaultName = T("TrueTick Profili", "TrueTick Profile");
         return new TrueTickProfile
         {
             SchemaVersion = TrueTickProfile.CurrentSchemaVersion,
-            ProfileName = string.IsNullOrWhiteSpace(profileName) ? "TrueTick Profili" : profileName.Trim(),
+            ProfileName = string.IsNullOrWhiteSpace(profileName) ? defaultName : profileName.Trim(),
             ExportedAtUtc = DateTime.UtcNow,
             ModuleIds = cleanModules,
             CustomAppNames = cleanApps
@@ -83,7 +86,7 @@ public static class ProfileManager
 
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
-            error = "Profil dosyası bulunamadı.";
+            error = T("Profil dosyası bulunamadı.", "Profile file not found.");
             return false;
         }
 
@@ -94,7 +97,7 @@ public static class ProfileManager
         }
         catch (Exception ex)
         {
-            error = $"Profil dosyası okunamadı: {ex.Message}";
+            error = T($"Profil dosyası okunamadı: {ex.Message}", $"Could not read profile file: {ex.Message}");
             return false;
         }
     }
@@ -110,7 +113,7 @@ public static class ProfileManager
 
         if (string.IsNullOrWhiteSpace(json))
         {
-            error = "Profil içeriği boş.";
+            error = T("Profil içeriği boş.", "Profile content is empty.");
             return false;
         }
 
@@ -119,27 +122,29 @@ public static class ProfileManager
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
-                error = "Geçersiz profil şeması (JSON nesnesi bekleniyor).";
+                error = T("Geçersiz profil şeması (JSON nesnesi bekleniyor).", "Invalid profile schema (expected a JSON object).");
                 return false;
             }
 
             if (!doc.RootElement.TryGetProperty("SchemaVersion", out var svProp)
                 && !doc.RootElement.TryGetProperty("schemaVersion", out svProp))
             {
-                error = "Eksik alan: SchemaVersion.";
+                error = T("Eksik alan: SchemaVersion.", "Missing field: SchemaVersion.");
                 return false;
             }
 
             if (svProp.ValueKind != JsonValueKind.Number || !svProp.TryGetInt32(out int sv) || sv != TrueTickProfile.CurrentSchemaVersion)
             {
-                error = $"Desteklenmeyen veya geçersiz SchemaVersion (beklenen: {TrueTickProfile.CurrentSchemaVersion}).";
+                error = T(
+                    $"Desteklenmeyen veya geçersiz SchemaVersion (beklenen: {TrueTickProfile.CurrentSchemaVersion}).",
+                    $"Unsupported or invalid SchemaVersion (expected: {TrueTickProfile.CurrentSchemaVersion}).");
                 return false;
             }
 
             var parsed = JsonSerializer.Deserialize<TrueTickProfile>(json, JsonOptions);
             if (parsed is null)
             {
-                error = "Profil ayrıştırılamadı.";
+                error = T("Profil ayrıştırılamadı.", "Could not parse profile.");
                 return false;
             }
 
@@ -151,12 +156,12 @@ public static class ProfileManager
         }
         catch (JsonException ex)
         {
-            error = $"Bozuk JSON biçimi: {ex.Message}";
+            error = T($"Bozuk JSON biçimi: {ex.Message}", $"Malformed JSON format: {ex.Message}");
             return false;
         }
         catch (Exception ex)
         {
-            error = $"Profil doğrulama hatası: {ex.Message}";
+            error = T($"Profil doğrulama hatası: {ex.Message}", $"Profile validation error: {ex.Message}");
             return false;
         }
     }
@@ -169,13 +174,13 @@ public static class ProfileManager
         error = string.Empty;
         if (profile.SchemaVersion != TrueTickProfile.CurrentSchemaVersion)
         {
-            error = $"Desteklenmeyen şema sürümü: {profile.SchemaVersion}.";
+            error = T($"Desteklenmeyen şema sürümü: {profile.SchemaVersion}.", $"Unsupported schema version: {profile.SchemaVersion}.");
             return false;
         }
 
         if (profile.ModuleIds is null || profile.ModuleIds.Count == 0)
         {
-            error = "Profilde en az bir modül kimliği (ModuleIds) bulunmalıdır.";
+            error = T("Profilde en az bir modül kimliği (ModuleIds) bulunmalıdır.", "Profile must contain at least one module ID (ModuleIds).");
             return false;
         }
 
@@ -187,12 +192,12 @@ public static class ProfileManager
         {
             if (string.IsNullOrWhiteSpace(id) || !ValidModuleIdRegex.IsMatch(id.Trim()))
             {
-                error = $"Geçersiz modül kimliği: '{id}'.";
+                error = T($"Geçersiz modül kimliği: '{id}'.", $"Invalid module ID: '{id}'.");
                 return false;
             }
             if (knownSet is not null && !knownSet.Contains(id.Trim()))
             {
-                error = $"Bilinmeyen modül kimliği: '{id}'.";
+                error = T($"Bilinmeyen modül kimliği: '{id}'.", $"Unknown module ID: '{id}'.");
                 return false;
             }
         }
@@ -205,7 +210,7 @@ public static class ProfileManager
                     || app.Contains('\\') || app.Contains('/') || app.Contains(':')
                     || !ValidAppNameRegex.IsMatch(app.Trim()))
                 {
-                    error = $"Geçersiz veya dosya yolu içeren uygulama adı: '{app}'.";
+                    error = T($"Geçersiz veya dosya yolu içeren uygulama adı: '{app}'.", $"Invalid app name or path not allowed: '{app}'.");
                     return false;
                 }
             }

@@ -110,7 +110,7 @@ public static class Strings
     public static string OverviewCopyReport => T("Raporu Kopyala", "Copy Report");
     public static string OverviewCopyReportToolTip => T("Teşhis raporunu Markdown olarak panoya kopyala (Ctrl+Shift+C)", "Copy diagnostic report as Markdown (Ctrl+Shift+C)");
     public static string OverviewExportReport => T("Dışa Aktar", "Export");
-    public static string OverviewExportReportToolTip => T("Teşhis raporunu .md dosyası olarak kaydet", "Save diagnostic report as a .md file");
+    public static string OverviewExportReportToolTip => T("Teşhis raporunu .md veya .txt dosyası olarak kaydet", "Save diagnostic report as a .md or .txt file");
     public static string OverviewScanButton => T("Sistemi Tara", "Scan System");
     public static string OverviewScanningButton => T("Taranıyor...", "Scanning...");
     public static string OverviewScanToolTip => T("Donanım ve sistem durumunu tara (F5 / Ctrl+R)", "Scan hardware and system status (F5 / Ctrl+R)");
@@ -211,7 +211,8 @@ public static class Strings
     public static string NotNeededNoEthernet => T("Aktif kablolu ağ bağdaştırıcısı bulunmadığı için gerekmez.", "Not needed — no active wired Ethernet adapter detected.");
     public static string NotNeededNoAudioEndpoint => T("Varsayılan ses çıkış aygıtı tespit edilmediği için gerekmez.", "Not needed — no default audio output endpoint detected.");
     public static string NotNeededNoNvidiaService => T("İlgili ekran kartı servisi sistemde kurulu değil.", "Not needed — target graphics service is not installed.");
-    public static string NotNeededLaptopBattery => T("Dizüstü pil ömrü ve sıcaklık dengesi için uygulanmaz.", "Not recommended on laptops to protect battery life and thermals.");
+    public static string NotNeededDualCcdX3D => T("Dual-CCD Ryzen X3D işlemcide 3D V-Cache çekirdek parkını korumak için uygulanmaz.", "Not applied on dual-CCD Ryzen X3D CPUs to protect 3D V-Cache core parking.");
+    public static string NotNeededWindows10 => T("Yalnızca Windows 11 sistemlerde geçerlidir.", "Not needed — applies only to Windows 11 systems.");
     public static string NotNeededHardwareMismatch => T("Bu bilgisayarın donanım yapısına uygun olmadığı için gerekmez.", "Not needed for this system's hardware configuration.");
 
     // 15 Saniye Geri Sayımlı Tek Tık Hz Düzeltme
@@ -319,8 +320,8 @@ public static class Strings
     // Oyun Laboratuvarı (B6)
     public static string LabMouseTitle => T("Fare Yoklama Hızı & Jitter (Raw Input)", "Mouse Polling Rate & Jitter (Raw Input)");
     public static string LabMouseDesc => T(
-        "Yalnızca TrueTick penceresi aktifken 5 saniye boyunca ham fare rapor aralıklarını ölçer; arka plan kancası kurmaz.",
-        "Measures raw mouse report intervals for 5 seconds only while this window is active; zero background hooks.");
+        "Yalnızca pencere içi Raw Input okur, oyunlara bağlanmaz.",
+        "Reads in-window Raw Input only; never hooks or attaches to games.");
     public static string LabMouseStartButton => T("5 sn Testi Başlat", "Start 5s Test");
     public static string LabMouseIdleHint => T(
         "Testi başlattıktan sonra 5 saniye boyunca fareyi pencere üzerinde daire çizerek hareket ettir.",
@@ -335,8 +336,8 @@ public static class Strings
         "Click to query the current Windows timer resolution.");
     public static string LabGatewayTitle => T("Yerel Ağ Geçidi (Modem) Ping & Jitter", "Local Gateway (Router) Ping & Jitter");
     public static string LabGatewayDesc => T(
-        "Dış sunuculara çıkmadan yalnızca yerel varsayılan ağ geçidine 10 paketle iç ağ kararlılığını ölçer.",
-        "Sends 10 ICMP pings strictly to your local default gateway (no external servers) to measure LAN stability.");
+        "Yerel modem gecikmesidir, oyun sunucusu pingi değildir.",
+        "Measures local router latency only — not game server ping.");
     public static string LabGatewayMeasureButton => T("Modemi Ölç", "Ping Gateway");
     public static string LabGatewayMeasuringButton => T("Ölçülüyor...", "Measuring...");
     public static string LabGatewayIdleHint => T(
@@ -411,6 +412,9 @@ public static class Strings
     public static string ReadinessPowerEfficiencyLock => T(
         "Prizde verimlilik kilidi aktif; işlemci tepkisini kısıtlayabilir.",
         "Efficiency power overlay is locked on AC; this may restrict CPU responsiveness.");
+    public static string ReadinessPowerEfficiencyLockManual => T(
+        "Prizde verimlilik kilidi aktif; Windows Ayarlar > Sistem > Güç > Güç modu üzerinden 'Dengeli' veya 'En İyi Performans' seçin.",
+        "Efficiency power overlay is locked on AC; set Power Mode to 'Balanced' or 'Best performance' in Settings > System > Power.");
     public static string ReadinessHzUnavailable => T("Ekran yenileme hızı okunamadı.", "Display refresh rate could not be read.");
     public static string ReadinessGpuSingleOk => T("Tek ekran kartlı sistem; doğrudan harici GPU kullanılıyor.", "Single-GPU system; discrete GPU is used directly.");
     public static string ReadinessGpuNoGameSelected => T("Kontrol için aşağıdaki listeden bir oyun seçebilirsin.", "Select a game from the list below to check its GPU preference.");
@@ -505,6 +509,8 @@ public static class Strings
     public static string HealthRepairCompleted => T("Sistem dosyası ve bileşen deposu onarımı tamamlandı.", "Component store and system file repair completed.");
     public static string HealthIdleStatus => T("Henüz kontrol çalıştırılmadı. Önce Hızlı Kontrol ile başlayabilirsin.", "No check has run yet. Start with Quick Check.");
     public static string HealthCancelLockedNotice => T("Onarım aşamasında sistem kararlılığı için iptal kilitlidir.", "Cancellation is locked during repair to protect system integrity.");
+    public static string HealthRepairDism62NormalNotice => T("%62 civarında birkaç dakika bekleme normaldir.", "Pausing for several minutes around 62% is normal.");
+    public static string HealthRepairStallNotice => T("İlerleme bir süredir durakladı; Windows arka planda büyük paketleri işliyor olabilir, lütfen bekleyin.", "Progress has paused for a while; Windows may be processing large packages in the background, please wait.");
     public static string HealthRepairCloseBlockedTitle => T("TrueTick — Sistem Onarımı Sürüyor", "TrueTick — System Repair In Progress");
     public static string HealthRepairCloseBlockedBody => T(
         "Sistem dosyası ve bileşen deposu onarımı şu an devam ediyor. Sistem bütünlüğünü korumak için onarım bitmeden uygulama kapatılamaz.",
@@ -658,9 +664,19 @@ public static class Strings
     public static string LogDisplayHzFormat(string name, string msg) => T(
         $"Yenileme Hızı [{name}]: {msg}",
         $"Refresh Rate [{name}]: {msg}");
-    public static string LogReadinessDoneFormat(long ms, int okCount, int totalCount, int overlayCount) => T(
-        $"Oyuna Hazır mı? kontrolü tamamlandı ({ms} ms) • {okCount}/{totalCount} uygun • {overlayCount} açık katman.",
-        $"Game readiness check completed ({ms} ms) • {okCount}/{totalCount} optimal • {overlayCount} overlay-capable app(s).");
+    public static string LogReadinessDoneFormat(long ms, int okCount, int totalCount, int overlayCount, IReadOnlyList<string>? attentionCriteria = null)
+    {
+        string baseMsg = T(
+            $"Oyuna Hazır mı? kontrolü tamamlandı ({ms} ms) • {okCount}/{totalCount} uygun • {overlayCount} açık katman.",
+            $"Game readiness check completed ({ms} ms) • {okCount}/{totalCount} optimal • {overlayCount} overlay-capable app(s).");
+        if (attentionCriteria is null || attentionCriteria.Count == 0)
+            return baseMsg;
+
+        string list = string.Join(", ", attentionCriteria);
+        return T(
+            $"{baseMsg} Eksik/Dikkat: {list}.",
+            $"{baseMsg} Attention: {list}.");
+    }
     public static string LogGamesScannedFormat(long ms, int count) => T(
         $"Kurulu oyun taraması tamamlandı ({ms} ms) • {count} oyun bulundu.",
         $"Installed game scan completed ({ms} ms) • {count} game(s) found.");
@@ -685,9 +701,9 @@ public static class Strings
     public static string LogGameGpuRevertFormat(string title, string msg) => T(
         $"Oyun GPU Geri Al [{title}]: {msg}",
         $"Revert Game GPU [{title}]: {msg}");
-    public static string LogStartupScannedFormat(long ms, int entryCount, int taskCount) => T(
-        $"Başlangıç denetimi tamamlandı ({ms} ms) • {entryCount} başlangıç girdisi (yönetilebilir), {taskCount} salt-okunur zamanlanmış görev.",
-        $"Startup audit completed ({ms} ms) • {entryCount} startup entries (manageable), {taskCount} read-only scheduled tasks.");
+    public static string LogStartupScannedFormat(long ms, int entryCount, int enabledCount, int taskCount) => T(
+        $"Başlangıç denetimi tamamlandı ({ms} ms) • {entryCount} başlangıç girdisi ({enabledCount} etkin), {taskCount} salt-okunur zamanlanmış görev.",
+        $"Startup audit completed ({ms} ms) • {entryCount} startup entries ({enabledCount} enabled), {taskCount} read-only scheduled tasks.");
     public static string StartupTasksTimeoutWarningFormat(int timeoutMs) => T(
         $"Zamanlanmış görevler okunamadı: schtasks.exe {timeoutMs} ms zaman aşımına uğradı (liste eksik olabilir; 'Yenile' ile tekrar deneyin).",
         $"Could not read scheduled tasks: schtasks.exe timed out after {timeoutMs} ms (list may be incomplete; click 'Refresh' to retry).");
@@ -743,12 +759,19 @@ public static class Strings
     public static string RestorePointSkippedRecent => T("Geri yükleme noktası atlandı (son 24 saat içinde zaten oluşturuldu).", "Restore point skipped (already created within the last 24 hours).");
     public static string RestorePointCreated => T("Windows Sistem Geri Yükleme Noktası oluşturuldu.", "Windows System Restore Point created.");
     public static string RestorePointProtectionOff => T("Sistem Koruması kapalı — işlem JSON yedeğiyle devam etti.", "System Protection is disabled — continued with JSON backup.");
+    public static string RestorePointProtectionOffNoJson => T("Uyarı: Sistem Koruması kapalı — Windows geri yükleme noktası olmadan onarıma devam edildi.", "Warning: System Protection is disabled — repair continued without a Windows Restore Point.");
     public static string RestorePointSkippedStatusFormat(uint status) => T(
         $"Sistem Geri Yükleme Noktası atlandı (durum={status}) — işlem JSON yedeğiyle devam etti.",
         $"System Restore Point skipped (status={status}) — continued with JSON backup.");
+    public static string RestorePointSkippedStatusNoJsonFormat(uint status) => T(
+        $"Uyarı: Sistem Geri Yükleme Noktası oluşturulamadı (durum={status}) — geri yükleme noktası olmadan onarıma devam edildi.",
+        $"Warning: Windows Restore Point could not be created (status={status}) — repair continued without a restore point.");
     public static string RestorePointUnavailableFormat(string exType) => T(
         $"Sistem Geri Yükleme Noktası kullanılamadı ({exType}) — işlem JSON yedeğiyle devam etti.",
         $"System Restore Point unavailable ({exType}) — continued with JSON backup.");
+    public static string RestorePointUnavailableNoJsonFormat(string exType) => T(
+        $"Uyarı: Sistem Geri Yükleme Noktası kullanılamadı ({exType}) — geri yükleme noktası olmadan onarıma devam edildi.",
+        $"Warning: Windows Restore Point unavailable ({exType}) — repair continued without a restore point.");
     public static string BackupMoreModulesSuffixFormat(int extraCount) => T($" (+{extraCount} modül)", $" (+{extraCount} more)");
     public static string BackupValueMissingDelete => T("(Yok — silinecek)", "(Absent — will be deleted)");
     public static string BackupValueMissing => T("(Yok)", "(Absent)");
@@ -767,8 +790,14 @@ public static class Strings
         $"'{title}' yedeğini geri yüklemek için Yönetici yetkisi gerekir.",
         $"Administrator privileges are required to restore backup '{title}'.");
     public static string BackupRestoredWithWarningsFormat(string title, int warnings) => T(
-        $"'{title}' yedeği geri yüklendi ({warnings} geçici dosya silinemedi, günlüğe kaydedildi).",
-        $"Backup '{title}' restored ({warnings} temporary file(s) could not be deleted; see log).");
+        $"'{title}' yedeği tamamlanamadı ({warnings} dosya silinemedi, günlüğe kaydedildi). Dosya kilidi kapandıktan sonra tekrar deneyin.",
+        $"Backup '{title}' could not be fully restored ({warnings} file(s) could not be deleted; see log). Retry after closing apps using the file.");
+    public static string BackupRestoreServiceFailedFormat(string title, int failedServices) => T(
+        $"'{title}' yedeği tamamlanamadı ({failedServices} servis başlangıç türü geri yüklenemedi, günlüğe kaydedildi).",
+        $"Backup '{title}' could not be fully restored ({failedServices} service start type(s) failed; see log).");
+    public static string BackupServicesNotAutoRestartedNotice => T(
+        "Servis başlangıç türü geri yüklendi; servisler otomatik yeniden başlatılmaz (yeniden başlatma veya manuel başlatma gerekir).",
+        "Service start types were restored; services are not auto-restarted (reboot or start them manually if needed).");
     public static string BackupRestoredFormat(string title) => T(
         $"'{title}' yedeği geri yüklendi.",
         $"Backup '{title}' restored.");
@@ -1111,6 +1140,18 @@ public static class Strings
         $"Kontrol komutu hata koduyla sonlandı (kod={exitCode}).",
         $"Verification command exited with error code ({exitCode}).");
 
+    public static string HealthRepairDismOkSfc1 => T(
+        "Bileşen deposu onarıldı (DISM=0), ancak bazı sistem dosyaları yeniden başlatma veya ek doğrulama gerektiriyor (SFC=1). Bilgisayarı yeniden başlatıp doğrulamayı tekrarlayın.",
+        "Component store was repaired (DISM=0), but some system files require a reboot or follow-up check (SFC=1). Restart your PC and run verification again.");
+
+    public static string HealthRepairRebootRequiredFormat(int dismCode, int sfcCode) => T(
+        $"Onarım uygulandı; bekleyen sistem değişikliklerinin tamamlanması için yeniden başlatma gerekiyor (DISM={dismCode}, SFC={sfcCode}).",
+        $"Repair applied; a reboot is required to complete pending system changes (DISM={dismCode}, SFC={sfcCode}).");
+
+    public static string HealthRepairDismOkSfcFailedFormat(int sfcCode) => T(
+        $"Bileşen deposu onarıldı (DISM=0), ancak sistem dosyası taraması uyarı/hata kodu döndürdü (SFC={sfcCode}). Yeniden başlatma sonrası tekrar doğrulayın veya CBS.log'u inceleyin.",
+        $"Component store was repaired (DISM=0), but system file scan returned a warning/error code (SFC={sfcCode}). Reboot and verify again or check CBS.log.");
+
     public static string HealthRepairPartialOrFailedFormat(int dismCode, int sfcCode) => T(
         $"Onarım tamamlandı ancak uyarı/hata kodu döndü (DISM={dismCode}, SFC={sfcCode}).",
         $"Repair finished with warning/error codes (DISM={dismCode}, SFC={sfcCode}).");
@@ -1132,9 +1173,21 @@ public static class Strings
         "Yeterli fare hareketi yakalanamadı; test sırasında fareyi pencere içinde hareket ettir.",
         "Not enough mouse movement captured; move your mouse across this window during the test.");
 
-    public static string LabTimerResultFormat(double currentMs, double maxMs, double minMs) => T(
-        $"Güncel: {currentMs:0.###} ms • En İnce: {maxMs:0.###} ms • En Kaba: {minMs:0.###} ms",
-        $"Current: {currentMs:0.###} ms • Finest: {maxMs:0.###} ms • Coarsest: {minMs:0.###} ms");
+    public static string LabMouseRegisterFailedFormat(int win32Error) => win32Error > 0
+        ? T(
+            $"Raw Input fare dinleyicisi kaydedilemedi (Win32 hata kodu: {win32Error}).",
+            $"Could not register Raw Input mouse listener (Win32 error: {win32Error}).")
+        : T(
+            "Raw Input fare dinleyicisi pencereye kaydedilemedi.",
+            "Could not register Raw Input mouse listener for this window.");
+
+    public static string LabTimerResultFormat(double currentMs, double maxMs, double minMs, DateTime measuredAt = default)
+    {
+        string core = T(
+            $"Güncel: {currentMs:0.###} ms • En İnce: {maxMs:0.###} ms • En Kaba: {minMs:0.###} ms",
+            $"Current: {currentMs:0.###} ms • Finest: {maxMs:0.###} ms • Coarsest: {minMs:0.###} ms");
+        return measuredAt != default ? $"{core} • {measuredAt:HH:mm:ss}" : core;
+    }
 
     public static string LabGatewayResultFormat(string ip, double avgMs, double minMs, double maxMs, double jitterMs, double lossPct) => T(
         $"Modem ({ip}) • Ort: {avgMs:0.##} ms (Min {minMs:0.##} / Maks {maxMs:0.##}) • Jitter: ±{jitterMs:0.##} ms • Kayıp: %{lossPct:0.#}",

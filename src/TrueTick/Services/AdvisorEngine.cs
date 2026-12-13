@@ -334,8 +334,11 @@ public static class AdvisorEngine
             OptimizationEngine.ModEthernetEeeGuard => Strings.NotNeededNoEthernet,
             OptimizationEngine.ModAudioPureStereo => Strings.NotNeededNoAudioEndpoint,
             OptimizationEngine.ModNvidiaFvSvc => Strings.NotNeededNoNvidiaService,
-            OptimizationEngine.ModDesktopCoreParkingOff => hw?.IsLaptop == true
-                ? Strings.NotNeededLaptopBattery
+            OptimizationEngine.ModDesktopCoreParkingOff => hw?.IsDualCcdX3D == true
+                ? Strings.NotNeededDualCcdX3D
+                : Strings.NotNeededHardwareMismatch,
+            OptimizationEngine.ModWin11AiWidgetsBrake => hw?.OsInfo.IsWindows11 == false
+                ? Strings.NotNeededWindows10
                 : Strings.NotNeededHardwareMismatch,
             _ => Strings.NotNeededHardwareMismatch
         };

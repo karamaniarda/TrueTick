@@ -144,13 +144,19 @@ public static class GameReadinessService
         }
         else if (PowerNative.IsEfficiencyOverlayLocked(hw.ActiveOverlayAcPowerScheme))
         {
-            items.Add(new GameReadinessCheckItem(
-                Key: "power",
-                Title: Strings.ReadinessCheckPowerTitle,
-                Status: ReadinessStatus.Warn,
-                Detail: Strings.ReadinessPowerEfficiencyLock,
-                ActionLabel: Strings.BriefingGoOptimizationsAction,
-                ActionKey: AdvisorEngine.ActionGoOptimizations));
+            items.Add(hw.IsHetero
+                ? new GameReadinessCheckItem(
+                    Key: "power",
+                    Title: Strings.ReadinessCheckPowerTitle,
+                    Status: ReadinessStatus.Warn,
+                    Detail: Strings.ReadinessPowerEfficiencyLock,
+                    ActionLabel: Strings.BriefingGoOptimizationsAction,
+                    ActionKey: AdvisorEngine.ActionGoOptimizations)
+                : new GameReadinessCheckItem(
+                    Key: "power",
+                    Title: Strings.ReadinessCheckPowerTitle,
+                    Status: ReadinessStatus.Warn,
+                    Detail: Strings.ReadinessPowerEfficiencyLockManual));
         }
         else
         {
