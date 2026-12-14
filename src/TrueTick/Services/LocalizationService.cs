@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 
@@ -11,14 +12,14 @@ public enum AppLanguage
 
 public sealed class LanguagePreferenceState
 {
-    public string Language { get; set; } = "tr";
+    public string Language { get; set; } = "en";
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
 /// <summary>
 /// Kalıcı TR / EN dil yöneticisi.
 /// Seçilen dili %LOCALAPPDATA%\TrueTick\language.json dosyasına atomik olarak kaydeder;
-/// ilk açılışta veya geçersiz/bozuk dosyada güvenle Türkçe (tr) varsayılanına döner.
+/// ilk açılışta veya geçersiz/bozuk dosyada sistem UI diline göre (tr -> TR, diğer tüm diller -> EN) başlar.
 /// </summary>
 public static class LocalizationService
 {
@@ -28,7 +29,7 @@ public static class LocalizationService
         PropertyNameCaseInsensitive = true
     };
 
-    private static volatile AppLanguage _currentLanguage = AppLanguage.Tr;
+    private static volatile AppLanguage _currentLanguage = ResolveDefaultLanguage();
 
     public static event EventHandler<AppLanguage>? LanguageChanged;
 
@@ -41,37 +42,51 @@ public static class LocalizationService
         BackupManager.AppDataFolderName,
         "language.json");
 
-    public static AppLanguage ParseLanguageCode(string? code)
+    public static AppLanguage ResolveDefaultLanguage(CultureInfo? uiCulture = null)
+    {
+        var culture = uiCulture ?? CultureInfo.CurrentUICulture;
+        if (culture is not null
+            && string.Equals(culture.TwoLetterISOLanguageName, "tr", StringComparison.OrdinalIgnoreCase))
+        {
+            return AppLanguage.Tr;
+        }
+        return AppLanguage.En;
+    }
+
+    public static AppLanguage ParseLanguageCode(string? code, CultureInfo? uiCultureOverride = null)
     {
         if (string.IsNullOrWhiteSpace(code))
-            return AppLanguage.Tr;
+            return ResolveDefaultLanguage(uiCultureOverride);
 
         string norm = code.Trim().ToLowerInvariant();
+        if (norm is "tr" or "tr-tr" or "turkish" or "türkçe" or "turkce")
+            return AppLanguage.Tr;
+
         if (norm is "en" or "en-us" or "en-gb" or "english")
             return AppLanguage.En;
 
-        return AppLanguage.Tr;
+        return ResolveDefaultLanguage(uiCultureOverride);
     }
 
     public static string ToLanguageCode(AppLanguage lang) =>
         lang == AppLanguage.En ? "en" : "tr";
 
-    public static AppLanguage LoadSavedLanguage(string? pathOverride = null)
+    public static AppLanguage LoadSavedLanguage(string? pathOverride = null, CultureInfo? uiCultureOverride = null)
     {
         string path = string.IsNullOrWhiteSpace(pathOverride) ? DefaultPreferencePath : pathOverride;
         if (!File.Exists(path))
-            return AppLanguage.Tr;
+            return ResolveDefaultLanguage(uiCultureOverride);
 
         try
         {
             string raw = File.ReadAllText(path);
             var state = JsonSerializer.Deserialize<LanguagePreferenceState>(raw, JsonOptions);
-            return ParseLanguageCode(state?.Language);
+            return ParseLanguageCode(state?.Language, uiCultureOverride);
         }
         catch (Exception ex)
         {
             DiagnosticLog.Warn("LocalizationService.Load", ex, path);
-            return AppLanguage.Tr;
+            return ResolveDefaultLanguage(uiCultureOverride);
         }
     }
 
@@ -87,9 +102,9 @@ public static class LocalizationService
         BackupManager.WriteFileAtomic(path, json);
     }
 
-    public static AppLanguage InitializeFromDisk(string? pathOverride = null)
+    public static AppLanguage InitializeFromDisk(string? pathOverride = null, CultureInfo? uiCultureOverride = null)
     {
-        var saved = LoadSavedLanguage(pathOverride);
+        var saved = LoadSavedLanguage(pathOverride, uiCultureOverride);
         _currentLanguage = saved;
         Loc.Current.NotifyLanguageChanged();
         return saved;

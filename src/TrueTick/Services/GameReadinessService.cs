@@ -164,7 +164,7 @@ public static class GameReadinessService
                 Key: "power",
                 Title: Strings.ReadinessCheckPowerTitle,
                 Status: ReadinessStatus.Ok,
-                Detail: Strings.ReadinessPowerOkFormat(hw.ActivePowerSchemeName)));
+                Detail: Strings.ReadinessPowerOkFormat(PowerNative.LocalizePowerSchemeName(hw.ActivePowerSchemeGuid, hw.ActivePowerSchemeName))));
         }
 
         // 2. Panel Yenileme Hızı (Hz)

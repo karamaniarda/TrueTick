@@ -75,7 +75,7 @@ public partial class OverviewView : UserControl
             LstGpuDevices.ItemsSource = hw.GpuDevices.Select(g =>
             {
                 string meta = !string.IsNullOrWhiteSpace(g.DriverVersion) ? $"v{g.DriverVersion}" : "—";
-                if (g.VramGb > 0) meta += $" • {g.VramGb:0.#} GB";
+                if (g.VramGb > 0) meta += $" • {Strings.FormatDecimal(g.VramGb, "0.#")} GB";
                 return new GpuCardItemView(g.Name, meta);
             }).ToList();
         }
@@ -87,15 +87,15 @@ public partial class OverviewView : UserControl
         TxtRamTotal.Text = ModuleLocalization.TranslateRamSummary(hw.Memory);
         TxtRamUsage.Text = hw.Memory.TotalGb > 0
             ? (LocalizationService.IsEnglish
-                ? $"{hw.Memory.UsedGb:0.#} / {hw.Memory.TotalGb:0.#} GB ({hw.Memory.UsedPercent}%)"
-                : $"{hw.Memory.UsedGb:0.#} / {hw.Memory.TotalGb:0.#} GB (%{hw.Memory.UsedPercent})")
+                ? $"{Strings.FormatDecimal(hw.Memory.UsedGb, "0.#")} / {Strings.FormatDecimal(hw.Memory.TotalGb, "0.#")} GB ({hw.Memory.UsedPercent}%)"
+                : $"{Strings.FormatDecimal(hw.Memory.UsedGb, "0.#")} / {Strings.FormatDecimal(hw.Memory.TotalGb, "0.#")} GB (%{hw.Memory.UsedPercent})")
             : Strings.ProofUnavailable;
         PbRamUsage.Value = Math.Clamp(hw.Memory.UsedPercent, 0, 100);
         PbRamUsage.Foreground = (Brush)FindResource(hw.Memory.UsedPercent >= 75 ? "StatusWarnFg" : "AccentBrush");
         TxtRamSpeedSlots.Text = ModuleLocalization.TranslateRamSpeedSlots(hw.Memory);
 
         TxtDiskInterface.Text = hw.StorageC.InterfaceType;
-        TxtDiskModel.Text = hw.StorageC.ModelName;
+        TxtDiskModel.Text = ModuleLocalization.TranslateStorageModelName(hw.StorageC.ModelName);
         PbDiskUsage.Value = Math.Clamp(hw.StorageC.UsedPercent, 0, 100);
         PbDiskUsage.Foreground = (Brush)FindResource(hw.StorageC.UsedPercent >= 85 ? "StatusWarnFg" : "AccentBrush");
         TxtDiskSpace.Text = hw.StorageC.TotalGb > 0
@@ -103,11 +103,13 @@ public partial class OverviewView : UserControl
             : Strings.ProofUnavailable;
 
         TxtOsVersion.Text = hw.OsInfo.WindowsVersionLabel;
-        TxtDeviceAndPower.Text = Strings.OverviewDevicePowerFormat(hw.DeviceTypeLabel, hw.ActivePowerSchemeName);
+        TxtDeviceAndPower.Text = Strings.OverviewDevicePowerFormat(
+            hw.DeviceTypeLabel,
+            PowerNative.LocalizePowerSchemeName(hw.ActivePowerSchemeGuid, hw.ActivePowerSchemeName));
         TxtUptime.Text = Strings.OverviewUptimeFormat(hw.OsInfo.UptimeFormatted);
 
         TxtNetworkLine.Text = hw.Network.IsConnected
-            ? $"{hw.Network.ConnectionType} • {hw.Network.LinkSpeedLabel}"
+            ? $"{hw.Network.ConnectionType} • {ModuleLocalization.FormatNetworkLinkSpeed(hw.Network)}"
             : Strings.OverviewNoNetwork;
         TxtDisplaysInline.Text = hw.Displays.Count > 0
             ? string.Join(" | ", hw.Displays.Select(d => $"{d.Width}x{d.Height}@{d.CurrentHz}Hz"))
@@ -149,7 +151,7 @@ public partial class OverviewView : UserControl
                 "disk_full" or "disk_low_space" or "trim_disabled" => "\uEDA2",
                 "uptime_over_5_days" or "hpet_forced" => "\uE777",
                 "startup_heavy" => "\uE7B5",
-                "ram_single_channel" or "ram_low_xmp" or "ram_high_idle" or "ram_16gb_apu_uma" => "\uEEA0",
+                "ram_single_channel" or "ram_low_xmp" or "ram_ddr5_jedec_4800" or "ram_high_idle" or "ram_16gb_apu_uma" => "\uEEA0",
                 "pcie_link_width_drop" or "rebar_disabled" => "\uE7F8",
                 "power_overlay_efficiency_lock" => "\uE945",
                 "improvable_modules" => "\uE9E9",

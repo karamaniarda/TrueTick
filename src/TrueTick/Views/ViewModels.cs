@@ -274,33 +274,76 @@ internal static class ViewPresentationHelper
             {
                 string extra = m.Id switch
                 {
-                    OptimizationEngine.ModAudioPureStereo => en
-                        ? "Personal impact: If you use custom EQ or virtual surround software, this may bypass software effects; otherwise it provides lower-latency pure stereo."
-                        : "Kişisel ayarlara etkisi: Kulaklığınızda özel EQ veya sanal surround yazılımı kullanıyorsanız bu ayar yazılımsal efektleri devre dışı bırakabilir; aksi hâlde doğrudan düşük gecikmeli saf stereo sağlar.",
+                    OptimizationEngine.ModWinGamePrioNet => en
+                        ? "Personal impact: Adjusts Windows foreground scheduler quantum and MMCSS Games priority without altering visuals or personal preferences; requires a restart for full effect."
+                        : "Kişisel ayarlara etkisi: Görsel kaliteyi veya uygulama tercihlerini bozmadan Windows ön plan zamanlayıcısı ve MMCSS Games önceliğini ayarlar; tam etki için yeniden başlatma gerekir.",
                     OptimizationEngine.ModMouseRawPrecision => en
-                        ? "Personal impact: Disables Windows pointer acceleration (Enhance pointer precision) on the desktop for consistent aiming in games."
-                        : "Kişisel ayarlara etkisi: Masaüstünde Windows fare ivmesi (işaretçi hassasiyetini artır) kapanır; oyunlarda tutarlı nişan alma için güvenli temeldir.",
+                        ? "Personal impact: Disables Windows pointer acceleration (Enhance pointer precision) immediately. Modern games mostly use Raw Input (WM_INPUT), so this mainly affects the desktop cursor, game menus, and legacy titles."
+                        : "Kişisel ayarlara etkisi: Windows fare ivmesini (işaretçi hassasiyetini artır) anında kapatır. Modern oyunların çoğu Raw Input (WM_INPUT) kullandığından esasen masaüstü imlecini, oyun menülerini ve eski oyunları etkiler.",
+                    OptimizationEngine.ModNvmeApst => en
+                        ? "Personal impact: Prevents NVMe SSD aggressive idle sleep on AC power to avoid wake-up stutters; battery power settings are untouched."
+                        : "Kişisel ayarlara etkisi: Prizde çalışırken NVMe SSD'nin agresif uyku moduna geçip takılma yaratmasını önler; pil ayarlarına dokunmaz.",
+                    OptimizationEngine.ModUsbPowerGuard => en
+                        ? "Personal impact: Disables USB selective suspend and USB 3 link power saving on AC power to keep mice, headsets, and DACs awake; battery settings are untouched."
+                        : "Kişisel ayarlara etkisi: Prizde USB seçmeli askıya alma ve USB 3 bağlantı güç tasarrufunu kapatarak fare, kulaklık ve ses cihazlarının uyumasını önler; pil ayarlarına dokunmaz.",
+                    OptimizationEngine.ModHybridCpuEpp => en
+                        ? "Personal impact: Tunes AC P-Core/E-Core EPP and P-Core latency hints (and clears Efficiency lock if active) without touching core parking or battery mode; OEM suite profile switches may reset it."
+                        : "Kişisel ayarlara etkisi: Çekirdek park etmeye ve pil moduna dokunmadan prizde P-Core/E-Core EPP ve gecikme ipuçlarını ayarlar; OEM yazılımında profil değiştirmek bu değerleri sıfırlayabilir.",
+                    OptimizationEngine.ModGpuPresentationHygiene => en
+                        ? "Personal impact: Keeps HAGS (required for NVIDIA DLSS Frame Generation; reboot required) and DX12 Fullscreen Optimizations active without changing ShadowPlay/Instant Replay or visual quality."
+                        : "Kişisel ayarlara etkisi: HAGS (NVIDIA DLSS Frame Generation için gereklidir; yeniden başlatma gerekir) ve DX12 Tam Ekran İyileştirmelerini etkin tutar; ShadowPlay/Instant Replay veya görsel kaliteye dokunmaz.",
+                    OptimizationEngine.ModGameModeDvr => en
+                        ? "Personal impact: Enables Windows Game Mode and turns off Xbox Game Bar background DVR clip recording; if you rely on Win+G background recording, revert this module."
+                        : "Kişisel ayarlara etkisi: Windows Oyun Modu'nu açar ve Xbox Game Bar arka plan DVR kaydını kapatır; Win+G arka plan kaydını kullanıyorsanız bu modülü geri alabilirsiniz.",
+                    OptimizationEngine.ModHybridGpuRouting => en
+                        ? "Personal impact: Routes detected browsers, launchers, and chat apps to integrated graphics while keeping games on the discrete GPU; sibling DirectX flags (such as AutoHDR) are preserved."
+                        : "Kişisel ayarlara etkisi: Algılanan tarayıcı, başlatıcı ve sohbet uygulamalarını dahili grafiğe yönlendirirken oyunları harici GPU'da tutar; AutoHDR gibi diğer DirectX bayraklarını korur.",
+                    OptimizationEngine.ModEthernetEeeGuard => en
+                        ? "Personal impact: Disables Ethernet Energy-Efficient Ethernet (EEE) power saving to prevent wired link wake latency; adds negligible AC NIC draw and requires a restart or adapter reconnect."
+                        : "Kişisel ayarlara etkisi: Kablolu ağda enerji tasarrufu uyanma gecikmesini önlemek için EEE'yi kapatır; prizde güç etkisi ihmal edilebilir düzeydedir ve yeniden başlatma veya bağdaştırıcı yenilemesi gerekir.",
+                    OptimizationEngine.ModAudioPureStereo => en
+                        ? "Personal impact: Disables Windows software audio effects (DisableSysFx=1) on the active output endpoint; bypasses software EQ or virtual surround if used, and requires a restart or Windows Audio service refresh."
+                        : "Kişisel ayarlara etkisi: Aktif ses çıkışında yazılımsal efektleri (DisableSysFx=1) kapatır; özel EQ veya sanal surround yazılımı kullanıyorsanız bu efektler devre dışı kalabilir ve tam etki için yeniden başlatma veya Windows Ses servisinin yenilenmesi gerekir.",
                     _ => en
-                        ? "Personal impact: Does not alter visual quality or personal preferences; included in the safe baseline package with one-click undo."
-                        : "Kişisel ayarlara etkisi: Oyun içi grafik kalitesini veya günlük kişisel tercihleri bozmaz; bu cihaz için güvenli temel pakete dahil edilmiştir ve tek tıkla geri alınır."
+                        ? "Personal impact: Included in the hardware-matched safe baseline package with atomic backup and one-click undo."
+                        : "Kişisel ayarlara etkisi: Donanıma uygun güvenli temel pakete dahildir; atomik yedekle tek tıkla geri alınabilir."
                 };
                 return (en ? "On this device: In Package (Auto-Recommended)" : "Bu cihazda: Pakette (Önerilenlere dahil)", extra, false);
             }
 
+            string warnText = m.ConflictWarning ?? string.Empty;
             string manualReason = m.Id switch
             {
+                OptimizationEngine.ModHybridGpuRouting when warnText.Contains("MUX", StringComparison.OrdinalIgnoreCase)
+                    || warnText.Contains("birincil ekran", StringComparison.OrdinalIgnoreCase)
+                    || warnText.Contains("primary display", StringComparison.OrdinalIgnoreCase) => en
+                    ? "Your laptop's primary display is driven directly by the discrete GPU (MUX dGPU mode or external monitor); routing background apps to iGPU can add frame-copy overhead, so it was left manual."
+                    : "Laptop birincil ekranı doğrudan harici GPU'ya bağlı (MUX dGPU modu veya harici monitör); arka plan uygulamalarını iGPU'ya yönlendirmek kare kopyalama yükü yaratabileceğinden manuel bırakıldı.",
                 OptimizationEngine.ModHybridGpuRouting => en
                     ? "Desktop detected where the monitor connects directly to the discrete GPU; routing background apps to integrated graphics can add copy overhead."
                     : "Bu cihaz masaüstü olduğu için monitör doğrudan harici ekran kartına bağlıdır; arka plan uygulamalarını işlemci dahili grafiğine yönlendirmek ek kopyalama yükü yaratabileceğinden paketten çıkarıldı.",
+                OptimizationEngine.ModAudioPureStereo when warnText.Contains("hoparlör", StringComparison.OrdinalIgnoreCase)
+                    || warnText.Contains("speaker", StringComparison.OrdinalIgnoreCase)
+                    || warnText.Contains("SmartAmp", StringComparison.OrdinalIgnoreCase) => en
+                    ? "Laptop internal speakers were detected as the active output; DisableSysFx=1 can disable OEM SmartAmp/EQ tuning and reduce volume or clarity, so it was left manual."
+                    : "Aktif çıkış laptop dahili hoparlörü olarak algılandı; DisableSysFx=1 OEM SmartAmp/EQ profilini kapatıp ses seviyesini veya tınıyı düşürebileceğinden manuel bırakıldı.",
                 OptimizationEngine.ModAudioPureStereo => en
                     ? "Audio EQ/effects software was detected; excluded from the automatic package to protect your personal headphone profile."
                     : "Sistemde ses efekt/EQ yazılımı tespit edildiği için kişisel kulaklık profilinizin bozulmaması adına paketten çıkarıldı; isterseniz tekil uygulayabilirsiniz.",
                 OptimizationEngine.ModGameModeDvr => en
                     ? "Excluded from the automatic package on dual-CCD X3D CPUs where core parking depends on Game Bar integration."
                     : "Çift CCD Ryzen X3D çekirdek parkı Game Bar entegrasyonuna bağlı olduğundan otomatik paketten çıkarıldı.",
+                OptimizationEngine.ModGpuPresentationHygiene when warnText.Contains("HwSchMode=1", StringComparison.OrdinalIgnoreCase)
+                    || warnText.Contains("açıkça kapatılmış", StringComparison.OrdinalIgnoreCase)
+                    || warnText.Contains("explicitly disabled", StringComparison.OrdinalIgnoreCase) => en
+                    ? "HAGS (HwSchMode=1) was explicitly disabled on this system; excluded from the automatic package to respect your existing preference (you can enable it manually)."
+                    : "HAGS (HwSchMode=1) bu sistemde açıkça kapatılmış; mevcut tercihinize saygı göstermek için otomatik paketten çıkarıldı (isterseniz elle etkinleştirebilirsiniz).",
                 OptimizationEngine.ModGpuPresentationHygiene => en
                     ? "Excluded from the automatic package because discrete GPU VRAM is below 6 GB or only integrated graphics is present. Applying HAGS manually on low-VRAM hardware may increase memory pressure and requires a restart."
                     : "Harici GPU VRAM kapasitesi 6 GB eşiğinin altında veya yalnızca dahili grafik bulunduğundan otomatik paketten çıkarıldı. Düşük VRAM'li donanımda HAGS elle uygulanırsa bellek baskısı artabilir (yeniden başlatma gerekir).",
+                OptimizationEngine.ModHybridCpuEpp => en
+                    ? "Three-tier hybrid CPU architecture (e.g., P/E/LP-E cores) was detected; left manual so you can review EPP behavior before applying."
+                    : "Üç katmanlı hibrit işlemci mimarisi (ör. P/E/LP-E çekirdekler) tespit edildi; uygulamadan önce EPP davranışını inceleyebilmeniz için manuel bırakıldı.",
                 _ => en
                     ? "Excluded from the automatic package due to hardware or software compatibility; review the note below before applying manually."
                     : "Donanım veya yazılım uyumluluğu nedeniyle otomatik pakete dahil edilmedi; aşağıdaki uyarıyı dikkate alarak isterseniz tekil uygulayabilirsiniz."

@@ -265,8 +265,13 @@
                                     Width="26" Height="24"
                                     Click="BtnClosePostActionBar_Click"/>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Grid VerticalAlignment="Center" Margin="0,0,10,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
                             <TextBlock x:Name="TxtPostActionIcon"
+                                       Grid.Column="0"
                                        Text="&#xE73E;"
                                        FontFamily="{StaticResource IconFont}"
                                        FontSize="13"
@@ -274,13 +279,14 @@
                                        VerticalAlignment="Center"
                                        Margin="0,0,8,0"/>
                             <TextBlock x:Name="TxtPostActionSummary"
+                                       Grid.Column="1"
                                        Text=""
                                        FontSize="13"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource TextPrimary}"
                                        VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
+                        </Grid>
                     </DockPanel>
                 </Border>
 
@@ -297,10 +303,14 @@
                         Padding="12,8"
                         MaxWidth="420"
                         Panel.ZIndex="12">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock x:Name="TxtToastIcon" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBlock x:Name="TxtToastText" Text="" FontSize="13" Foreground="{StaticResource ToastFg}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                    </StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TxtToastIcon" Grid.Column="0" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="TxtToastText" Grid.Column="1" Text="" FontSize="13" Foreground="{StaticResource ToastFg}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    </Grid>
                 </Border>
             </Grid>
 
@@ -450,14 +460,18 @@
                                                         <RowDefinition Height="Auto"/>
                                                         <RowDefinition Height="Auto"/>
                                                     </Grid.RowDefinitions>
-                                                    <DockPanel Grid.Row="0">
-                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding CurrentValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="NoWrap"/>
+                                                    <Grid Grid.Row="0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="1*"/>
+                                                            <ColumnDefinition Width="1.25*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBox Grid.Column="0" Style="{StaticResource SelectableTextStyle}" Text="{Binding Label, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                                        <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding CurrentValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
                                                             <TextBlock Text=" → " FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
-                                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding TargetValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="NoWrap"/>
-                                                        </StackPanel>
-                                                        <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding Label, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="NoWrap"/>
-                                                    </DockPanel>
+                                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding TargetValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap"/>
+                                                        </WrapPanel>
+                                                    </Grid>
                                                     <TextBox Grid.Row="1" Style="{StaticResource SelectableTextStyle}" Text="{Binding SourcePath, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0"/>
                                                 </Grid>
                                             </Border>
@@ -608,6 +622,7 @@
                                            Text="{Binding [ProofNoAppliedChangesYet], Source={x:Static svc:Loc.Current}}"
                                            FontSize="11.5"
                                            Foreground="{StaticResource TextMuted}"
+                                           TextWrapping="Wrap"
                                            Visibility="Visible"
                                            Margin="0,0,0,4"/>
                                 <ItemsControl x:Name="LstProofLines">

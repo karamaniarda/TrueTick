@@ -37,7 +37,7 @@ public static class ProofSnapshotService
         if (maxBarMemoryMb.Value > 256)
         {
             string sizeText = maxBarMemoryMb.Value >= 1024
-                ? $"{Math.Round(maxBarMemoryMb.Value / 1024.0, 1):0.#} GB"
+                ? $"{Strings.FormatDecimal(Math.Round(maxBarMemoryMb.Value / 1024.0, 1), "0.#")} GB"
                 : $"{maxBarMemoryMb.Value} MB";
             return new ReBarStatus(ReBarState.Enabled, maxBarMemoryMb.Value, Strings.ProofReBarEnabledFormat(sizeText));
         }
@@ -83,13 +83,15 @@ public static class ProofSnapshotService
 
         string timerVal = timer.IsSupported
             ? (LocalizationService.IsEnglish
-                ? $"{timer.CurrentMs:0.###} ms (range: {timer.MaxMs:0.###}–{timer.MinMs:0.###} ms)"
-                : $"{timer.CurrentMs:0.###} ms (aralık: {timer.MaxMs:0.###}–{timer.MinMs:0.###} ms)")
+                ? $"{Strings.FormatDecimal(timer.CurrentMs, "0.###")} ms (range: {Strings.FormatDecimal(timer.MaxMs, "0.###")}–{Strings.FormatDecimal(timer.MinMs, "0.###")} ms)"
+                : $"{Strings.FormatDecimal(timer.CurrentMs, "0.###")} ms (aralık: {Strings.FormatDecimal(timer.MaxMs, "0.###")}–{Strings.FormatDecimal(timer.MinMs, "0.###")} ms)")
             : Strings.ProofUnavailable;
 
         string secVal = LocalizationService.IsEnglish
             ? $"HVCI: {ModuleLocalization.TranslateSecurityFlag(hw.HvciStatus)} • BitLocker: {ModuleLocalization.TranslateSecurityFlag(hw.BitLockerStatus)}"
             : $"HVCI: {hw.HvciStatus} • BitLocker: {hw.BitLockerStatus}";
+
+        string powerSchemeVal = PowerNative.LocalizePowerSchemeName(hw.ActivePowerSchemeGuid, hw.ActivePowerSchemeName);
 
         return new[]
         {
@@ -98,7 +100,7 @@ public static class ProofSnapshotService
             new DeterministicProofMetric("trim", Strings.ProofMetricTrim, hw.IsTrimEnabled ? Strings.ProofTrimEnabled : Strings.ProofTrimDisabled, hw.IsTrimEnabled),
             new DeterministicProofMetric("timer", Strings.ProofMetricTimer, timerVal, timer.IsSupported),
             new DeterministicProofMetric("display_hz", Strings.ProofMetricDisplayHz, displayVal, primaryDisplay is null || !primaryDisplay.IsUnderclocked),
-            new DeterministicProofMetric("power_plan", Strings.ProofMetricPowerPlan, hw.ActivePowerSchemeName, !PowerNative.IsEfficiencyOverlayLocked(hw.ActiveOverlayAcPowerScheme)),
+            new DeterministicProofMetric("power_plan", Strings.ProofMetricPowerPlan, powerSchemeVal, !PowerNative.IsEfficiencyOverlayLocked(hw.ActiveOverlayAcPowerScheme)),
             new DeterministicProofMetric("baseline", Strings.ProofMetricBaseline, $"{safeBaseline.Ready} / {safeBaseline.Total}", safeBaseline.Total > 0 && safeBaseline.Ready == safeBaseline.Total),
             new DeterministicProofMetric("security", Strings.ProofMetricSecurity, secVal, true)
         };

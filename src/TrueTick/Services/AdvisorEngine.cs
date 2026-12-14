@@ -92,7 +92,7 @@ public static class AdvisorEngine
                 return new ModuleAdvice(
                     ModuleId: module.Id,
                     Kind: ModuleAdviceKind.Caution,
-                    CautionNote: BuildSingleLineCautionNote(module),
+                    CautionNote: BuildSingleLineCautionNote(module, hw),
                     NotNeededReason: null);
             }
         }
@@ -155,14 +155,14 @@ public static class AdvisorEngine
             candidates.Add(new PriorityAction(
                 Key: "fix_display_hz",
                 Severity: PriorityActionSeverity.Critical,
-                Title: Strings.BriefingDisplayUnderclockTitle(d.FriendlyName),
+                Title: Strings.BriefingDisplayUnderclockTitle(ModuleLocalization.TranslateDisplayFriendlyName(d.FriendlyName)),
                 Detail: Strings.BriefingDisplayUnderclockDetail(d.CurrentHz, d.MaxSupportedHz),
                 ActionLabel: Strings.BriefingDisplayFixAction(d.MaxSupportedHz),
                 ActionKey: BuildFixHzActionKey(d.DeviceName),
                 TargetDeviceName: d.DeviceName,
                 CurrentHz: d.CurrentHz,
                 TargetHz: d.MaxSupportedHz,
-                TargetFriendlyName: d.FriendlyName));
+                TargetFriendlyName: ModuleLocalization.TranslateDisplayFriendlyName(d.FriendlyName)));
         }
 
         // 3. Sürüklenen (drift) modüller
@@ -303,15 +303,15 @@ public static class AdvisorEngine
         return true;
     }
 
-    private static string BuildSingleLineCautionNote(OptimizationModuleStatus module)
+    internal static string BuildSingleLineCautionNote(OptimizationModuleStatus module, HardwareSnapshot? hw = null)
     {
         return module.Id switch
         {
-            OptimizationEngine.ModHybridGpuRouting => Strings.CautionHybridGpuDesktop,
-            OptimizationEngine.ModAudioPureStereo => Strings.CautionAudioSuiteDetected,
+            OptimizationEngine.ModHybridGpuRouting => ResolveHybridGpuCaution(module, hw),
+            OptimizationEngine.ModAudioPureStereo => ResolveAudioCaution(module, hw),
             OptimizationEngine.ModGameModeDvr => Strings.CautionDualCcdX3d,
-            OptimizationEngine.ModGpuPresentationHygiene => Strings.CautionLowVramOrIgpu,
-            OptimizationEngine.ModHybridCpuEpp => Strings.CautionThreeTierCpu,
+            OptimizationEngine.ModGpuPresentationHygiene => ResolveGpuPresentationCaution(module),
+            OptimizationEngine.ModHybridCpuEpp => ResolveHybridCpuCaution(module, hw),
             OptimizationEngine.ModGlobalTimerRes => Strings.CautionGlobalTimer,
             OptimizationEngine.ModNvidiaFvSvc => Strings.CautionNvidiaFrameView,
             OptimizationEngine.ModNetRscFlowControl => Strings.CautionNetRsc,
@@ -322,6 +322,85 @@ public static class AdvisorEngine
             OptimizationEngine.ModWinTelemetryEdgeGuard => Strings.CautionTelemetryEdge,
             _ => Strings.CautionGenericManual
         };
+    }
+
+    private static string ResolveHybridCpuCaution(OptimizationModuleStatus module, HardwareSnapshot? hw)
+    {
+        string warn = module.ConflictWarning ?? string.Empty;
+        if (hw?.EfficiencyClassCount >= 3
+            || warn.Contains("katmanlı", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("tier", StringComparison.OrdinalIgnoreCase))
+            return Strings.CautionThreeTierCpu;
+
+        if (PowerNative.IsEfficiencyOverlayLocked(hw?.ActiveOverlayAcPowerScheme)
+            || warn.Contains("Verimliliği", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("Efficiency", StringComparison.OrdinalIgnoreCase))
+            return Strings.CautionHybridCpuEfficiencyLock;
+
+        if (PowerNative.IsBestPerformanceOverlay(hw?.ActiveOverlayAcPowerScheme)
+            || warn.Contains("ded574b5", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("En İyi Performans", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("Best Performance", StringComparison.OrdinalIgnoreCase))
+            return Strings.CautionHybridCpuBestPerfOverlay;
+
+        if (hw?.OemSuites.Count > 0
+            || warn.Contains("profil", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("profile", StringComparison.OrdinalIgnoreCase))
+            return Strings.CautionHybridCpuOemSuite;
+
+        return Strings.CautionGenericManual;
+    }
+
+    private static string ResolveHybridGpuCaution(OptimizationModuleStatus module, HardwareSnapshot? hw)
+    {
+        string warn = module.ConflictWarning ?? string.Empty;
+        if (hw?.IsLaptop == false
+            || warn.Contains("Masaüstü", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("Desktop", StringComparison.OrdinalIgnoreCase))
+            return Strings.CautionHybridGpuDesktop;
+
+        bool primaryOnDgpu = hw?.Displays.Any(d => d.IsPrimary && d.IsOnDiscreteGpu) == true;
+        if (primaryOnDgpu
+            || warn.Contains("MUX", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("birincil ekran", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("primary display", StringComparison.OrdinalIgnoreCase))
+            return Strings.CautionHybridGpuLaptopDgpuPrimary;
+
+        if (warn.Contains("Spotify", StringComparison.OrdinalIgnoreCase))
+            return Strings.CautionHybridGpuSpotifyRunning;
+
+        return Strings.CautionHybridGpuDesktop;
+    }
+
+    private static string ResolveAudioCaution(OptimizationModuleStatus module, HardwareSnapshot? hw)
+    {
+        string warn = module.ConflictWarning ?? string.Empty;
+        if (hw?.AudioSuites.Count > 0
+            || warn.Contains("Nahimic", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("Dolby", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("FXSound", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("Sonar", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("G HUB", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("Synapse", StringComparison.OrdinalIgnoreCase))
+            return Strings.CautionAudioSuiteDetected;
+
+        if (warn.Contains("hoparlör", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("speaker", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("SmartAmp", StringComparison.OrdinalIgnoreCase))
+            return Strings.CautionAudioLaptopInternalSpeaker;
+
+        return Strings.CautionAudioSuiteDetected;
+    }
+
+    private static string ResolveGpuPresentationCaution(OptimizationModuleStatus module)
+    {
+        string warn = module.ConflictWarning ?? string.Empty;
+        if (warn.Contains("HwSchMode=1", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("açıkça kapatılmış", StringComparison.OrdinalIgnoreCase)
+            || warn.Contains("explicitly disabled", StringComparison.OrdinalIgnoreCase))
+            return Strings.CautionHagsUserDisabled;
+
+        return Strings.CautionLowVramOrIgpu;
     }
 
     private static string BuildNotNeededReason(OptimizationModuleStatus module, HardwareSnapshot? hw)
@@ -340,6 +419,10 @@ public static class AdvisorEngine
             OptimizationEngine.ModWin11AiWidgetsBrake => hw?.OsInfo.IsWindows11 == false
                 ? Strings.NotNeededWindows10
                 : Strings.NotNeededHardwareMismatch,
+            OptimizationEngine.ModGlobalTimerRes => hw?.OsInfo.IsWindows11 == false
+                ? Strings.NotNeededWindows10
+                : Strings.NotNeededHardwareMismatch,
+            OptimizationEngine.ModNetRscFlowControl => string.Empty,
             _ => Strings.NotNeededHardwareMismatch
         };
     }

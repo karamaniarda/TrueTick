@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace TrueTick.Services;
@@ -7,8 +8,10 @@ namespace TrueTick.Services;
 /// </summary>
 public static class ModuleLocalization
 {
-    private static readonly Regex BundleCountRegex = new(@"\((\d+)\s*(?:modül|modules?|en eski kayıt|oldest entries)\)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex BundleCountRegex = new(@"\((\d+)\s*(?:modül|modules?|en eski kayıt|oldest entries?)\)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex ProfileBundleTitleRegex = new(@"^(?:Profil|Profile):\s*(.+?)\s*\((\d+)\s*(?:modül|modules?)\)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex TrLeadingPercentRegex = new(@"%(\d+(?:[.,]\d+)?)", RegexOptions.Compiled);
+    private static readonly Regex TrDecimalCommaRegex = new(@"(\d),(\d)", RegexOptions.Compiled);
 
     private sealed record ModuleMeta(
         string TrTitle,
@@ -30,17 +33,17 @@ public static class ModuleLocalization
             "Game thread scheduling and multimedia priority are configured for low latency.",
             "Prioritizes active game threads and reduces background multimedia scheduling overhead.",
             "Not applicable on this system.",
-            "Configures Win32PrioritySeparation=0x26, SystemResponsiveness=10%, preserves the Windows default NetworkThrottlingIndex=10, and sets MMCSS Games profile priorities (GPU/CPU/SFIO/Latency Sensitive). Low-risk scheduler preference with no direct FPS gain claims.",
+            "Configures Win32PrioritySeparation=0x26, SystemResponsiveness=10%, preserves the Windows default NetworkThrottlingIndex=10, and sets MMCSS Games profile priorities (GPU/CPU/SFIO). Low-risk scheduler preference with no direct FPS gain claims.",
             null),
 
         ["mouse_raw_precision"] = new(
             "Doğrudan Fare Hassasiyeti",
             "Direct Mouse Precision",
             "Input",
-            "Pointer acceleration is disabled for 1:1 mouse movement.",
-            "Disables Windows pointer acceleration for consistent 1:1 aiming precision.",
+            "Windows pointer acceleration is disabled for 1:1 cursor movement.",
+            "Disables Windows pointer acceleration for consistent 1:1 cursor movement.",
             "Not applicable on this system.",
-            "Sets MouseSpeed=0, MouseThreshold1=0, and MouseThreshold2=0 under HKCU\\Control Panel\\Mouse.",
+            "Sets MouseSpeed=0, MouseThreshold1=0, and MouseThreshold2=0 under HKCU\\Control Panel\\Mouse and applies live via SPI_SETMOUSE. Modern games typically use Raw Input (WM_INPUT), so this mainly affects the desktop cursor, game menus, and legacy titles.",
             null),
 
         ["nvme_apst_latency"] = new(
@@ -80,8 +83,8 @@ public static class ModuleLocalization
             "Hardware GPU scheduling, flip presentation, and driver sleep guards are optimal.",
             "Optimizes hardware GPU scheduling, fullscreen optimizations, and prevents idle driver stalls.",
             "Not applicable on this GPU configuration.",
-            "Ensures HwSchMode=2 (HAGS — required for DLSS/FSR Frame Generation; takes effect after restart), global FSO enabled (GameDVR_FSEBehaviorMode=0, GameDVR_HonorUserFSEBehaviorMode=0), and disables AMD EnableUlps on supported GPUs.",
-            "Automatically excluded from the safe package on integrated-only or <6 GB VRAM GPUs; applying manually on low-VRAM hardware may increase memory pressure. Restart required for HAGS."),
+            "Verifies live WDDM 2.7 HAGS state (D3DKMTQueryAdapterInfo), ensures HwSchMode=2 when needed (required for NVIDIA DLSS Frame Generation; takes effect after restart), keeps global FSO enabled (GameDVR_FSEBehaviorMode=0, GameDVR_HonorUserFSEBehaviorMode=0), and disables AMD EnableUlps on supported GPUs.",
+            "Automatically excluded from the safe package on integrated-only, <6 GB VRAM GPUs, or when HwSchMode=1 was explicitly disabled. Restart required for HAGS."),
 
         ["game_mode_dvr"] = new(
             "Oyun Modu & Arka Plan Kaydı",
@@ -105,7 +108,7 @@ public static class ModuleLocalization
 
         ["ethernet_eee_guard"] = new(
             "Ethernet Enerji Tasarrufu Freni",
-            "Ethernet Energy Saving Brake",
+            "Ethernet Power Saving Guard",
             "Network",
             "Ethernet power-saving features are disabled on the active wired adapter.",
             "Disables wired adapter energy-saving states that can cause micro-latency spikes.",
@@ -120,12 +123,12 @@ public static class ModuleLocalization
             "Software audio post-processing effects are disabled on the default output device.",
             "Bypasses Windows software audio enhancements for lower latency pure stereo output.",
             "No default audio output endpoint detected.",
-            "Sets Disable_SysFx=1 on the active default render endpoint in MMDevices with backup/restore.",
-            "May disable virtual surround or EQ suites if you actively use third-party audio software."),
+            "Sets Disable_SysFx=1 on the active default render endpoint in MMDevices with backup/restore; requires a restart or Windows Audio service refresh to take full effect.",
+            "May disable virtual surround, EQ suites, or laptop OEM SmartAmp/EQ tuning on internal speakers; restart or audio service refresh required."),
 
         ["win_telemetry_edge_guard"] = new(
             "Telemetri, P2P & Edge Freni",
-            "Telemetry, P2P & Edge Brake",
+            "Telemetry, P2P & Edge Limiter",
             "System",
             "Telemetry level, P2P update sharing, and background Edge processes are constrained.",
             "Restricts background telemetry, P2P Windows Update uploads, and Edge background launch.",
@@ -137,15 +140,15 @@ public static class ModuleLocalization
             "Genel Zamanlayıcı Hassasiyeti",
             "Global Timer Precision",
             "System",
-            "Global timer resolution requests are enabled.",
-            "Enables system-wide propagation of fine-grained timer resolution requests.",
-            "Not applicable on this system.",
-            "Sets HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel\\GlobalTimerResolutionRequests=1.",
-            "Tradeoff: May slightly increase idle power draw and reduce laptop battery life."),
+            "Global timer resolution request propagation is enabled on Windows 11.",
+            "Restores system-wide propagation of fine-grained timer resolution requests on Windows 11.",
+            "Applies only to Windows 11 (Windows 10 already applies timer resolution globally).",
+            "Sets HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel\\GlobalTimerResolutionRequests=1 so Windows 11 22H2+ honors cross-process timer resolution requests (does not force a 0.5 ms tick on its own; requires a restart).",
+            "Tradeoff: May slightly increase idle power draw and reduce laptop battery life; reboot required."),
 
         ["nvidia_fvsvc_dgpu_sleep"] = new(
             "NVIDIA Boşta GPU Uyandırma Freni",
-            "NVIDIA Idle GPU Wake Brake",
+            "NVIDIA Idle GPU Wake Guard",
             "Display",
             "NVIDIA FrameView SDK service is disabled so it does not keep the discrete GPU awake.",
             "Disables NVIDIA FrameView SDK service to prevent unnecessary idle GPU wakeups.",
@@ -165,7 +168,7 @@ public static class ModuleLocalization
 
         ["win11_ai_widgets_brake"] = new(
             "Windows 11 AI & Widgets Freni",
-            "Windows 11 AI & Widgets Brake",
+            "Windows 11 AI & Widgets Disabler",
             "System",
             "Windows AI features, Widgets policy, and AI fabric service are restrained.",
             "Disables taskbar Widgets, Click to Do, Recall data analysis, and curbs AI fabric overhead.",
@@ -200,17 +203,17 @@ public static class ModuleLocalization
             "Fast Startup is disabled, NTFS last-access tracking is off, and background services are tuned.",
             "Disables Fast Startup hibernation state, NTFS access writes, and non-essential telemetry services.",
             "Not applicable on this system.",
-            "Sets HiberbootEnabled=0, NtfsDisableLastAccessUpdate, and sets DiagTrack/SysMain=4 and WerSvc/InventorySvc=3 (preserving existing 4).",
-            "Tradeoff: Cold boot takes a few seconds longer in exchange for clean kernel sessions."),
+            "Sets HiberbootEnabled=0, NtfsDisableLastAccessUpdate, and tunes DiagTrack/WerSvc/InventorySvc (+ SysMain only when C: is IOCTL-verified as SSD, preserving stricter Disabled states).",
+            "Tradeoff: Cold boot takes 2–4 seconds longer in exchange for clean kernel sessions. SysMain is only disabled when C: is confirmed as an SSD via IOCTL to avoid slowing down HDD boot times."),
 
         ["broken_tweak_repair"] = new(
             "Bozuk Eski Ayar Onarıcı",
             "Broken Legacy Tweak Repair",
             "Maintenance",
             "No broken or harmful legacy registry tweaks were found.",
-            "Repairs broken legacy registry tweaks with automatic backup.",
+            "Repairs broken or obsolete legacy registry tweaks with automatic backup.",
             "No issues detected.",
-            "Safely repairs IoPageLockLimit=1, Mouse/KeyboardDataQueueSize < 100, and broken GameDVR_DXGIHonorFSEWindowsCompatible=1.",
+            "Safely repairs obsolete/harmful registry tweaks: deletes legacy IoPageLockLimit=1 (ignored by modern Windows, cleaned for registry hygiene), resets Mouse/KeyboardDataQueueSize < 100, restores NetworkThrottlingIndex=0xFFFFFFFF to Windows default 10, and cleans broken GameDVR_DXGIHonorFSEWindowsCompatible=1.",
             "Maintenance tool; excluded from the automatic recommended package."),
 
         ["safe_temp_cleanup"] = new(
@@ -376,6 +379,17 @@ public static class ModuleLocalization
             summary = "Keeps CPU cores awake on AC power; may raise laptop idle heat and fan noise.";
         }
 
+        string engineeringNote = meta.EngineeringNote;
+        if (string.Equals(status.Id, OptimizationEngine.ModOsServicesFastStartup, StringComparison.OrdinalIgnoreCase))
+        {
+            bool sysMainExcluded = status.EngineeringNote.Contains("hariç tutuldu", StringComparison.OrdinalIgnoreCase)
+                || status.EngineeringNote.Contains("excluded", StringComparison.OrdinalIgnoreCase);
+            string ssdSuffix = sysMainExcluded
+                ? "SysMain was safely excluded because C: could not be verified as an SSD via IOCTL."
+                : "SysMain is included because C: was verified as an SSD via IOCTL.";
+            engineeringNote = $"{meta.EngineeringNote} {ssdSuffix}";
+        }
+
         var localizedRows = status.DiffRows
             .Select(r => r with
             {
@@ -394,7 +408,7 @@ public static class ModuleLocalization
             Title = meta.EnTitle,
             Category = meta.Category,
             ShortSummary = summary,
-            EngineeringNote = meta.EngineeringNote,
+            EngineeringNote = engineeringNote,
             StateLabel = stateLabel,
             TradeoffNote = meta.TradeoffNote ?? status.TradeoffNote,
             ConflictWarning = conflict,
@@ -471,9 +485,10 @@ public static class ModuleLocalization
         if (!LocalizationService.IsEnglish)
             return mem.CapacityDisplay;
         if (mem.TotalGb <= 0) return "—";
+        string usable = mem.TotalGb.ToString("0.0", CultureInfo.InvariantCulture);
         if (mem.InstalledGb > 0 && mem.InstalledGb >= mem.TotalGb)
-            return $"{mem.InstalledGb:0.#} GB ({mem.TotalGb:0.0} GB usable)";
-        return $"{mem.TotalGb:0.0} GB usable";
+            return $"{mem.InstalledGb.ToString("0.#", CultureInfo.InvariantCulture)} GB ({usable} GB usable)";
+        return $"{usable} GB usable";
     }
 
     public static string TranslateRamSpeedSlots(MemorySnapshot mem)
@@ -481,9 +496,46 @@ public static class ModuleLocalization
         if (!LocalizationService.IsEnglish)
             return mem.SpeedAndSlotSummary;
 
+        string slotsText = mem.PopulatedSlots > 0
+            ? $"{mem.PopulatedSlots} {Strings.Plural(mem.PopulatedSlots, "slot", "slots")} used"
+            : string.Empty;
         if (mem.SpeedMTs > 0)
-            return mem.PopulatedSlots > 0 ? $"{mem.SpeedMTs} MT/s • {mem.PopulatedSlots} slots used" : $"{mem.SpeedMTs} MT/s";
-        return mem.PopulatedSlots > 0 ? $"{mem.PopulatedSlots} slots used" : "Speed/slot info unavailable";
+            return mem.PopulatedSlots > 0 ? $"{mem.SpeedMTs} MT/s • {slotsText}" : $"{mem.SpeedMTs} MT/s";
+        return mem.PopulatedSlots > 0 ? slotsText : "Speed/slot info unavailable";
+    }
+
+    public static string TranslateDisplayFriendlyName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        if (LocalizationService.IsEnglish)
+            return raw.Replace("Dahili Ekran", "Internal Display", StringComparison.OrdinalIgnoreCase);
+        return raw.Replace("Internal Display", "Dahili Ekran", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string TranslateStorageModelName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return LocalizationService.IsEnglish ? "System Drive (C:)" : "Sistem Diski (C:)";
+        if (LocalizationService.IsEnglish)
+            return raw.Replace("Sistem Diski (C:)", "System Drive (C:)", StringComparison.OrdinalIgnoreCase);
+        return raw.Replace("System Drive (C:)", "Sistem Diski (C:)", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string FormatNetworkLinkSpeed(NetworkSnapshot net)
+    {
+        if (net.LinkSpeedBps >= 1_000_000_000)
+            return $"{Strings.FormatDecimal(net.LinkSpeedBps / 1_000_000_000.0, "0.#")} Gbps";
+        if (net.LinkSpeedBps >= 1_000_000)
+            return $"{Strings.FormatDecimal(net.LinkSpeedBps / 1_000_000.0, "0.#")} Mbps";
+        if (!net.IsConnected)
+            return "—";
+        string raw = net.LinkSpeedLabel ?? string.Empty;
+        if (LocalizationService.IsEnglish)
+        {
+            raw = raw.Replace("Aktif", "Active", StringComparison.OrdinalIgnoreCase);
+            return TrDecimalCommaRegex.Replace(raw, "$1.$2");
+        }
+        return raw.Replace("Active", "Aktif", StringComparison.OrdinalIgnoreCase);
     }
 
     public static string TranslateSmartFindingTitle(SmartFindingRecord f)
@@ -503,6 +555,7 @@ public static class ModuleLocalization
             "startup_heavy" => "High startup app load",
             "ram_single_channel" => "Single-channel RAM detected",
             "ram_low_xmp" => "Memory running at base JEDEC speed",
+            "ram_ddr5_jedec_4800" => "DDR5 base speed (4800 MT/s) — check EXPO / XMP",
             "ram_high_idle" => "High memory utilization",
             "ram_16gb_apu_uma" => "16 GB APU / UMA memory pressure",
             "pcie_link_width_drop" => "GPU PCIe link width below maximum",
@@ -533,6 +586,7 @@ public static class ModuleLocalization
             "startup_heavy" => "Many startup apps launch at sign-in; review them in Maintenance -> Startup Auditor.",
             "ram_single_channel" => "Only 1 memory slot is populated; dual-channel memory improves 1% low frame times.",
             "ram_low_xmp" => "Memory appears to be running at default JEDEC speed; check XMP/EXPO in BIOS if supported.",
+            "ram_ddr5_jedec_4800" => "Desktop DDR5 memory is running at 4800 MT/s base JEDEC speed; if your kit supports 5600/6000 MT/s, check EXPO/XMP in BIOS.",
             "ram_high_idle" => "High RAM usage leaves less headroom for modern games.",
             "ram_16gb_apu_uma" => "Integrated GPU UMA allocation reduces available system memory; heavy games may experience memory pressure.",
             "pcie_link_width_drop" => "Discrete GPU is operating below its rated PCIe lane width; verify slot seating or power state.",
@@ -575,17 +629,39 @@ public static class ModuleLocalization
         return moduleId switch
         {
             OptimizationEngine.ModHybridCpuEpp => fallback.Contains("katmanlı", StringComparison.OrdinalIgnoreCase)
+                || fallback.Contains("tier", StringComparison.OrdinalIgnoreCase)
                 ? Strings.CautionThreeTierCpu
                 : fallback.Contains("verimlilik", StringComparison.OrdinalIgnoreCase)
+                    || fallback.Contains("Verimliliği", StringComparison.OrdinalIgnoreCase)
+                    || fallback.Contains("Efficiency", StringComparison.OrdinalIgnoreCase)
                     ? "Windows is locked to 'Best Power Efficiency' on AC; applying aligns it to Balanced (00000000)."
-                    : fallback.Contains("profil değişimleri", StringComparison.OrdinalIgnoreCase)
-                        ? "Note: Changing power/performance modes in OEM control software may reset Windows power plan settings."
-                        : Strings.CautionThreeTierCpu,
-            OptimizationEngine.ModHybridGpuRouting => Strings.CautionHybridGpuDesktop,
-            OptimizationEngine.ModAudioPureStereo => Strings.CautionAudioSuiteDetected,
+                    : fallback.Contains("ded574b5", StringComparison.OrdinalIgnoreCase)
+                        || fallback.Contains("En İyi Performans", StringComparison.OrdinalIgnoreCase)
+                        || fallback.Contains("Best Performance", StringComparison.OrdinalIgnoreCase)
+                        ? Strings.CautionHybridCpuBestPerfOverlay
+                        : fallback.Contains("profil", StringComparison.OrdinalIgnoreCase)
+                            || fallback.Contains("profile", StringComparison.OrdinalIgnoreCase)
+                            ? Strings.CautionHybridCpuOemSuite
+                            : Strings.CautionThreeTierCpu,
+            OptimizationEngine.ModHybridGpuRouting => fallback.Contains("MUX", StringComparison.OrdinalIgnoreCase)
+                || fallback.Contains("birincil ekran", StringComparison.OrdinalIgnoreCase)
+                || fallback.Contains("primary display", StringComparison.OrdinalIgnoreCase)
+                ? Strings.CautionHybridGpuLaptopDgpuPrimary
+                : fallback.Contains("Spotify", StringComparison.OrdinalIgnoreCase)
+                    ? Strings.CautionHybridGpuSpotifyRunning
+                    : Strings.CautionHybridGpuDesktop,
+            OptimizationEngine.ModAudioPureStereo => fallback.Contains("hoparlör", StringComparison.OrdinalIgnoreCase)
+                || fallback.Contains("speaker", StringComparison.OrdinalIgnoreCase)
+                || fallback.Contains("SmartAmp", StringComparison.OrdinalIgnoreCase)
+                ? Strings.CautionAudioLaptopInternalSpeaker
+                : Strings.CautionAudioSuiteDetected,
             OptimizationEngine.ModDesktopCoreParkingOff => Strings.CautionCoreParking,
             OptimizationEngine.ModGameModeDvr => Strings.CautionDualCcdX3d,
-            OptimizationEngine.ModGpuPresentationHygiene => Strings.CautionLowVramOrIgpu,
+            OptimizationEngine.ModGpuPresentationHygiene => fallback.Contains("HwSchMode=1", StringComparison.OrdinalIgnoreCase)
+                || fallback.Contains("açıkça kapatılmış", StringComparison.OrdinalIgnoreCase)
+                || fallback.Contains("explicitly disabled", StringComparison.OrdinalIgnoreCase)
+                ? Strings.CautionHagsUserDisabled
+                : Strings.CautionLowVramOrIgpu,
             _ => fallback
         };
     }
@@ -606,9 +682,10 @@ public static class ModuleLocalization
     internal static string TranslateCommonValue(string val)
     {
         if (string.IsNullOrWhiteSpace(val)) return val;
-        return val
+        string translated = val
             .Replace("Windows Seçsin", "Let Windows decide", StringComparison.Ordinal)
             .Replace("Ayarlı Değil", "Not Set", StringComparison.Ordinal)
+            .Replace("1 ölü kayıt", "1 stale entry", StringComparison.Ordinal)
             .Replace("ölü kayıt", "stale entries", StringComparison.Ordinal)
             .Replace("Self-Healing Temizlik", "Self-Healing Cleanup", StringComparison.Ordinal)
             .Replace("Spotify kapatılınca true", "true when Spotify closes", StringComparison.Ordinal)
@@ -618,14 +695,19 @@ public static class ModuleLocalization
             .Replace("Efektler Açık", "Effects On", StringComparison.Ordinal)
             .Replace("Kapalı / Saf", "Off / Pure", StringComparison.Ordinal)
             .Replace("Varsayılan format", "Default format", StringComparison.Ordinal)
+            .Replace("Varsayılan Açık", "Enabled by Default", StringComparison.Ordinal)
             .Replace("Varsayılan", "Default", StringComparison.Ordinal)
             .Replace("Devre Dışı", "Disabled", StringComparison.Ordinal)
+            .Replace("Kullanıcı Tercihiyle Kapalı", "Disabled by User Preference", StringComparison.Ordinal)
             .Replace("Kapalı", "Off", StringComparison.Ordinal)
             .Replace("Açık", "On", StringComparison.Ordinal)
             .Replace("Korunur", "Preserved", StringComparison.Ordinal)
             .Replace("Silinecek", "Will be deleted", StringComparison.Ordinal)
             .Replace("Güvenli", "Safe", StringComparison.Ordinal)
             .Replace("Temiz Açılış", "Clean Boot", StringComparison.Ordinal)
+            .Replace("Kilitli olmayanları temizle", "Clean unlocked files", StringComparison.Ordinal)
+            .Replace("kilitli atlandı", "locked skipped", StringComparison.Ordinal)
+            .Replace("Temizle", "Clean", StringComparison.Ordinal)
             .Replace("Temiz", "Clean", StringComparison.Ordinal)
             .Replace("Yok — temiz", "None — clean", StringComparison.Ordinal)
             .Replace("Yok", "None", StringComparison.Ordinal)
@@ -637,9 +719,7 @@ public static class ModuleLocalization
             .Replace("En iyi çaba", "Best effort", StringComparison.Ordinal)
             .Replace("Makine politikasıyla kapalı", "Disabled via machine policy", StringComparison.Ordinal)
             .Replace("Saf Stereo", "Pure Stereo", StringComparison.Ordinal)
-            .Replace("Kilitli olmayanları temizle", "Clean unlocked files", StringComparison.Ordinal)
-            .Replace("kilitli atlandı", "locked skipped", StringComparison.Ordinal)
-            .Replace("Temizle", "Clean", StringComparison.Ordinal)
+            .Replace("1 dosya", "1 file", StringComparison.Ordinal)
             .Replace("dosya", "files", StringComparison.Ordinal)
             .Replace("Yalnız HTTP", "HTTP Only", StringComparison.Ordinal)
             .Replace("FSO Etkin", "FSO Enabled", StringComparison.Ordinal)
@@ -649,5 +729,9 @@ public static class ModuleLocalization
             .Replace("Orta", "Moderate", StringComparison.Ordinal)
             .Replace("Maks", "Max", StringComparison.Ordinal)
             .Replace("Okunamadı", "Unavailable", StringComparison.Ordinal);
+
+        translated = TrLeadingPercentRegex.Replace(translated, "$1%");
+        translated = TrDecimalCommaRegex.Replace(translated, "$1.$2");
+        return translated;
     }
 }

@@ -90,6 +90,13 @@ public sealed record NetworkSnapshot(
     long LinkSpeedBps = 0
 );
 
+public sealed record HagsRuntimeStatus(
+    bool Queried,
+    bool HwSchSupported,
+    bool HwSchEnabled,
+    bool HwSchEnabledByDefault = false
+);
+
 public sealed record DisplayDiagnostic(
     string DeviceName,
     string FriendlyName,
@@ -99,13 +106,21 @@ public sealed record DisplayDiagnostic(
     int MaxSupportedHz,
     bool IsPrimary,
     bool IsUnderclocked,
-    bool IsInternal = false
+    bool IsInternal = false,
+    string AdapterName = ""
 )
 {
+    public bool IsOnDiscreteGpu =>
+        HardwareProbe.IsDiscreteGpuName(AdapterName) && !HardwareProbe.IsIntegratedGpuName(AdapterName);
+
     public string ModeSummary => $"{Width}x{Height} @ {CurrentHz} Hz";
-    public string MaxNote => IsUnderclocked
-        ? $"Maksimum {MaxSupportedHz} Hz destekliyor (şu an {CurrentHz} Hz)"
-        : $"Tam yenileme hızında ({MaxSupportedHz} Hz)";
+    public string MaxNote => LocalizationService.IsEnglish
+        ? (IsUnderclocked
+            ? $"Supports up to {MaxSupportedHz} Hz (currently {CurrentHz} Hz)"
+            : $"Running at full refresh rate ({MaxSupportedHz} Hz)")
+        : (IsUnderclocked
+            ? $"Maksimum {MaxSupportedHz} Hz destekliyor (şu an {CurrentHz} Hz)"
+            : $"Tam yenileme hızında ({MaxSupportedHz} Hz)");
 }
 
 public sealed record SmartFindingRecord(
@@ -155,7 +170,9 @@ public sealed record HardwareSnapshot(
     string ActiveOverlayAcPowerScheme = "",
     bool IsTrimEnabled = true,
     bool IsHpetForced = false,
-    bool IsMpoDisabled = false
+    bool IsMpoDisabled = false,
+    byte? SmbiosChassisType = null,
+    HagsRuntimeStatus? HagsRuntime = null
 )
 {
     public IReadOnlyList<string> OemSuites => DetectedOemSuites ?? Array.Empty<string>();
@@ -178,14 +195,16 @@ public sealed record CpuRamStepResult(
     MemorySnapshot Memory,
     int EfficiencyClassCount = 1,
     bool IsOnBattery = false,
-    bool IsEnergySaverOn = false
+    bool IsEnergySaverOn = false,
+    byte? SmbiosChassisType = null
 );
 
 public sealed record GpuStepResult(
     IReadOnlyList<GpuDeviceInfo> GpuDevices,
     IReadOnlyList<string> Gpus,
     string GpuTopologyBadge,
-    bool IsHybridGpu
+    bool IsHybridGpu,
+    HagsRuntimeStatus? HagsRuntime = null
 );
 
 public sealed record StorageStepResult(
@@ -232,6 +251,47 @@ public static class HardwareProbe
     private const uint AllocLogConf = 0x00000002;
     private const uint ResTypeMem = 0x00000001;
     private const uint ResTypeMemLarge = 0x00000007;
+    private const uint KMTQAITYPE_WDDM_2_7_CAPS = 70;
+    private const uint MaxD3dKmtQueryAdapters = 32;
+    private const uint MaxD3dKmtEnumBufferAdapters = 256;
+
+    internal enum ChassisCategory
+    {
+        Unknown,
+        Desktop,
+        Portable
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct D3DKMT_ADAPTERINFO
+    {
+        public uint hAdapter;
+        public LUID AdapterLuid;
+        public uint NumOfSources;
+        public int bPresentMoveRegionsPreferred;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct D3DKMT_ENUMADAPTERS2
+    {
+        public uint NumAdapters;
+        public IntPtr pAdapters;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct D3DKMT_QUERYADAPTERINFO
+    {
+        public uint hAdapter;
+        public uint Type;
+        public IntPtr pPrivateDriverData;
+        public uint PrivateDriverDataSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct D3DKMT_CLOSEADAPTER
+    {
+        public uint hAdapter;
+    }
 
     private static readonly Regex DualCcdX3DRegex = new(
         @"\b(?:7900|7950|9900|9950)\s*X3D\b",
@@ -527,6 +587,104 @@ public static class HardwareProbe
     [DllImport("cfgmgr32.dll")]
     private static extern int CM_Free_Log_Conf_Handle(IntPtr lcLogConf);
 
+    [DllImport("gdi32.dll")]
+    private static extern int D3DKMTEnumAdapters2(ref D3DKMT_ENUMADAPTERS2 pData);
+
+    [DllImport("gdi32.dll")]
+    private static extern int D3DKMTQueryAdapterInfo(ref D3DKMT_QUERYADAPTERINFO pData);
+
+    [DllImport("gdi32.dll")]
+    private static extern int D3DKMTCloseAdapter(ref D3DKMT_CLOSEADAPTER pData);
+
+    public static HagsRuntimeStatus QueryWddm27HagsStatus()
+    {
+        try
+        {
+            var enumInfo = new D3DKMT_ENUMADAPTERS2
+            {
+                NumAdapters = 0,
+                pAdapters = IntPtr.Zero
+            };
+
+            int status = D3DKMTEnumAdapters2(ref enumInfo);
+            if (status != 0 || enumInfo.NumAdapters == 0 || enumInfo.NumAdapters > MaxD3dKmtEnumBufferAdapters)
+                return new HagsRuntimeStatus(false, false, false, false);
+
+            uint count = enumInfo.NumAdapters;
+            int itemSize = Marshal.SizeOf<D3DKMT_ADAPTERINFO>();
+            IntPtr adaptersPtr = Marshal.AllocHGlobal(checked((int)count * itemSize));
+            IntPtr capsPtr = Marshal.AllocHGlobal(sizeof(uint));
+            uint openedCount = 0;
+
+            try
+            {
+                enumInfo.NumAdapters = count;
+                enumInfo.pAdapters = adaptersPtr;
+                status = D3DKMTEnumAdapters2(ref enumInfo);
+                if (status != 0 || enumInfo.NumAdapters == 0)
+                    return new HagsRuntimeStatus(false, false, false, false);
+
+                openedCount = Math.Min(enumInfo.NumAdapters, count);
+                uint queryLimit = Math.Min(openedCount, MaxD3dKmtQueryAdapters);
+                bool anyQueried = false;
+                bool anySupported = false;
+                bool anyEnabled = false;
+                bool anyEnabledByDefault = false;
+
+                for (int i = 0; i < queryLimit; i++)
+                {
+                    IntPtr elemPtr = IntPtr.Add(adaptersPtr, i * itemSize);
+                    var adapter = Marshal.PtrToStructure<D3DKMT_ADAPTERINFO>(elemPtr);
+                    if (adapter.hAdapter == 0) continue;
+
+                    Marshal.WriteInt32(capsPtr, 0);
+                    var query = new D3DKMT_QUERYADAPTERINFO
+                    {
+                        hAdapter = adapter.hAdapter,
+                        Type = KMTQAITYPE_WDDM_2_7_CAPS,
+                        pPrivateDriverData = capsPtr,
+                        PrivateDriverDataSize = sizeof(uint)
+                    };
+
+                    if (D3DKMTQueryAdapterInfo(ref query) == 0)
+                    {
+                        anyQueried = true;
+                        uint caps = unchecked((uint)Marshal.ReadInt32(capsPtr));
+                        if ((caps & 0x01u) != 0) anySupported = true;
+                        if ((caps & 0x02u) != 0) anyEnabled = true;
+                        if ((caps & 0x04u) != 0) anyEnabledByDefault = true;
+                    }
+                }
+
+                return new HagsRuntimeStatus(anyQueried, anySupported, anyEnabled, anyEnabledByDefault);
+            }
+            finally
+            {
+                for (int i = 0; i < openedCount; i++)
+                {
+                    try
+                    {
+                        IntPtr elemPtr = IntPtr.Add(adaptersPtr, i * itemSize);
+                        uint hAdapter = unchecked((uint)Marshal.ReadInt32(elemPtr));
+                        if (hAdapter != 0)
+                        {
+                            var close = new D3DKMT_CLOSEADAPTER { hAdapter = hAdapter };
+                            _ = D3DKMTCloseAdapter(ref close);
+                        }
+                    }
+                    catch { }
+                }
+
+                Marshal.FreeHGlobal(capsPtr);
+                Marshal.FreeHGlobal(adaptersPtr);
+            }
+        }
+        catch
+        {
+            return new HagsRuntimeStatus(false, false, false, false);
+        }
+    }
+
     public static HardwareSnapshot Probe()
     {
         var sw = Stopwatch.StartNew();
@@ -540,10 +698,12 @@ public static class HardwareProbe
 
     public static CpuRamStepResult ProbeStep1CpuRam()
     {
-        var (deviceLabel, isLaptop, isOnBattery, isEnergySaverOn) = DetectDevicePowerState();
+        byte[]? smbios = ReadRawSmbiosTable();
+        byte? chassisType = ParseSmbiosType3ChassisType(smbios);
+        var (deviceLabel, isLaptop, isOnBattery, isEnergySaverOn) = DetectDevicePowerState(chassisType);
         string cpuName = ReadCpuName();
         var topo = DetectCpuTopology();
-        var mem = ReadMemory();
+        var mem = ReadMemory(smbios);
 
         return new CpuRamStepResult(
             DeviceTypeLabel: deviceLabel,
@@ -562,12 +722,15 @@ public static class HardwareProbe
             Memory: mem,
             EfficiencyClassCount: topo.EfficiencyClassCount,
             IsOnBattery: isOnBattery,
-            IsEnergySaverOn: isEnergySaverOn);
+            IsEnergySaverOn: isEnergySaverOn,
+            SmbiosChassisType: chassisType);
     }
 
     public static GpuStepResult ProbeStep2Gpu()
     {
-        return ClassifyGpus(ReadGpuDevices());
+        var classified = ClassifyGpus(ReadGpuDevices());
+        var hagsRuntime = QueryWddm27HagsStatus();
+        return classified with { HagsRuntime = hagsRuntime };
     }
 
     private static readonly string[] VirtualGpuKeywords =
@@ -747,28 +910,78 @@ public static class HardwareProbe
             ActiveOverlayAcPowerScheme: s4.ActiveOverlayAcPowerScheme,
             IsTrimEnabled: s3.IsTrimEnabled,
             IsHpetForced: s4.IsHpetForced,
-            IsMpoDisabled: s4.IsMpoDisabled);
+            IsMpoDisabled: s4.IsMpoDisabled,
+            SmbiosChassisType: s1.SmbiosChassisType,
+            HagsRuntime: s2.HagsRuntime);
     }
 
-    private static (string Label, bool IsLaptop, bool IsOnBattery, bool IsEnergySaverOn) DetectDevicePowerState()
+    internal static ChassisCategory ClassifyChassisType(byte? chassisType)
+    {
+        if (!chassisType.HasValue) return ChassisCategory.Unknown;
+        return chassisType.Value switch
+        {
+            // Desktop / Workstation / All-in-One / Tower / Mini PC / Rack / Blade
+            3 or 4 or 5 or 6 or 7 or 13 or 15 or 16 or 17 or 23 or 24 or 34 or 35 or 36 => ChassisCategory.Desktop,
+            // Portable / Laptop / Notebook / Hand Held / Sub Notebook / Tablet / Convertible / Detachable
+            8 or 9 or 10 or 11 or 14 or 30 or 31 or 32 => ChassisCategory.Portable,
+            _ => ChassisCategory.Unknown
+        };
+    }
+
+    internal static (string Label, bool IsLaptop, bool IsOnBattery, bool IsEnergySaverOn) EvaluateDevicePowerState(
+        byte? chassisType,
+        bool powerStatusOk,
+        byte acLineStatus,
+        byte batteryFlag,
+        byte systemStatusFlag)
+    {
+        bool isOnBattery = powerStatusOk && acLineStatus == 0;
+        bool isEnergySaver = powerStatusOk && (systemStatusFlag & 1) != 0;
+        bool hasBattery = powerStatusOk && batteryFlag != 255 && (batteryFlag & 128) == 0;
+
+        ChassisCategory chassis = ClassifyChassisType(chassisType);
+        if (chassis == ChassisCategory.Desktop)
+        {
+            // Masaüstü şasi (SMBIOS Type 3) USB UPS pil bayrağını ezer
+            return ("Masaüstü", false, false, isEnergySaver);
+        }
+
+        if (chassis == ChassisCategory.Portable)
+        {
+            if (!hasBattery)
+                return ("Laptop (Prizde)", true, false, isEnergySaver);
+
+            string portableTag = isOnBattery
+                ? (isEnergySaver ? "Laptop (Pilde • Enerji Tasarrufu)" : "Laptop (Pilde)")
+                : "Laptop (Prizde)";
+            return (portableTag, true, isOnBattery, isEnergySaver);
+        }
+
+        if (!hasBattery)
+            return ("Masaüstü", false, false, isEnergySaver);
+
+        string powerTag = isOnBattery
+            ? (isEnergySaver ? "Laptop (Pilde • Enerji Tasarrufu)" : "Laptop (Pilde)")
+            : "Laptop (Prizde)";
+        return (powerTag, true, isOnBattery, isEnergySaver);
+    }
+
+    private static (string Label, bool IsLaptop, bool IsOnBattery, bool IsEnergySaverOn) DetectDevicePowerState(byte? chassisType = null)
     {
         try
         {
-            if (GetSystemPowerStatus(out var sps))
-            {
-                bool isOnBattery = sps.ACLineStatus == 0;
-                bool isEnergySaver = (sps.SystemStatusFlag & 1) != 0;
-                if (sps.BatteryFlag == 255) return ("Masaüstü", false, false, isEnergySaver);
-                bool noBattery = (sps.BatteryFlag & 128) != 0;
-                if (noBattery) return ("Masaüstü", false, false, isEnergySaver);
-                string powerTag = isOnBattery
-                    ? (isEnergySaver ? "Laptop (Pilde • Enerji Tasarrufu)" : "Laptop (Pilde)")
-                    : "Laptop (Prizde)";
-                return (powerTag, true, isOnBattery, isEnergySaver);
-            }
+            bool ok = GetSystemPowerStatus(out var sps);
+            return EvaluateDevicePowerState(
+                chassisType,
+                ok,
+                sps.ACLineStatus,
+                sps.BatteryFlag,
+                sps.SystemStatusFlag);
         }
-        catch { }
-        return ("Masaüstü", false, false, false);
+        catch
+        {
+            return EvaluateDevicePowerState(chassisType, false, 1, 128, 0);
+        }
     }
 
     private static string ReadCpuName()
@@ -783,7 +996,7 @@ public static class HardwareProbe
         return LocalizationService.IsEnglish ? "Unknown Processor" : "Bilinmeyen İşlemci";
     }
 
-    private static MemorySnapshot ReadMemory()
+    private static MemorySnapshot ReadMemory(byte[]? smbiosBuf = null)
     {
         double totalGb = 0;
         double usedGb = 0;
@@ -802,26 +1015,29 @@ public static class HardwareProbe
         }
         catch { }
 
-        var (populated, totalSlots, speed, installedGb, isLpddrOrSoldered) = ReadSmbiosType17();
+        byte[]? table = smbiosBuf ?? ReadRawSmbiosTable();
+        var (populated, totalSlots, speed, installedGb, isLpddrOrSoldered) = table is not null
+            ? ParseSmbiosType17Table(table)
+            : (0, 0, 0, 0.0, false);
         return new MemorySnapshot(totalGb, usedGb, pct, populated, totalSlots, speed, installedGb, isLpddrOrSoldered);
     }
 
-    private static (int PopulatedSlots, int TotalSlots, int SpeedMTs, double InstalledGb, bool IsLpddrOrSoldered) ReadSmbiosType17()
+    private static byte[]? ReadRawSmbiosTable()
     {
         try
         {
             uint size = GetSystemFirmwareTable(FIRMWARE_TABLE_RSMB, 0, IntPtr.Zero, 0);
-            if (size < 16 || size > 4 * 1024 * 1024) return (0, 0, 0, 0, false);
+            if (size < 16 || size > 4 * 1024 * 1024) return null;
 
             IntPtr ptr = Marshal.AllocHGlobal((int)size);
             try
             {
                 uint read = GetSystemFirmwareTable(FIRMWARE_TABLE_RSMB, 0, ptr, size);
-                if (read < 16 || read > size) return (0, 0, 0, 0, false);
+                if (read < 16 || read > size) return null;
 
                 byte[] buf = new byte[read];
                 Marshal.Copy(ptr, buf, 0, (int)read);
-                return ParseSmbiosType17Table(buf);
+                return buf;
             }
             finally
             {
@@ -830,8 +1046,32 @@ public static class HardwareProbe
         }
         catch
         {
-            return (0, 0, 0, 0, false);
+            return null;
         }
+    }
+
+    internal static byte? ParseSmbiosType3ChassisType(byte[]? buf)
+    {
+        if (buf is null || buf.Length < 14)
+            return null;
+
+        int ofs = 8; // RawSMBIOSData header = 8 bytes
+        while (ofs + 4 < buf.Length)
+        {
+            byte type = buf[ofs];
+            byte len = buf[ofs + 1];
+            if (len < 4 || ofs + len > buf.Length) break;
+
+            if (type == 3 && len >= 6 && ofs + 5 < buf.Length)
+                return (byte)(buf[ofs + 5] & 0x7F);
+
+            ofs += len;
+            while (ofs + 1 < buf.Length && !(buf[ofs] == 0 && buf[ofs + 1] == 0))
+                ofs++;
+            ofs += 2;
+        }
+
+        return null;
     }
 
     internal static (int PopulatedSlots, int TotalSlots, int SpeedMTs, double InstalledGb, bool IsLpddrOrSoldered) ParseSmbiosType17Table(byte[] buf)
@@ -1695,9 +1935,9 @@ public static class HardwareProbe
             {
                 string type = active.InterfaceType == NetworkInterfaceType.Ethernet ? "Ethernet" : "Wi-Fi";
                 string speed = active.SpeedBps >= 1_000_000_000
-                    ? $"{active.SpeedBps / 1_000_000_000.0:0.#} Gbps"
+                    ? $"{Strings.FormatDecimal(active.SpeedBps / 1_000_000_000.0, "0.#")} Gbps"
                     : active.SpeedBps >= 1_000_000
-                        ? $"{active.SpeedBps / 1_000_000.0:0.#} Mbps"
+                        ? $"{Strings.FormatDecimal(active.SpeedBps / 1_000_000.0, "0.#")} Mbps"
                         : (LocalizationService.IsEnglish ? "Active" : "Aktif");
                 string classSub = FindNetworkAdapterClassSubKey(active.Id);
                 return new NetworkSnapshot(true, type, active.Description, speed, active.Id, classSub, active.SpeedBps);
@@ -1912,7 +2152,8 @@ public static class HardwareProbe
 
                 list.Add(new DisplayDiagnostic(
                     dd.DeviceName, monFriendly, cur.dmPelsWidth, cur.dmPelsHeight,
-                    cur.dmDisplayFrequency, maxHz, isPrimary, isUnderclocked, isInternal));
+                    cur.dmDisplayFrequency, maxHz, isPrimary, isUnderclocked, isInternal,
+                    AdapterName: dd.DeviceString?.Trim() ?? string.Empty));
             }
         }
         catch { }
@@ -2079,6 +2320,14 @@ public static class HardwareProbe
                 Severity: "Warn",
                 Title: "Bellek hızı (XMP / EXPO) kontrolü",
                 Detail: $"Bellek hızı {hw.Memory.SpeedMTs} MT/s olarak okundu. BIOS üzerinden XMP/EXPO profili kontrol edilebilir."));
+        }
+        else if (!hw.IsLaptop && !hw.Memory.IsLpddrOrSoldered && hw.Memory.SpeedMTs == 4800)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "ram_ddr5_jedec_4800",
+                Severity: "Info",
+                Title: "DDR5 temel hız (4800 MT/s) — EXPO / XMP kontrolü",
+                Detail: "Masaüstü DDR5 belleği 4800 MT/s temel JEDEC hızında çalışıyor. Kiti 5600/6000 MT/s destekliyorsa BIOS üzerinden EXPO/XMP profilini kontrol edebilirsiniz."));
         }
 
         if (hw.Memory.UsedPercent >= 75)

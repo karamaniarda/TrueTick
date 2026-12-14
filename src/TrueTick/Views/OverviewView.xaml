@@ -135,18 +135,23 @@
                                                         FontSize="11.5"
                                                         Click="BtnFindingAction_Click"/>
                                             </StackPanel>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding IconGlyph}"
+                                            <Grid VerticalAlignment="Center">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding IconGlyph}"
                                                            FontFamily="{StaticResource IconFont}"
                                                            FontSize="13"
                                                            Foreground="{Binding IconColor}"
                                                            VerticalAlignment="Center"
                                                            Margin="0,0,9,0"/>
-                                                <StackPanel>
+                                                <StackPanel Grid.Column="1">
                                                     <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                                    <TextBox Text="{Binding Detail, Mode=OneWay}" Style="{StaticResource SelectableTextStyle}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,1,0,0"/>
+                                                    <TextBox Text="{Binding Detail, Mode=OneWay}" Style="{StaticResource SelectableTextStyle}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,1,0,0"/>
                                                 </StackPanel>
-                                            </StackPanel>
+                                            </Grid>
                                         </DockPanel>
                                     </Grid>
                                 </Border>

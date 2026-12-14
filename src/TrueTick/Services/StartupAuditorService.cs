@@ -219,15 +219,79 @@ public static class StartupAuditorService
         };
     }
 
-    public static (StartupCriticality Criticality, string? Reason) ClassifyCriticality(string? name, string? command)
+    public static string LocalizeScheduledTaskStatus(string? rawStatus)
     {
-        string haystack = $"{name ?? string.Empty} {command ?? string.Empty}".ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(rawStatus))
+            return "—";
+
+        string norm = rawStatus.Trim();
+        if (norm == "—")
+            return "—";
+
+        if (norm.Equals("Ready", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("Hazır", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("Hazir", StringComparison.OrdinalIgnoreCase))
+            return Strings.ScheduledTaskStatusReady;
+
+        if (norm.Equals("Running", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("Çalışıyor", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("Calisiyor", StringComparison.OrdinalIgnoreCase))
+            return Strings.ScheduledTaskStatusRunning;
+
+        if (norm.Equals("Disabled", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("Devre Dışı", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("Devre Disi", StringComparison.OrdinalIgnoreCase))
+            return Strings.ScheduledTaskStatusDisabled;
+
+        if (norm.Equals("Queued", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("Kuyruğa Alındı", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("Kuyruga Alindi", StringComparison.OrdinalIgnoreCase))
+            return Strings.ScheduledTaskStatusQueued;
+
+        if (norm.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+            || norm.Equals("Bilinmiyor", StringComparison.OrdinalIgnoreCase))
+            return Strings.ScheduledTaskStatusUnknown;
+
+        return norm;
+    }
+
+    public static (StartupCriticality Criticality, string? Reason) ClassifyCriticality(
+        string? name,
+        string? command,
+        string? userProfileOverride = null)
+    {
+        string normalizedCommand = NormalizeUserProfileInCommand(command, userProfileOverride);
+        string haystack = $"{name ?? string.Empty} {normalizedCommand}".ToLowerInvariant();
         foreach (var rule in CriticalRules)
         {
             if (haystack.Contains(rule.Token, StringComparison.Ordinal))
-                return (StartupCriticality.Critical, LocalizeCriticalReason(rule.Reason));
+                return (StartupCriticality.Critical, rule.Reason);
         }
         return (StartupCriticality.Normal, null);
+    }
+
+    internal static string NormalizeUserProfileInCommand(string? command, string? userProfileOverride = null)
+    {
+        if (string.IsNullOrWhiteSpace(command))
+            return string.Empty;
+
+        string profile = string.IsNullOrWhiteSpace(userProfileOverride)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            : userProfileOverride.Trim();
+
+        if (string.IsNullOrWhiteSpace(profile))
+            return command;
+
+        string trimmed = profile.TrimEnd('\\', '/');
+        if (trimmed.Length < 4)
+            return command;
+
+        string result = command.Replace(trimmed, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+        string slashVariant = trimmed.Replace('\\', '/');
+        if (!string.Equals(slashVariant, trimmed, StringComparison.OrdinalIgnoreCase))
+            result = result.Replace(slashVariant, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+
+        return result;
     }
 
     // ---- Read-only scan ----

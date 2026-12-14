@@ -137,7 +137,7 @@ public sealed class OptimizationEngine
             bool hasBackup = backedUpIds.Contains(st.Id)
                 || (string.Equals(st.Id, ModUsbPowerGuard, StringComparison.OrdinalIgnoreCase)
                     && backedUpIds.Contains("usb_selective_suspend"));
-            bool isDrifted = hasBackup && st.State == ModuleState.Improvable && st.Tier != ModuleTier.Maintenance;
+            bool isDrifted = EvaluateModuleDrift(st, hasBackup, _backupManager);
             bool hkcuLocked = crossAccount && mod.WritesHkcu;
 
             // Önce modülü aktif dile (TR/EN) yerelleştir; ardından farklı-hesap kilidini uygula ki
@@ -161,6 +161,130 @@ public sealed class OptimizationEngine
         }
 
         return results;
+    }
+
+    internal static bool EvaluateModuleDrift(
+        OptimizationModuleStatus st,
+        bool hasBackup,
+        BackupManager backupManager)
+    {
+        if (!hasBackup || st.State != ModuleState.Improvable || st.Tier == ModuleTier.Maintenance)
+            return false;
+
+        if (string.Equals(st.Id, ModAudioPureStereo, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(st.Id, ModNetRscFlowControl, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(st.Id, ModWin11AiWidgetsBrake, StringComparison.OrdinalIgnoreCase))
+        {
+            var consolidated = backupManager.BuildConsolidatedOldestForModule(st.Id, out _);
+            return EvaluateModuleDriftCore(
+                st,
+                hasBackup,
+                consolidated?.RegistryEntries,
+                consolidated?.ServiceEntries);
+        }
+
+        return true;
+    }
+
+    internal static bool EvaluateModuleDriftCore(
+        OptimizationModuleStatus st,
+        bool hasBackup,
+        IReadOnlyList<RegistryBackupEntry>? activeBackupRegEntries,
+        IReadOnlyList<ServiceStartTypeBackupEntry>? activeBackupServiceEntries = null,
+        Func<string, string, string, int?>? readRegDwordOverride = null,
+        Func<string, int?>? getServiceStartTypeOverride = null)
+    {
+        if (!hasBackup || st.State != ModuleState.Improvable || st.Tier == ModuleTier.Maintenance)
+            return false;
+
+        if (string.Equals(st.Id, ModAudioPureStereo, StringComparison.OrdinalIgnoreCase))
+        {
+            string? activeSubKey = ExtractRegistrySubKeyFromDiffRows(st.DiffRows, "DisableSysFx");
+            if (!string.IsNullOrWhiteSpace(activeSubKey) && activeBackupRegEntries is { Count: > 0 })
+            {
+                return activeBackupRegEntries.Any(e =>
+                    string.Equals(e.SubKey?.Trim('\\'), activeSubKey, StringComparison.OrdinalIgnoreCase));
+            }
+            return true;
+        }
+
+        if (string.Equals(st.Id, ModNetRscFlowControl, StringComparison.OrdinalIgnoreCase))
+        {
+            string? activeSubKey = ExtractRegistrySubKeyFromDiffRows(st.DiffRows, null);
+            if (!string.IsNullOrWhiteSpace(activeSubKey) && activeBackupRegEntries is { Count: > 0 })
+            {
+                return activeBackupRegEntries.Any(e =>
+                    string.Equals(e.SubKey?.Trim('\\'), activeSubKey, StringComparison.OrdinalIgnoreCase));
+            }
+            return true;
+        }
+
+        if (string.Equals(st.Id, ModWin11AiWidgetsBrake, StringComparison.OrdinalIgnoreCase))
+        {
+            bool hasAnyReg = activeBackupRegEntries is { Count: > 0 };
+            bool hasAnySvc = activeBackupServiceEntries is { Count: > 0 };
+            if (!hasAnyReg && !hasAnySvc)
+                return false;
+
+            var readDword = readRegDwordOverride ?? ModuleHelpers.ReadRegDword;
+            if (hasAnyReg)
+            {
+                foreach (var entry in activeBackupRegEntries!)
+                {
+                    int? expected = entry.ValueName switch
+                    {
+                        "DisableClickToDo" => 1,
+                        "DisableAIDataAnalysis" => 1,
+                        "AllowNewsAndInterests" => 0,
+                        "TaskbarDa" => 0,
+                        _ => null
+                    };
+                    if (!expected.HasValue || string.IsNullOrWhiteSpace(entry.SubKey))
+                        continue;
+
+                    int? live = readDword(entry.Hive, entry.SubKey, entry.ValueName);
+                    if (live != expected.Value)
+                        return true;
+                }
+            }
+
+            if (hasAnySvc)
+            {
+                var readSvc = getServiceStartTypeOverride ?? ServiceNative.GetServiceStartType;
+                foreach (var svc in activeBackupServiceEntries!)
+                {
+                    if (string.IsNullOrWhiteSpace(svc.ServiceName)) continue;
+                    int? liveStart = readSvc(svc.ServiceName);
+                    if (liveStart.HasValue && liveStart.Value < ServiceNative.StartTypeManual)
+                        return true;
+                }
+            }
+
+            // Yalnızca ACL/UCPD nedeniyle hiç yazılamamış anahtarlar eksikse sahte [DRIFT] üretme
+            return false;
+        }
+
+        return true;
+    }
+
+    private static string? ExtractRegistrySubKeyFromDiffRows(IReadOnlyList<SettingDiffRow> rows, string? preferredLabel)
+    {
+        if (rows is null || rows.Count == 0) return null;
+
+        SettingDiffRow? row = !string.IsNullOrWhiteSpace(preferredLabel)
+            ? rows.FirstOrDefault(r => string.Equals(r.Label, preferredLabel, StringComparison.OrdinalIgnoreCase))
+            : rows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.SourcePath)
+                && (r.SourcePath.StartsWith(@"HKLM\", StringComparison.OrdinalIgnoreCase)
+                    || r.SourcePath.StartsWith(@"HKCU\", StringComparison.OrdinalIgnoreCase)));
+
+        string? path = row?.SourcePath?.Trim();
+        if (string.IsNullOrWhiteSpace(path)) return null;
+
+        if (path.StartsWith(@"HKLM\", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(@"HKCU\", StringComparison.OrdinalIgnoreCase))
+            return path[5..].Trim('\\');
+
+        return null;
     }
 
     /// <summary>
@@ -495,7 +619,10 @@ public sealed class OptimizationEngine
     {
         "pro", "can", "amd", "user", "home", "core", "win", "gpu", "cpu", "ram", "ssd", "hdd",
         "admin", "administrator", "default", "public", "guest", "system", "local", "temp",
-        "intel", "nvidia", "radeon", "windows", "desktop", "laptop", "gaming", "power", "basic"
+        "intel", "nvidia", "radeon", "windows", "desktop", "laptop", "gaming", "power", "basic",
+        "lenovo", "asus", "dell", "acer", "razer", "omen", "legion", "msi", "gigabyte", "hp",
+        "predator", "rog", "tuf", "alienware", "corsair", "logitech", "steelseries",
+        "realtek", "nahimic", "dolby", "fxsound", "vantage", "armoury"
     };
 
     private static readonly Regex WindowsSidRegex = new(
@@ -647,11 +774,14 @@ public sealed class OptimizationEngine
                 "<USER>",
                 RegexOptions.IgnoreCase);
 
-            text = Regex.Replace(
-                text,
-                $@"(?<=\\){escUser}(?=\\)",
-                "<USER>",
-                RegexOptions.IgnoreCase);
+            if (!CommonTechnicalUserWords.Contains(candidate))
+            {
+                text = Regex.Replace(
+                    text,
+                    $@"(?<=\\){escUser}(?=\\)",
+                    "<USER>",
+                    RegexOptions.IgnoreCase);
+            }
 
             text = Regex.Replace(
                 text,
@@ -732,7 +862,7 @@ public sealed class OptimizationEngine
         var rebar = ProofSnapshotService.DetectPrimaryGpuReBar(hw);
         var timer = GameLabService.QueryTimerResolution();
         string timerSummary = timer.IsSupported
-            ? $"{timer.CurrentMs:0.###} ms ({timer.MaxMs:0.###}–{timer.MinMs:0.###} ms)"
+            ? $"{Strings.FormatDecimal(timer.CurrentMs, "0.###")} ms ({Strings.FormatDecimal(timer.MaxMs, "0.###")}–{Strings.FormatDecimal(timer.MinMs, "0.###")} ms)"
             : Strings.ProofUnavailable;
 
         string oemText = hw.OemSuites.Count > 0 ? string.Join(", ", hw.OemSuites) : (en ? "None" : "Yok");
@@ -760,9 +890,13 @@ public sealed class OptimizationEngine
         sb.AppendLine(en
             ? $"| Privilege | {EscapeMdCell(roleLabel)} |"
             : $"| Yetki | {EscapeMdCell(roleLabel)} |");
+        string chassisSuffix = hw.SmbiosChassisType.HasValue
+            ? $" • SMBIOS Type 3: 0x{hw.SmbiosChassisType.Value:X2} ({HardwareProbe.ClassifyChassisType(hw.SmbiosChassisType)})"
+            : string.Empty;
+        string localizedScheme = PowerNative.LocalizePowerSchemeName(hw.ActivePowerSchemeGuid, hw.ActivePowerSchemeName);
         sb.AppendLine(en
-            ? $"| Device & Power | {EscapeMdCell($"{ModuleLocalization.TranslateDeviceTypeLabel(hw.DeviceTypeLabel)} • Plan: {hw.ActivePowerSchemeName} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}")} |"
-            : $"| Cihaz & Güç | {EscapeMdCell($"{hw.DeviceTypeLabel} • Plan: {hw.ActivePowerSchemeName} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}")} |");
+            ? $"| Device & Power | {EscapeMdCell($"{ModuleLocalization.TranslateDeviceTypeLabel(hw.DeviceTypeLabel)}{chassisSuffix} • Plan: {localizedScheme} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}")} |"
+            : $"| Cihaz & Güç | {EscapeMdCell($"{hw.DeviceTypeLabel}{chassisSuffix} • Plan: {localizedScheme} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}")} |");
         sb.AppendLine(en
             ? $"| OS | {EscapeMdCell($"{hw.OsInfo.WindowsVersionLabel} • Uptime: {ModuleLocalization.TranslateUptime(hw.OsInfo.UptimeFormatted)}")} |"
             : $"| OS | {EscapeMdCell($"{hw.OsInfo.WindowsVersionLabel} • Çalışma Süresi: {hw.OsInfo.UptimeFormatted}")} |");
@@ -783,27 +917,34 @@ public sealed class OptimizationEngine
             ? $"- **Processor:** {hw.CpuName} ({hw.PhysicalCores}C / {hw.LogicalProcessors}T, {ModuleLocalization.TranslateTopologyLabel(hw.TopologyLabel)})"
             : $"- **İşlemci:** {hw.CpuName} ({hw.PhysicalCores}C / {hw.LogicalProcessors}T, {hw.TopologyLabel})");
         sb.AppendLine(en
-            ? $"- **Memory (RAM):** {ModuleLocalization.TranslateRamSummary(hw.Memory)} • Usage: {hw.Memory.UsedGb:0.#}/{hw.Memory.TotalGb:0.#} GB ({hw.Memory.UsedPercent}%) • {ModuleLocalization.TranslateRamSpeedSlots(hw.Memory)}"
-            : $"- **Bellek (RAM):** {hw.Memory.CapacityDisplay} • Kullanım: {hw.Memory.UsedGb:0.#}/{hw.Memory.TotalGb:0.#} GB (%{hw.Memory.UsedPercent}) • {hw.Memory.SpeedAndSlotSummary}");
+            ? $"- **Memory (RAM):** {ModuleLocalization.TranslateRamSummary(hw.Memory)} • Usage: {Strings.FormatDecimal(hw.Memory.UsedGb, "0.#")}/{Strings.FormatDecimal(hw.Memory.TotalGb, "0.#")} GB ({hw.Memory.UsedPercent}%) • {ModuleLocalization.TranslateRamSpeedSlots(hw.Memory)}"
+            : $"- **Bellek (RAM):** {hw.Memory.CapacityDisplay} • Kullanım: {Strings.FormatDecimal(hw.Memory.UsedGb, "0.#")}/{Strings.FormatDecimal(hw.Memory.TotalGb, "0.#")} GB (%{hw.Memory.UsedPercent}) • {hw.Memory.SpeedAndSlotSummary}");
         sb.AppendLine(en
             ? $"- **Graphics ({ModuleLocalization.TranslateTopologyLabel(hw.GpuTopologyBadge)}):**"
             : $"- **Ekran Kartları ({hw.GpuTopologyBadge}):**");
         foreach (var g in hw.GpuDevices)
         {
-            string vram = g.VramGb > 0 ? $" • {g.VramGb:0.#} GB VRAM" : "";
+            string vram = g.VramGb > 0 ? $" • {Strings.FormatDecimal(g.VramGb, "0.#")} GB VRAM" : "";
             string pcie = g.PcieCurrentLinkWidth > 0 && g.PcieMaxLinkWidth > 0
                 ? $" • PCIe x{g.PcieCurrentLinkWidth}/x{g.PcieMaxLinkWidth}" : "";
             sb.AppendLine($"  - {g.Summary}{vram}{pcie}");
         }
+        if (hw.HagsRuntime is { Queried: true } hagsRt)
+        {
+            sb.AppendLine(en
+                ? $"  - WDDM 2.7 HAGS Runtime: Supported={(hagsRt.HwSchSupported ? "Yes" : "No")}, Enabled={(hagsRt.HwSchEnabled ? "Yes" : "No")}, DefaultOn={(hagsRt.HwSchEnabledByDefault ? "Yes" : "No")}"
+                : $"  - WDDM 2.7 HAGS Durumu: Destek={(hagsRt.HwSchSupported ? "Evet" : "Hayır")}, Aktif={(hagsRt.HwSchEnabled ? "Evet" : "Hayır")}, VarsayılanAçık={(hagsRt.HwSchEnabledByDefault ? "Evet" : "Hayır")}");
+        }
+        string storageModel = ModuleLocalization.TranslateStorageModelName(hw.StorageC.ModelName);
         sb.AppendLine(en
-            ? $"- **Storage (C:):** {hw.StorageC.ModelName} ({hw.StorageC.InterfaceType}, SSD Confirmed: {(hw.StorageC.IsSsdConfirmed ? "Yes" : "No")}) • {hw.StorageC.FreeGb:0.#}/{hw.StorageC.TotalGb:0.#} GB free ({hw.StorageC.UsedPercent}% used)"
-            : $"- **Depolama (C:):** {hw.StorageC.ModelName} ({hw.StorageC.InterfaceType}, SSD Doğrulandı: {(hw.StorageC.IsSsdConfirmed ? "Evet" : "Hayır")}) • {hw.StorageC.FreeGb:0.#}/{hw.StorageC.TotalGb:0.#} GB boş (%{hw.StorageC.UsedPercent} dolu)");
+            ? $"- **Storage (C:):** {storageModel} ({hw.StorageC.InterfaceType}, SSD Confirmed: {(hw.StorageC.IsSsdConfirmed ? "Yes" : "No")}) • {Strings.FormatDecimal(hw.StorageC.FreeGb, "0.#")}/{Strings.FormatDecimal(hw.StorageC.TotalGb, "0.#")} GB free ({hw.StorageC.UsedPercent}% used)"
+            : $"- **Depolama (C:):** {storageModel} ({hw.StorageC.InterfaceType}, SSD Doğrulandı: {(hw.StorageC.IsSsdConfirmed ? "Evet" : "Hayır")}) • {Strings.FormatDecimal(hw.StorageC.FreeGb, "0.#")}/{Strings.FormatDecimal(hw.StorageC.TotalGb, "0.#")} GB boş (%{hw.StorageC.UsedPercent} dolu)");
         sb.AppendLine(en
-            ? $"- **Network:** {(hw.Network.IsConnected ? $"{hw.Network.ConnectionType} • {hw.Network.AdapterName} ({hw.Network.LinkSpeedLabel})" : "Disconnected")}"
-            : $"- **Ağ:** {(hw.Network.IsConnected ? $"{hw.Network.ConnectionType} • {hw.Network.AdapterName} ({hw.Network.LinkSpeedLabel})" : "Bağlı değil")}");
+            ? $"- **Network:** {(hw.Network.IsConnected ? $"{hw.Network.ConnectionType} • {hw.Network.AdapterName} ({ModuleLocalization.FormatNetworkLinkSpeed(hw.Network)})" : "Disconnected")}"
+            : $"- **Ağ:** {(hw.Network.IsConnected ? $"{hw.Network.ConnectionType} • {hw.Network.AdapterName} ({ModuleLocalization.FormatNetworkLinkSpeed(hw.Network)})" : "Bağlı değil")}");
         sb.AppendLine(en
-            ? $"- **Displays:** {(hw.Displays.Count > 0 ? string.Join(" | ", hw.Displays.Select(d => $"{d.FriendlyName} {d.ModeSummary} (Max {d.MaxSupportedHz} Hz)")) : "Unavailable")}"
-            : $"- **Ekranlar:** {(hw.Displays.Count > 0 ? string.Join(" | ", hw.Displays.Select(d => $"{d.FriendlyName} {d.ModeSummary} (Max {d.MaxSupportedHz} Hz)")) : "Okunamadı")}");
+            ? $"- **Displays:** {(hw.Displays.Count > 0 ? string.Join(" | ", hw.Displays.Select(d => $"{ModuleLocalization.TranslateDisplayFriendlyName(d.FriendlyName)} {d.ModeSummary} (Max {d.MaxSupportedHz} Hz)")) : "Unavailable")}"
+            : $"- **Ekranlar:** {(hw.Displays.Count > 0 ? string.Join(" | ", hw.Displays.Select(d => $"{ModuleLocalization.TranslateDisplayFriendlyName(d.FriendlyName)} {d.ModeSummary} (Max {d.MaxSupportedHz} Hz)")) : "Okunamadı")}");
         sb.AppendLine(en
             ? $"- **Startup Apps:** {hw.StartupAppCount} enabled"
             : $"- **Başlangıç Uygulamaları:** {hw.StartupAppCount} etkin");
@@ -835,7 +976,14 @@ public sealed class OptimizationEngine
             foreach (var m in modules.Where(x => x.Tier == tier))
             {
                 string driftTag = m.IsDrifted ? " [DRIFT]" : "";
-                string autoTag = tier == ModuleTier.Recommended && !m.AutoRecommended ? (en ? " [Manual]" : " [Manuel]") : "";
+                bool labelAlreadyManual = string.Equals(m.StateLabel, StateLabels.Manuel, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(m.StateLabel, Strings.StateManualLabel, StringComparison.OrdinalIgnoreCase);
+                string autoTag = tier == ModuleTier.Recommended
+                    && !m.AutoRecommended
+                    && !labelAlreadyManual
+                    && m.State != ModuleState.NotApplicable
+                    ? (en ? " [Manual]" : " [Manuel]")
+                    : "";
                 string lockTag = m.IsHkcuLocked ? (en ? " [HKCU Locked]" : " [HKCU Kilitli]") : "";
                 string statusCell = $"{m.StateLabel}{driftTag}{autoTag}{lockTag}";
                 string categoryCell = FormatReportCategoryCell(m.Category, tier, en);
@@ -1065,6 +1213,7 @@ public sealed class OptimizationEngine
         ModWinGamePrioNet
             or ModGpuPresentationHygiene
             or ModEthernetEeeGuard
+            or ModAudioPureStereo
             or ModGlobalTimerRes
             or ModNvidiaFvSvc
             or ModNetRscFlowControl

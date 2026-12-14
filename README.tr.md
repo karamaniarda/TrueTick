@@ -11,7 +11,7 @@ TrueTick, Windows 11 (`x64`) sistemlerde donanım topolojisini Win32 API'leriyle
 
 Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya sisteminiz zaten sağlıklıysa bunu açıkça *"Gerekmez"* olarak işaretler ve dokunmaz. Her modül uygulamadan önce düz özetini, dürüst yan etkisini (`Tradeoff`) ve kesin `Mevcut → Hedef` Kayıt Defteri, Servis veya PowerCfg yolunu gösterir.
 
-**[TrueTick.exe İndir (`v1.2.2`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.2/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.2) · [Değişiklik Günlüğü (`v1.2.2`)](CHANGELOG.md)
+**[TrueTick.exe İndir (`v1.2.3`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.3/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.3) · [Değişiklik Günlüğü (`v1.2.3`)](CHANGELOG.tr.md)
 
 ![TrueTick Modül Detayı — uygulamadan önce düz özet, yan etki ve kesin Mevcut-Hedef teknik yolu](docs/screenshots/detail.png)
 
@@ -27,8 +27,8 @@ Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya s
 
 ## Neden Yönetici Yetkisi?
 
-* **Varsayılan olarak salt-okunur:** TrueTick UAC zorlamadan standart kullanıcı yetkisiyle açılır. Donanım taraması, Oyuna Hazır mı kontrolü, PCIe MSI Mode teşhisi ve anonim rapor dışa aktarımı yönetici yetkisi gerektirmez.
-* **Yalnızca yazma anında yükseltme:** Yönetici yetkisi yalnızca siz açıkça sistem düzeyinde ayar uygularken, Windows servisi veya başlangıç kaydı düzenlerken, `DISM`/`SFC` çalıştırırken veya makine düzeyi yedek geri yüklerken (`HKLM`, Service Control Manager, `powrprof.dll`) istenir.
+* **Varsayılan olarak salt-okunur:** TrueTick UAC zorlamadan standart kullanıcı yetkisiyle açılır (ilk açılışta Türkçe Windows sistemlerde Türkçe, diğer tüm sistemlerde İngilizce başlar; üst çubuktan anlık TR ↔ EN geçişi yapılır). Donanım taraması, Oyuna Hazır mı kontrolü, PCIe MSI Mode teşhisi ve anonim rapor dışa aktarımı yönetici yetkisi gerektirmez.
+* **Yalnızca yazma anında yükseltme:** Yönetici yetkisi yalnızca siz açıkça sistem düzeyinde ayar uygularken, Windows servisi veya başlangıç kaydı düzenlerken, `DISM`/`SFC` çalıştırırken veya makine düzeyi yedek geri yüklerken (`HKLM`, Service Control Manager, `powrprof.dll`) temalı UAC yeniden başlatma onay penceresiyle istenir.
 * **Farklı-hesap güvenlik kilidi:** Oturum açmış kullanıcıdan farklı bir yönetici hesabıyla yükseltme yapıldığında, yanlış kullanıcı profiline yazmamak için tüm `HKCU` ve kullanıcı profili değişiklikleri otomatik kilitlenir.
 * **En az yetkili ses yazımı:** Ses ayarı (`DisableSysFx`), `TrustedInstaller` ACL sahipliğini değiştirmeden `SeBackupPrivilege` / `SeRestorePrivilege` ile uygulanır.
 
@@ -37,7 +37,7 @@ Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya s
 ## TrueTick Ne Yapmaz?
 
 * **Arka plan servisi veya başlangıç ajanı bırakmaz:** Aç, uygula, kapat. Pencere kapandığında çalışan daemon, Windows servisi, zamanlanmış görev veya başlangıç kaydı kalmaz; drift (sürüklenme) kontrolü yalnızca siz uygulamayı açtığınızda yapılır.
-* **İnternete ağ trafiği ve telemetri yoktur:** Makinenizden dış ağa veri çıkmaz; tek ağ işlemi Oyun Laboratuvarı'ndaki isteğe bağlı, kullanıcı tetiklemeli yerel modem ICMP pingidir. Dışa aktarılan Markdown/metin raporları (`TT_YYMMDD_HHmm_LXXXX.md` / `.txt`) yerelde kalır, tek yönlü SHA-256 anonim donanım kodu kullanır ve `%USERPROFILE%`, kullanıcı adları, 8.3 kısa yollar, Windows/AzureAD SID dizeleri (`<SID>`), bilgisayar adı ve yerel/genel IPv4/IPv6 adreslerini (`<GATEWAY>` / `<IP>`) maskeler.
+* **İnternete ağ trafiği ve telemetri yoktur:** Makinenizden dış ağa veri çıkmaz; tek ağ işlemi Oyun Laboratuvarı'ndaki isteğe bağlı, kullanıcı tetiklemeli yerel modem ICMP pingidir. Dışa aktarılan Markdown/metin raporları (laptoplarda `TT_YYMMDD_HHmm_LXXXX.md`, masaüstlerinde `DXXXX` öneki veya `.txt`) yerelde kalır, tek yönlü SHA-256 anonim donanım kodu kullanır ve `%USERPROFILE%`, kullanıcı adları (OEM marka yollarını koruyarak), 8.3 kısa yollar, Windows/AzureAD SID dizeleri (`<SID>`), bilgisayar adı ve yerel/genel IPv4/IPv6 adreslerini (`<GATEWAY>` / `<IP>`) maskeler.
 * **Anti-cheat veya süreç teması yoktur:** `OpenProcess` çağırmaz, çekirdek sürücüsü yüklemez, DLL enjeksiyonu yapmaz, üçüncü parti süreçleri öldürmez (`Process.Kill`) ve `HVCI`/`VBS` güvenlik sınırlarını zayıflatmaz.
 * **Oyun dosyalarına ve önbelleklere dokunmaz:** Oyun `.ini`/`.cfg` dosyalarını düzenlemez, GPU shader önbelleklerini (`DXCache`/`D3DSCache`) silmez ve PCI ses denetleyicilerine `MSISupported=1` yazmaz.
 * **Mevcut sıkı kullanıcı tercihini gevşetmez:** Daha sıkı ayarlanmış kayıtlar (ör. `AllowTelemetry = 0` veya zaten `Devre Dışı` olan bir servis) asla gevşetilmez.
@@ -46,7 +46,7 @@ Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya s
 
 ## Geri Alınabilirlik
 
-Geri alınabilir her sistem yazma işleminden önce `%LOCALAPPDATA%\TrueTick\Backups\` altında atomik JSON yedeği alınır; tüm Kayıt Defteri türleri (`DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`) ile `PowerCfg`, `ServiceStartType`, `ScheduledTask`, `JsonFile` ve `DisplayMode` (`DisplayModeEntries`) kayıtları saklanır. Tekil geri alma ve `RestoreAll`, aktif güç planınızı korur ve geri yüklenen kayıtları arşive ayırır. *(İstisna: isteğe bağlı `safe_temp_cleanup` bakım aracı `%LOCALAPPDATA%\Temp` ve `CrashDumps` içindeki kilitli olmayan dosyaları yedek almadan kalıcı siler.)*
+Geri alınabilir her sistem yazma işleminden önce `%LOCALAPPDATA%\TrueTick\Backups\` altında atomik JSON yedeği alınır; tüm Kayıt Defteri türleri (`DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`) ile `PowerCfg`, `ServiceStartType`, `ScheduledTask`, `JsonFile` ve `DisplayMode` (`DisplayModeEntries`) kayıtları saklanır. Tekil geri alımlar aktif yedekleri eskiden yeniye anahtar bazında birleştirerek gerçek ilk durumu geri yükler; `RestoreAll` aktif güç planınızı korur ve geri yüklenen kayıtları arşive ayırır. *(İstisna: isteğe bağlı `safe_temp_cleanup` bakım aracı `%LOCALAPPDATA%\Temp` ve `CrashDumps` içindeki kilitli olmayan dosyaları yedek almadan kalıcı siler. Not: resmi `HKLM` politikası kullanan isteğe bağlı modüller — `win_telemetry_edge_guard` ve `win11_ai_widgets_brake` — etkinken Windows Ayarları veya Edge üzerinde "Kuruluşunuz tarafından yönetiliyor" (`Managed by your organization`) bandı görünebilir; modül geri alındığında bu politikalar silinir ve bant kalkar.)*
 
 ---
 
@@ -62,38 +62,38 @@ TrueTick, 20 donanım farkındalıklı modülü üç katmanda toplar; bunlara is
 <summary>20 modül ve donanım denetim kurallarının tam dökümü</summary>
 
 ### Donanım Denetim Kuralları (Win32 P/Invoke)
-Sistem durumunu doğrudan `powrprof.dll`, `cfgmgr32.dll`, `IOCTL_STORAGE_QUERY_PROPERTY`, `QueryDisplayConfig`, `GetSystemCpuSetInformation` ve SMBIOS Type 17 üzerinden okur:
+Sistem durumunu doğrudan `powrprof.dll`, `gdi32.dll` (`D3DKMTQueryAdapterInfo`), `cfgmgr32.dll`, `IOCTL_STORAGE_QUERY_PROPERTY`, `QueryDisplayConfig`, `GetSystemCpuSetInformation` ve SMBIOS Type 3 / Type 17 üzerinden okur:
 
-* Hibrit CPU topolojisi (`P/E` ve 3+ katmanlı mimariler) ve Windows 11 `ActiveOverlayAcPowerScheme` verimlilik kilidi tespiti
-* Bellek kullanımı, kurulu kapasite, dolu yuvalar ve `MT/s` hızı (Tek Kanal RAM, `>= %75` boşta kullanım ve `16 GB` APU/UMA baskısı uyarıları)
-* Fiziksel GPU'lar, sürücü sürüm/tarihleri, VRAM kapasitesi (`>= 6 GB` HAGS eşiği), AMD `8050S`/`8060S`/`R7` APU iGPU tanıma ve `cfgmgr32.dll` PCIe hat genişliği düşüşü (masaüstü `< MaxLinkWidth`; laptoplar normal `x8`'i yok sayar, `<= x4` uyarır)
+* Hibrit CPU topolojisi (`P/E` ve 3+ katmanlı mimariler) ve Windows 11 `ActiveOverlayAcPowerScheme` verimlilik kilidi / En İyi Performans (`ded574b5`) tespiti
+* Bellek kullanımı, kurulu kapasite, dolu yuvalar ve `MT/s` hızı (LPDDR/lehimli hariç Tek Kanal RAM, `<= 2400 MT/s` temel DDR4, masaüstü DDR5 `4800 MT/s` EXPO/XMP `[Info]`, `>= %75` boşta kullanım ve `16 GB` APU/UMA baskısı uyarıları)
+* Fiziksel GPU'lar, sürücü sürüm/tarihleri, VRAM kapasitesi (`>= 6 GB` HAGS eşiği), canlı WDDM 2.7 HAGS durumu (`HwSchSupported`/`HwSchEnabled`), AMD `8050S`/`8060S`/`R7` APU iGPU tanıma, `cfgmgr32.dll` PCIe hat genişliği düşüşü (masaüstü `< MaxLinkWidth`; laptoplar normal `x8`'i yok sayar, `<= x4` uyarır) ve ReBAR BAR boyutu okuması
 * Doğrudan `\\.\C:` `IOCTL_STORAGE_QUERY_PROPERTY` NVMe/SSD doğrulaması, TRIM (`DisableDeleteNotification`) ve zorlanmış HPET (`useplatformclock`) kontrolleri
-* Güç kaynağı (`AC`/Pil ve Enerji Tasarrufu) farkındalığı, `eDP`/`LVDS` dahili panel etiketleme, MPO farkındalıklı karma-Hz çoklu monitör bilgisi, `> 5 gün` çalışma süresi Hızlı Başlatma uyarısı ve VPN/sanal bağdaştırıcıları (`WireGuard`, `TAP`, `Radmin`, `Tailscale`, `ZeroTier`, `VMware`, `VirtualBox`, `Npcap`, `vEthernet`) eleyen Varsayılan Ağ Geçidi seçimi
+* SMBIOS Type 3 kasa türü ayrımı (USB UPS bağlı masaüstülerinin yanlışlıkla dizüstü sayılmasını önler), güç kaynağı (`AC`/Pil ve Enerji Tasarrufu) farkındalığı, `eDP`/`LVDS` dahili panel etiketleme, MPO farkındalıklı karma-Hz çoklu monitör bilgisi, `> 5 gün` çalışma süresi Hızlı Başlatma uyarısı ve VPN/sanal bağdaştırıcıları (`WireGuard`, `TAP`, `Radmin`, `Tailscale`, `ZeroTier`, `VMware`, `VirtualBox`, `Npcap`, `vEthernet`) eleyen Varsayılan Ağ Geçidi seçimi
 
 ### Önerilen (10 Modül — 5×2)
-1. `win_game_prio_net` — `Win32PrioritySeparation=38`, `SystemResponsiveness=10`, `NetworkThrottlingIndex=10` ve tam MMCSS `Tasks\Games` (`GPU Priority=8`, `Priority=6`, `Scheduling/SFIO=High`, `Latency Sensitive="True"`).
-2. `mouse_raw_precision` — İşaretçi hassasiyetini artır ayarını (`0/0/0`) kapatır ve `SystemParametersInfoW(SPI_SETMOUSE)` ile anında uygular.
+1. `win_game_prio_net` — `Win32PrioritySeparation=38`, `SystemResponsiveness=10`, Windows varsayılan `NetworkThrottlingIndex=10` korunur ve MMCSS `Tasks\Games` (`GPU Priority=8`, `Priority=6`, `Scheduling/SFIO=High`) ayarlanır.
+2. `mouse_raw_precision` — İşaretçi hassasiyetini artır ayarını (`0/0/0`) kapatır ve `SystemParametersInfoW(SPI_SETMOUSE)` ile anında uygular (yedek geri yükleme dahil); modern oyunların çoğunun Raw Input (`WM_INPUT`) kullandığını açıkça belirtir.
 3. `nvme_apst_latency` — AC NVMe Idle/Primary/Secondary gecikme toleransını `powrprof.dll` ile `0 ms` yapar.
 4. `usb_power_guard` — AC USB Seçmeli Askıya Alma ve USB 3 Bağlantı Güç Yönetimini (`d4e98f31-...`) kapatır.
 5. `hybrid_cpu_epp` — Hibrit CPU'lar: `PERFEPP=%60`, `PERFEPP1=%20`, yalnızca Class 1 P-Core `LATENCYHINTEPP1=%0` ve `LATENCYHINTPERF1=%100` + `ActiveOverlayAcPowerScheme` Dengeli hizalaması (3+ katmanlı CPU'larda manuel).
-6. `gpu_presentation_hygiene` — `HwSchMode=2` (HAGS — yalnızca `>= 6 GB VRAM` dGPU'da otomatik önerilir, yeniden başlatma gerekir), genel FSO etkin (`GameDVR_FSEBehaviorMode=0` ve `GameDVR_HonorUserFSEBehaviorMode=0`) ve gerçek AMD dGPU/laptop GPU'da `EnableUlps=0`; NVIDIA ShadowPlay / Instant Replay (`DwmDvrEnabledV1`) tercihine dokunulmaz.
+6. `gpu_presentation_hygiene` — Canlı WDDM 2.7 HAGS durumunu doğrular (varsayılan açık RTX sistemlerde yanlış pozitif üretmez), gerektiğinde `HwSchMode=2` uygular (NVIDIA DLSS Frame Generation için gereklidir; yalnızca `>= 6 GB VRAM` dGPU'da otomatik önerilir, kullanıcı `HwSchMode=1` ile açıkça kapattıysa manuel bırakılır, yeniden başlatma gerekir), genel FSO etkin (`GameDVR_FSEBehaviorMode=0` ve `GameDVR_HonorUserFSEBehaviorMode=0`) ve gerçek AMD dGPU/laptop GPU'da `EnableUlps=0`; NVIDIA ShadowPlay / Instant Replay (`DwmDvrEnabledV1`) tercihine dokunulmaz.
 7. `game_mode_dvr` — `AutoGameModeEnabled=1`, `AppCaptureEnabled=0`, `GameDVR_Enabled=0` (yalnızca HKCU; Dual-CCD Ryzen `7900X3D`/`7950X3D`/`9900X3D`/`9950X3D` işlemcilerde otomatik hariç).
-8. `hybrid_gpu_routing` — Jeton-korumalı `GpuPreference=1;` (`AutoHDREnable`/`SwapEffectUpgradeEnable` korunur), ölü `Discord\app-*` ve `Opera GX\*` yollarının otomatik temizliği ve Spotify kapalıyken `prefs` donanım hızlandırma onarımı.
+8. `hybrid_gpu_routing` — Jeton-korumalı `GpuPreference=1;` (`AutoHDREnable`/`SwapEffectUpgradeEnable` korunur), ölü `Discord\app-*` ve `Opera GX\*` yollarının otomatik temizliği ve Spotify kapalıyken `prefs` donanım hızlandırma onarımı (masaüstülerde ve birincil ekranı doğrudan dGPU'ya bağlı laptoplarda manuel bırakılır).
 9. `ethernet_eee_guard` — Aktif fiziksel Ethernet üzerinde `*EEE`, `AdvancedEEE`, `PowerSavingMode`, `EnableGreenEthernet`, `GigaLite`, `EEELinkAdvertisement`, `ULPMode` ve `ReduceSpeedOnPowerDown` kapatılır.
-10. `audio_pure_stereo` — Varsayılan ses çıkışında `DisableSysFx=1` (G HUB, Sonar, Synapse, Nahimic, Dolby Access, Equalizer APO, Realtek/DTS, Waves MaxxAudio veya FXSound algılanırsa otomatik hariç).
+10. `audio_pure_stereo` — Varsayılan ses çıkışında `DisableSysFx=1` (üçüncü parti ses/EQ yazılımları veya laptop dahili hoparlörü algılanırsa otomatik hariç; yeniden başlatma veya Windows Ses servisi yenilemesi gerekir).
 
 ### İsteğe Bağlı / Uzman (8 Modül — 4×2, Asla Otomatik Uygulanmaz)
-11. `win_telemetry_edge_guard` — SKU uyumlu `AllowTelemetry` (`Home/Pro=1`, `Enterprise/Edu=0`), `DODownloadMode=0`, Edge `StartupBoostEnabled=0` ve `BackgroundModeEnabled=0`.
-12. `global_timer_res` — `GlobalTimerResolutionRequests = 1` (yeniden başlatma gerekir; laptop boşta güç notu).
+11. `win_telemetry_edge_guard` — SKU uyumlu `AllowTelemetry` (`Home/Pro=1`, `Enterprise/Edu=0`), `DODownloadMode=0`, Edge `StartupBoostEnabled=0` ve `BackgroundModeEnabled=0`. Resmi `HKLM` politikaları geri alınana kadar Windows Ayarları/Edge'de "Kuruluşunuz tarafından yönetiliyor" bandı gösterebilir.
+12. `global_timer_res` — Windows 11'de `GlobalTimerResolutionRequests = 1` (Windows 10'da `Gerekmez`; yeniden başlatma gerekir; laptop boşta güç notu).
 13. `nvidia_fvsvc_dgpu_sleep` — NVIDIA hibrit laptoplarda `FvSvc` servisini devre dışı bırakır ve durdurur (çalışan `NVIDIA Overlay` sürecini zorla kapatmaz; Instant Replay korunur).
 14. `net_rsc_flowcontrol` — Aktif Wi-Fi/Ethernet üzerinde `*RscIPv4`/`*RscIPv6` kapatır.
-15. `win11_ai_widgets_brake` — Resmi `HKLM` politikaları `DisableClickToDo=1`, `DisableAIDataAnalysis=1`, birincil Widgets politikası `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests=0`, en-iyi-çaba `HKCU\...\TaskbarDa=0` (ACL/UCPD veya farklı-hesap yükseltmede drift üretmeden atlanır) ve `WSAIFabricSvc=Elle` (`Devre Dışı` korunur).
+15. `win11_ai_widgets_brake` — Resmi `HKLM` politikaları `DisableClickToDo=1`, `DisableAIDataAnalysis=1`, birincil Widgets politikası `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests=0`, en-iyi-çaba `HKCU\...\TaskbarDa=0` (ACL/UCPD veya farklı-hesap yükseltmede drift üretmeden atlanır) ve `WSAIFabricSvc=Elle` (`Devre Dışı` korunur). Geri alınana kadar Windows Ayarları'nda "Kuruluşunuz tarafından yönetiliyor" bandı gösterebilir.
 16. `dwm_mpo_toggle` — `OverlayTestMode = 5` (karma-Hz kurulumlar için MPO anahtarı).
-17. `desktop_core_parking_off` — AC `CPMINCORES=%100`, `CPMINCORES1=%100`, `PCIe ASPM=0` (laptop ısı/fan uyarısı).
+17. `desktop_core_parking_off` — AC `CPMINCORES=%100`, `CPMINCORES1=%100`, `PCIe ASPM=0` (laptop ısı/fan uyarısı; Dual-CCD Ryzen `7900X3D`/`7950X3D`/`9900X3D`/`9950X3D` işlemcilerde 3D V-Cache çekirdek parkını korumak için otomatik `Gerekmez` olur).
 18. `os_services_faststartup` — `HiberbootEnabled=0`, `NtfsDisableLastAccessUpdate`, `DiagTrack`/`WerSvc`/`InventorySvc` ve yalnızca `IOCTL_STORAGE_QUERY_PROPERTY` SSD doğruladığında `SysMain`.
 
 ### Bakım (2 Modül — Asla Otomatik Uygulanmaz)
-19. `broken_tweak_repair` — `IoPageLockLimit=1`, `<100` fare/klavye kuyruk boyutları ve eski `GameDVR_DXGIHonorFSEWindowsCompatible=1` kayıtlarını yedekli onarır.
+19. `broken_tweak_repair` — Eski/etkisiz `IoPageLockLimit=1` kaydını temizler, `<100` fare/klavye kuyruk boyutlarını, `NetworkThrottlingIndex=0xFFFFFFFF → 10` ve eski `GameDVR_DXGIHonorFSEWindowsCompatible=1` kayıtlarını yedekli onarır.
 20. `safe_temp_cleanup` — `%LOCALAPPDATA%\Temp` ve `%LOCALAPPDATA%\CrashDumps` içindeki kilitli olmayan dosyaları kalıcı siler (geri alınmayan bakım aracı); `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, aktif NVIDIA geçici kayıt/Highlights klasörleri, symlink/junction (`ReparsePoint`) noktaları ve kilitli dosyaları kesinlikle hariç tutar.
 
 </details>
@@ -119,11 +119,11 @@ Arayüzden gizlilik temiz `.truetick.json` profilleri dışa/içe aktarabilir (y
 Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
 
 ```powershell
-# Çözümü derle (0 hata, 0 uyarı) ve 83 deterministik testi çalıştır
+# Çözümü derle (0 hata, 0 uyarı) ve 99 deterministik testi çalıştır
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
-dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.2_Portable
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.3_Portable
 ```
 
 ---

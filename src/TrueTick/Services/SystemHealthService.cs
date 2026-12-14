@@ -542,7 +542,7 @@ public sealed class SystemHealthService
             int lastLoggedPct = -1;
             var res = await _runner.RunAsync(
                 ResolveSystemToolPath("dism.exe"),
-                "/Online /Cleanup-Image /CheckHealth",
+                "/Online /Cleanup-Image /CheckHealth /English",
                 pct =>
                 {
                     if (pct > lastLoggedPct && (pct == 100 || pct - lastLoggedPct >= 20))
@@ -868,7 +868,7 @@ public sealed class SystemHealthService
             int lastDismLogged = -1;
             var dismRes = await _runner.RunAsync(
                 ResolveSystemToolPath("dism.exe"),
-                "/Online /Cleanup-Image /RestoreHealth",
+                "/Online /Cleanup-Image /RestoreHealth /English",
                 pct =>
                 {
                     int clamped = Math.Clamp(pct, 0, 100);

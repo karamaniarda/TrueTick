@@ -525,7 +525,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task RunExclusiveMutationAsync(string busyKey, bool isRevert, Func<Task> action, string refreshTrigger)
+    private async Task RunExclusiveMutationAsync(
+        string busyKey,
+        bool isRevert,
+        Func<Task<bool>> action,
+        string refreshTrigger)
     {
         if (!await _opLock.WaitAsync(0))
         {
@@ -533,17 +537,19 @@ public partial class MainWindow : Window
             return;
         }
 
+        bool shouldRefresh = true;
         try
         {
             _session.SetBusy(busyKey, isRevert);
-            await action();
+            shouldRefresh = await action();
         }
         finally
         {
             _session.SetBusy(null, isRevert: false);
             try
             {
-                await RunFullRefreshCoreAsync(refreshTrigger, recomputeSortOrder: false);
+                if (shouldRefresh)
+                    await RunFullRefreshCoreAsync(refreshTrigger, recomputeSortOrder: false);
             }
             finally
             {
@@ -552,7 +558,47 @@ public partial class MainWindow : Window
         }
     }
 
+    private Task RunExclusiveMutationAsync(string busyKey, bool isRevert, Func<Task> action, string refreshTrigger)
+        => RunExclusiveMutationAsync(busyKey, isRevert, async () =>
+        {
+            await action();
+            return true;
+        }, refreshTrigger);
+
+    private bool TryPromptAdminRestartIfNeeded(bool actionRequiresAdmin, string actionName)
+    {
+        if (!NeedsAdminElevationPrompt(actionRequiresAdmin, OptimizationEngine.IsAdministrator()))
+            return false;
+
+        PromptAdminRestartDialog(actionName);
+        return true;
+    }
+
+    private void PromptAdminRestartDialog(string actionName)
+    {
+        bool confirmed = ThemedDialog.ShowConfirm(
+            this,
+            Strings.UacRestartDialogTitle,
+            Strings.UacRestartDialogBodyFormat(actionName),
+            confirmText: Strings.UacRestartConfirmButton,
+            cancelText: Strings.UacRestartCancelButton);
+
+        if (!confirmed)
+        {
+            ShowToast(Strings.UacRestartCancelledToast, isError: false);
+            return;
+        }
+
+        if (OptimizationEngine.RestartAsAdministrator())
+            Application.Current.Shutdown();
+        else
+            ShowToast(Strings.AdminElevationDeclined, isError: true);
+    }
+
     // ---- Test-visible pure static helpers ----
+
+    internal static bool NeedsAdminElevationPrompt(bool actionRequiresAdmin, bool isAdministrator)
+        => actionRequiresAdmin && !isAdministrator;
 
     internal static (int Ready, int Total) CalculateSafeBaselineProgress(IReadOnlyList<OptimizationModuleStatus> mods) =>
         OptimizationEngine.CalculateSafeBaselineProgress(mods);
@@ -592,23 +638,38 @@ public partial class MainWindow : Window
         var hw = _session.Hardware;
         if (hw is null) return;
 
+        string actionName = _session.TryGetModule(moduleId, out var preMod) && preMod is not null ? preMod.Title : moduleId;
+        if (TryPromptAdminRestartIfNeeded(preMod?.RequiresAdmin == true, actionName))
+            return;
+
         bool succeeded = false;
+        string? elevationAction = null;
         await RunExclusiveMutationAsync(moduleId, isRevert: false, async () =>
         {
             var sw = Stopwatch.StartNew();
             OperationResult res = await Task.Run(() => _session.Engine.Apply(moduleId, hw));
             sw.Stop();
 
+            if (res.RequiresElevation)
+            {
+                elevationAction = actionName;
+                return false;
+            }
+
             if (!string.IsNullOrWhiteSpace(res.RestorePointNote))
                 AppendLog(Strings.LogRestorePointNoteFormat(res.RestorePointNote));
             AppendLog(Strings.LogApplyModuleFormat(moduleId, sw.ElapsedMilliseconds, res.Message));
-            _session.RecordAppliedAction(
-                _session.TryGetModule(moduleId, out var modSt) && modSt is not null ? modSt.Title : moduleId,
-                res.Message,
-                res.Success);
+            _session.RecordAppliedAction(actionName, res.Message, res.Success);
             HandleOperationFeedback(res);
             succeeded = res.Success;
+            return true;
         }, Strings.LogTriggerVerifyRead);
+
+        if (elevationAction is not null)
+        {
+            PromptAdminRestartDialog(elevationAction);
+            return;
+        }
 
         if (succeeded)
         {
@@ -624,21 +685,38 @@ public partial class MainWindow : Window
         var hw = _session.Hardware;
         if (hw is null) return;
 
+        string actionName = _session.TryGetModule(moduleId, out var preMod) && preMod is not null ? preMod.Title : moduleId;
+        bool needsAdmin = preMod?.RequiresAdmin == true
+            || _session.BackupManager.BuildConsolidatedOldestForModule(moduleId, out _)?.RequiresAdmin == true;
+        if (TryPromptAdminRestartIfNeeded(needsAdmin, actionName))
+            return;
+
         bool succeeded = false;
+        string? elevationAction = null;
         await RunExclusiveMutationAsync(moduleId, isRevert: true, async () =>
         {
             var sw = Stopwatch.StartNew();
             OperationResult res = await Task.Run(() => _session.Engine.Revert(moduleId, hw));
             sw.Stop();
 
+            if (res.RequiresElevation)
+            {
+                elevationAction = actionName;
+                return false;
+            }
+
             AppendLog(Strings.LogRevertModuleFormat(moduleId, sw.ElapsedMilliseconds, res.Message));
-            _session.RecordRevertedAction(
-                _session.TryGetModule(moduleId, out var modSt) && modSt is not null ? modSt.Title : moduleId,
-                res.Message,
-                res.Success);
+            _session.RecordRevertedAction(actionName, res.Message, res.Success);
             HandleOperationFeedback(res);
             succeeded = res.Success;
+            return true;
         }, Strings.LogTriggerVerifyRead);
+
+        if (elevationAction is not null)
+        {
+            PromptAdminRestartDialog(elevationAction);
+            return;
+        }
 
         if (succeeded && _session.PendingReboot)
             ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
@@ -649,18 +727,28 @@ public partial class MainWindow : Window
         var hw = _session.Hardware;
         if (hw is null) return;
 
-        var pendingIds = _session.Modules
+        var pendingMods = _session.Modules
             .Where(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && m.State == ModuleState.Improvable)
-            .Select(m => m.Id)
             .ToList();
+        var pendingIds = pendingMods.Select(m => m.Id).ToList();
+
+        if (pendingMods.Any(m => m.RequiresAdmin) && TryPromptAdminRestartIfNeeded(true, Strings.ApplyRecommendedButton))
+            return;
 
         bool succeeded = false;
         int appliedCount = 0;
+        string? elevationAction = null;
         await RunExclusiveMutationAsync("__bulk__", isRevert: false, async () =>
         {
             var sw = Stopwatch.StartNew();
             OperationResult res = await Task.Run(() => _session.Engine.ApplyRecommended(hw));
             sw.Stop();
+
+            if (res.RequiresElevation)
+            {
+                elevationAction = Strings.ApplyRecommendedButton;
+                return false;
+            }
 
             if (!string.IsNullOrWhiteSpace(res.RestorePointNote))
                 AppendLog(Strings.LogRestorePointNoteFormat(res.RestorePointNote));
@@ -673,7 +761,14 @@ public partial class MainWindow : Window
                 succeeded = true;
                 appliedCount = res.ProofSummaryLines is { Count: > 0 } ? res.ProofSummaryLines.Count : pendingIds.Count;
             }
+            return true;
         }, Strings.LogTriggerBulkVerify);
+
+        if (elevationAction is not null)
+        {
+            PromptAdminRestartDialog(elevationAction);
+            return;
+        }
 
         if (succeeded && appliedCount > 0)
         {
@@ -687,18 +782,36 @@ public partial class MainWindow : Window
         var hw = _session.Hardware;
         if (hw is null) return;
 
+        if (_session.Modules.Any(m => m.IsDrifted && m.RequiresAdmin)
+            && TryPromptAdminRestartIfNeeded(true, Strings.StatusRepairDrift))
+            return;
+
         bool succeeded = false;
+        string? elevationAction = null;
         await RunExclusiveMutationAsync("__drift__", isRevert: false, async () =>
         {
             var sw = Stopwatch.StartNew();
             OperationResult res = await Task.Run(() => _session.Engine.RepairDriftedModules(hw, _session.Modules));
             sw.Stop();
 
+            if (res.RequiresElevation)
+            {
+                elevationAction = Strings.StatusRepairDrift;
+                return false;
+            }
+
             AppendLog(Strings.LogRepairDriftFormat(sw.ElapsedMilliseconds, res.Message));
             _session.RecordAppliedAction(Strings.StatusRepairDrift, res.Message, res.Success);
             HandleOperationFeedback(res);
             succeeded = res.Success;
+            return true;
         }, Strings.LogTriggerDriftVerify);
+
+        if (elevationAction is not null)
+        {
+            PromptAdminRestartDialog(elevationAction);
+            return;
+        }
 
         if (succeeded)
         {
@@ -767,18 +880,38 @@ public partial class MainWindow : Window
             return;
         }
 
+        string profileActionName = $"{Strings.ProfileButton}: {profile.ProfileName}";
+        bool profileNeedsAdmin = profile.ModuleIds.Any(id =>
+            _session.TryGetModule(id, out var pm) && pm is not null && pm.RequiresAdmin);
+        if (TryPromptAdminRestartIfNeeded(profileNeedsAdmin, profileActionName))
+            return;
+
         bool succeeded = false;
+        string? elevationAction = null;
         await RunExclusiveMutationAsync("__profile__", isRevert: false, async () =>
         {
             var sw = Stopwatch.StartNew();
             OperationResult res = await Task.Run(() => _session.Engine.ApplyProfile(profile, hw));
             sw.Stop();
 
+            if (res.RequiresElevation)
+            {
+                elevationAction = profileActionName;
+                return false;
+            }
+
             AppendLog(Strings.LogProfileAppliedFormat(profile.ProfileName, sw.ElapsedMilliseconds, res.Message));
-            _session.RecordAppliedAction($"{Strings.ProfileButton}: {profile.ProfileName}", res.Message, res.Success);
+            _session.RecordAppliedAction(profileActionName, res.Message, res.Success);
             HandleOperationFeedback(res);
             succeeded = res.Success;
+            return true;
         }, Strings.LogTriggerProfileVerify);
+
+        if (elevationAction is not null)
+        {
+            PromptAdminRestartDialog(elevationAction);
+            return;
+        }
 
         if (succeeded)
         {
@@ -797,7 +930,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        bool selectedNeedsAdmin = _session.BackupManager.ListBackups()
+            .FirstOrDefault(b => string.Equals(b.FilePath, selected.FilePath, StringComparison.OrdinalIgnoreCase))
+            ?.RequiresAdmin == true;
+        if (TryPromptAdminRestartIfNeeded(selectedNeedsAdmin, selected.ReadableModules))
+            return;
+
         bool succeeded = false;
+        string? elevationAction = null;
         await RunExclusiveMutationAsync("__restore__", isRevert: true, async () =>
         {
             var sw = Stopwatch.StartNew();
@@ -807,11 +947,24 @@ public partial class MainWindow : Window
                 _session.Elevation.IsCrossAccountElevation));
             sw.Stop();
 
+            if (res.RequiresElevation)
+            {
+                elevationAction = selected.ReadableModules;
+                return false;
+            }
+
             AppendLog(Strings.LogBackupRestoredFormat(selected.ReadableModules, sw.ElapsedMilliseconds, res.Message));
             _session.RecordRevertedAction(selected.ReadableModules, res.Message, res.Success);
             HandleOperationFeedback(res);
             succeeded = res.Success;
+            return true;
         }, Strings.LogTriggerBackupVerify);
+
+        if (elevationAction is not null)
+        {
+            PromptAdminRestartDialog(elevationAction);
+            return;
+        }
 
         if (succeeded && _session.PendingReboot)
             ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
@@ -819,7 +972,12 @@ public partial class MainWindow : Window
 
     private async Task RestoreAllBackupsAsync()
     {
+        bool restoreAllNeedsAdmin = _session.BackupManager.BuildConsolidatedOldestBackup()?.RequiresAdmin == true;
+        if (TryPromptAdminRestartIfNeeded(restoreAllNeedsAdmin, Strings.BackupsRestoreAll))
+            return;
+
         bool succeeded = false;
+        string? elevationAction = null;
         await RunExclusiveMutationAsync("__restore_all__", isRevert: true, async () =>
         {
             var sw = Stopwatch.StartNew();
@@ -828,11 +986,24 @@ public partial class MainWindow : Window
                 _session.Elevation.IsCrossAccountElevation));
             sw.Stop();
 
+            if (res.RequiresElevation)
+            {
+                elevationAction = Strings.BackupsRestoreAll;
+                return false;
+            }
+
             AppendLog(Strings.LogRestoreAllFormat(sw.ElapsedMilliseconds, res.Message));
             _session.RecordRevertedAction(Strings.BackupsRestoreAll, res.Message, res.Success);
             HandleOperationFeedback(res);
             succeeded = res.Success;
+            return true;
         }, Strings.LogTriggerRestoreAllVerify);
+
+        if (elevationAction is not null)
+        {
+            PromptAdminRestartDialog(elevationAction);
+            return;
+        }
 
         if (succeeded && _session.PendingReboot)
             ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
@@ -1270,6 +1441,10 @@ public partial class MainWindow : Window
 
     private async Task ToggleStartupEntryAsync(StartupEntry entry, bool enable)
     {
+        if (TryPromptAdminRestartIfNeeded(entry.RequiresAdmin, entry.Name))
+            return;
+
+        string? elevationAction = null;
         await RunExclusiveMutationAsync("__startup_toggle__", isRevert: false, async () =>
         {
             var res = await Task.Run(() => StartupAuditorService.SetEntryEnabled(
@@ -1278,11 +1453,22 @@ public partial class MainWindow : Window
                 _session.BackupManager,
                 OptimizationEngine.IsAdministrator(),
                 _session.Elevation.IsCrossAccountElevation));
+
+            if (res.RequiresElevation)
+            {
+                elevationAction = entry.Name;
+                return false;
+            }
+
             AppendLog(Strings.LogStartupToggleFormat(entry.Name, res.Message));
             _session.RecordAppliedAction($"{Strings.StartupBackupTitle}: {entry.Name}", res.Message, res.Success);
             HandleOperationFeedback(res);
             await ScanStartupAuditAsync(showToast: false);
+            return true;
         }, Strings.LogTriggerStartupVerify);
+
+        if (elevationAction is not null)
+            PromptAdminRestartDialog(elevationAction);
     }
 
     private async Task ScanMsiDiagnosticsAsync(bool showToast)
@@ -1308,6 +1494,9 @@ public partial class MainWindow : Window
 
     private async Task RunHealthQuickCheckAsync()
     {
+        if (TryPromptAdminRestartIfNeeded(true, Strings.HealthQuickCheckButton))
+            return;
+
         if (!await _opLock.WaitAsync(0))
         {
             ShowToast(Strings.BusyOperationToast, isError: false);
@@ -1351,6 +1540,9 @@ public partial class MainWindow : Window
 
     private async Task RunHealthDeepVerifyAsync()
     {
+        if (TryPromptAdminRestartIfNeeded(true, Strings.HealthDeepVerifyButton))
+            return;
+
         bool confirmed = ThemedDialog.ShowConfirm(
             this,
             Strings.HealthDeepVerifyConfirmTitle,
@@ -1415,6 +1607,9 @@ public partial class MainWindow : Window
             ShowToast(Strings.HealthRepairRequiresCorruption, isError: false, isWarning: true);
             return;
         }
+
+        if (TryPromptAdminRestartIfNeeded(true, Strings.HealthRepairButton))
+            return;
 
         bool confirmed = ThemedDialog.ShowConfirm(
             this,

@@ -17,6 +17,24 @@ public sealed class GlobalTimerResModule : IOptimizationModule
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
+        if (!hw.OsInfo.IsWindows11)
+        {
+            return new OptimizationModuleStatus(
+                Id: Id,
+                Title: Title,
+                Category: Category,
+                ShortSummary: "Yalnızca Windows 11 sistemlerde geçerlidir (Windows 10'da zamanlayıcı zaten sistem genelindedir).",
+                EngineeringNote: "GlobalTimerResolutionRequests anahtarı Windows 11'de süreç bazlı izole edilen zamanlayıcı isteklerini eski sistem geneli davranışına döndürmek için kullanılır; Windows 10'da gerekmez.",
+                State: ModuleState.NotApplicable,
+                StateLabel: StateLabels.Gerekmez,
+                RequiresAdmin: true,
+                DiffRows: Array.Empty<SettingDiffRow>(),
+                AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false,
+                Tier: Tier,
+                IconGlyph: IconGlyph);
+        }
+
         int? val = ModuleHelpers.ReadRegDword("HKLM", KernelKey, "GlobalTimerResolutionRequests");
         bool optimal = val == 1;
 
@@ -24,8 +42,8 @@ public sealed class GlobalTimerResModule : IOptimizationModule
             Id: Id,
             Title: Title,
             Category: Category,
-            ShortSummary: "Windows kare zamanlamasını tüm sistem genelinde sıkılaştırır.",
-            EngineeringNote: "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel altında GlobalTimerResolutionRequests=1 ayarlar. Etkinleşmesi için sistemi yeniden başlatmanız gerekir.",
+            ShortSummary: "Windows 11'de süreç bazlı zamanlayıcı isteklerini sistem geneline yayar.",
+            EngineeringNote: "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel altında GlobalTimerResolutionRequests=1 ayarlar. Kendi başına zamanlayıcıyı zorla 0.5 ms yapmaz; bir uygulama yüksek hassasiyet istediğinde bunun yalnızca o süreçle sınırlı kalmayıp sistem geneline yayılmasını sağlar. Etkinleşmesi için yeniden başlatma gerekir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true,
@@ -44,6 +62,8 @@ public sealed class GlobalTimerResModule : IOptimizationModule
         HardwareSnapshot hw, BackupManager backupManager, bool isAdmin,
         OptimizationBackup? bundleBackup = null, List<string>? proofLines = null)
     {
+        if (!hw.OsInfo.IsWindows11)
+            return new OperationResult(false, ModuleHelpers.T("Bu modül yalnızca Windows 11 sistemlerde uygulanabilir.", "This module applies only to Windows 11 systems."));
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         int? before = ModuleHelpers.ReadRegDword("HKLM", KernelKey, "GlobalTimerResolutionRequests");
@@ -1029,6 +1049,36 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
             IconGlyph: IconGlyph);
     }
 
+    internal static (List<string> AppliedServices, List<string> FailedServices, List<ServiceStartTypeBackupEntry> CapturedBackups) ApplyServiceTargetsCore(
+        IReadOnlyList<(string Name, int TargetStartType)> servicesToWrite,
+        Func<string, ServiceStartTypeBackupEntry> captureBackup,
+        Func<string, int, bool, (bool Ok, string Error)> setStartType)
+    {
+        var applied = new List<string>();
+        var failed = new List<string>();
+        var backups = new List<ServiceStartTypeBackupEntry>();
+
+        foreach (var (svc, target) in servicesToWrite)
+        {
+            var svcBackup = captureBackup(svc);
+            var (ok, err) = setStartType(svc, target, target == ServiceNative.StartTypeDisabled);
+            if (ok)
+            {
+                backups.Add(svcBackup);
+                applied.Add(svc);
+            }
+            else
+            {
+                failed.Add(svc);
+                DiagnosticLog.Warn(
+                    "OsServicesFastStartup.TrySetStartType",
+                    $"Servis başlangıç türü ayarlanamadı: {svc} -> {target} ({err})");
+            }
+        }
+
+        return (applied, failed, backups);
+    }
+
     public OperationResult Apply(
         HardwareSnapshot hw, BackupManager backupManager, bool isAdmin,
         OptimizationBackup? bundleBackup = null, List<string>? proofLines = null)
@@ -1053,8 +1103,6 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
                 BackupManager.CaptureRegistryValue("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate", false, Id)
             }
         };
-        foreach (var (svc, _) in servicesToWrite)
-            staged.ServiceEntries.Add(BackupManager.CaptureServiceStartType(svc, Id));
 
         try
         {
@@ -1063,21 +1111,41 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
             if ((curLa & 1) == 0)
                 ModuleHelpers.WriteRegDword("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate", unchecked((int)0x80000001));
 
-            foreach (var (svc, target) in servicesToWrite)
-                ServiceNative.TrySetStartType(svc, target, stopIfRunning: target == ServiceNative.StartTypeDisabled, out _);
+            var (appliedServices, failedServices, svcBackups) = ApplyServiceTargetsCore(
+                servicesToWrite,
+                svc => BackupManager.CaptureServiceStartType(svc, Id),
+                (svc, target, stop) =>
+                {
+                    bool ok = ServiceNative.TrySetStartType(svc, target, stopIfRunning: stop, out string err);
+                    return (ok, err);
+                });
+            staged.ServiceEntries.AddRange(svcBackups);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            string svcSummary = servicesToWrite.Count > 0
-                ? string.Join(", ", servicesToWrite.Select(s => s.Name))
-                : ModuleHelpers.T("Tümü zaten uyumlu/korundu", "All already compliant/preserved");
+            string svcSummary = appliedServices.Count > 0
+                ? string.Join(", ", appliedServices)
+                : (failedServices.Count > 0
+                    ? ModuleHelpers.T("Servis yazılamadı", "No services updated")
+                    : ModuleHelpers.T("Tümü zaten uyumlu/korundu", "All already compliant/preserved"));
+            string failedSuffix = failedServices.Count > 0
+                ? ModuleHelpers.T($" (Başarısız: {string.Join(", ", failedServices)})", $" (Failed: {string.Join(", ", failedServices)})")
+                : string.Empty;
+
             proofLines?.Add(ModuleHelpers.T(
-                $"OS Servis & FastStartup: Hiberboot=0, LastAccess=Kapalı, Yazılan Servisler={svcSummary}",
-                $"OS Services & FastStartup: Hiberboot=0, LastAccess=Off, Updated Services={svcSummary}"));
+                $"OS Servis & FastStartup: Hiberboot=0, LastAccess=Kapalı, Yazılan Servisler={svcSummary}{failedSuffix}",
+                $"OS Services & FastStartup: Hiberboot=0, LastAccess=Off, Updated Services={svcSummary}{failedSuffix}"));
+
+            string message = failedServices.Count > 0
+                ? ModuleHelpers.T(
+                    $"Hızlı Başlatma ve NTFS LastAccess ayarlandı; {appliedServices.Count}/{servicesToWrite.Count} servis güncellendi (başarısız: {string.Join(", ", failedServices)}).",
+                    $"Fast Startup and NTFS LastAccess applied; {appliedServices.Count}/{servicesToWrite.Count} service(s) updated (failed: {string.Join(", ", failedServices)}).")
+                : ModuleHelpers.T(
+                    $"Hızlı Başlatma, NTFS LastAccess ve {appliedServices.Count} servis ayarlandı.",
+                    $"Fast Startup, NTFS LastAccess, and {appliedServices.Count} service(s) configured.");
+
             return new OperationResult(
                 true,
-                ModuleHelpers.T(
-                    $"Hızlı Başlatma, NTFS LastAccess ve {servicesToWrite.Count} servis ayarlandı.",
-                    $"Fast Startup, NTFS LastAccess, and {servicesToWrite.Count} service(s) configured."),
+                message,
                 BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)
@@ -1090,21 +1158,77 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
         }
     }
 
+    internal static (int RestoredCount, List<string> FailedServices) RevertDefaultServicesCore(
+        Func<string, bool> serviceExists,
+        Func<string, int, (bool Ok, string Error)> setStartType)
+    {
+        var defaults = new (string Name, int DefaultStartType)[]
+        {
+            ("DiagTrack", ServiceNative.StartTypeAutomatic),
+            ("SysMain", ServiceNative.StartTypeAutomatic),
+            ("WerSvc", ServiceNative.StartTypeManual),
+            ("InventorySvc", ServiceNative.StartTypeManual)
+        };
+
+        int restored = 0;
+        var failed = new List<string>();
+        foreach (var (name, startType) in defaults)
+        {
+            if (!serviceExists(name)) continue;
+            var (ok, err) = setStartType(name, startType);
+            if (ok)
+                restored++;
+            else
+            {
+                failed.Add(name);
+                DiagnosticLog.Warn(
+                    "OsServicesFastStartup.RevertFallback",
+                    $"Varsayılan servis başlangıç türü geri yüklenemedi: {name} -> {startType} ({err})");
+            }
+        }
+        return (restored, failed);
+    }
+
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
-        ModuleHelpers.WriteRegDword("HKLM", PowerSessionKey, "HiberbootEnabled", 1);
-        if (ServiceNative.ServiceExists("DiagTrack"))
-            ServiceNative.TrySetStartType("DiagTrack", ServiceNative.StartTypeAutomatic, false, out _);
-        if (ServiceNative.ServiceExists("SysMain"))
-            ServiceNative.TrySetStartType("SysMain", ServiceNative.StartTypeAutomatic, false, out _);
-        string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
-        return new OperationResult(
-            true,
-            ModuleHelpers.T(
-                $"Hızlı Başlatma ve servisler {winLabel} varsayılanlarına döndürüldü.",
-                $"Fast Startup and services restored to {winLabel} defaults."));
+        try
+        {
+            ModuleHelpers.WriteRegDword("HKLM", PowerSessionKey, "HiberbootEnabled", 1);
+            ModuleHelpers.WriteRegDword("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate", unchecked((int)0x80000002));
+            var (_, failedServices) = RevertDefaultServicesCore(
+                ServiceNative.ServiceExists,
+                (name, startType) =>
+                {
+                    bool ok = ServiceNative.TrySetStartType(name, startType, stopIfRunning: false, out string err);
+                    return (ok, err);
+                });
+
+            string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
+            if (failedServices.Count > 0)
+            {
+                return new OperationResult(
+                    false,
+                    ModuleHelpers.T(
+                        $"Hızlı Başlatma ve NTFS LastAccess {winLabel} varsayılanına döndürüldü ancak bazı servisler geri yüklenemedi: {string.Join(", ", failedServices)}.",
+                        $"Fast Startup and NTFS LastAccess restored to {winLabel} defaults, but some services failed: {string.Join(", ", failedServices)}."));
+            }
+
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    $"Hızlı Başlatma, NTFS LastAccess ve servisler {winLabel} varsayılanlarına döndürüldü.",
+                    $"Fast Startup, NTFS LastAccess, and services restored to {winLabel} defaults."));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
+        }
     }
 }

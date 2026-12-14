@@ -941,6 +941,172 @@ public sealed class BackupManager
         return false;
     }
 
+    public OptimizationBackup? BuildConsolidatedOldestForModule(string moduleId, out string? oldestFilePath)
+    {
+        oldestFilePath = null;
+        if (string.IsNullOrWhiteSpace(moduleId)) return null;
+
+        var backups = ListBackups()
+            .Where(b => !b.IsRestored)
+            .OrderBy(b => b.CreatedAt)
+            .ThenBy(b => b.FileName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (backups.Count == 0) return null;
+
+        var seenReg = new HashSet<(string Hive, string SubKey, string ValueName)>(new RegTupleComparer());
+        var seenPwr = new HashSet<(string Scheme, string SubGroup, string Setting)>(new PwrTupleComparer());
+        var seenSvc = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenTask = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenFile = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenDisplay = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var regList = new List<RegistryBackupEntry>();
+        var pwrList = new List<PowerCfgBackupEntry>();
+        var svcList = new List<ServiceStartTypeBackupEntry>();
+        var taskList = new List<ScheduledTaskBackupEntry>();
+        var fileList = new List<JsonFileBackupEntry>();
+        var displayList = new List<DisplayModeBackupEntry>();
+        DateTime? oldestCreatedAt = null;
+        string? oldestId = null;
+        string? matchedTitle = null;
+
+        foreach (var summary in backups)
+        {
+            try
+            {
+                string raw = File.ReadAllText(summary.FilePath);
+                var data = JsonSerializer.Deserialize<OptimizationBackup>(raw, JsonOptions);
+                if (data is null || data.RestoredAt.HasValue) continue;
+                if (IsModuleIdInCollection(moduleId, data.RestoredModuleIds)) continue;
+
+                bool fileMatchesModule = MatchesModuleId(data.ModuleId, moduleId);
+                bool contributed = false;
+
+                foreach (var r in data.RegistryEntries ?? Enumerable.Empty<RegistryBackupEntry>())
+                {
+                    if (IsEntryRestored(data, r.SourceModuleId)) continue;
+                    if (!fileMatchesModule && !MatchesModuleId(r.SourceModuleId, moduleId)) continue;
+                    if (string.IsNullOrWhiteSpace(r.SubKey) || r.ValueName is null) continue;
+                    if (!string.Equals(r.Hive, "HKCU", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(r.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var key = (r.Hive.Trim(), r.SubKey.Trim('\\'), r.ValueName);
+                    if (seenReg.Add(key))
+                    {
+                        regList.Add(r);
+                        contributed = true;
+                    }
+                }
+
+                foreach (var p in data.PowerCfgEntries ?? Enumerable.Empty<PowerCfgBackupEntry>())
+                {
+                    if (IsEntryRestored(data, p.SourceModuleId)) continue;
+                    if (!fileMatchesModule && !MatchesModuleId(p.SourceModuleId, moduleId)) continue;
+                    if (!IsValidGuid(p.SchemeGuid) || !IsValidGuid(p.SubGroupGuid) || !IsValidGuid(p.SettingGuid) || p.AcValueIndex < 0)
+                        continue;
+
+                    var key = (p.SchemeGuid.Trim(), p.SubGroupGuid.Trim(), p.SettingGuid.Trim());
+                    if (seenPwr.Add(key))
+                    {
+                        pwrList.Add(p);
+                        contributed = true;
+                    }
+                }
+
+                foreach (var s in data.ServiceEntries ?? Enumerable.Empty<ServiceStartTypeBackupEntry>())
+                {
+                    if (IsEntryRestored(data, s.SourceModuleId)) continue;
+                    if (!fileMatchesModule && !MatchesModuleId(s.SourceModuleId, moduleId)) continue;
+                    if (string.IsNullOrWhiteSpace(s.ServiceName)) continue;
+
+                    if (seenSvc.Add(s.ServiceName.Trim()))
+                    {
+                        svcList.Add(s);
+                        contributed = true;
+                    }
+                }
+
+                foreach (var t in data.ScheduledTaskEntries ?? Enumerable.Empty<ScheduledTaskBackupEntry>())
+                {
+                    if (IsEntryRestored(data, t.SourceModuleId)) continue;
+                    if (!fileMatchesModule && !MatchesModuleId(t.SourceModuleId, moduleId)) continue;
+                    if (string.IsNullOrWhiteSpace(t.TaskPath)) continue;
+
+                    if (seenTask.Add(t.TaskPath.Trim()))
+                    {
+                        taskList.Add(t);
+                        contributed = true;
+                    }
+                }
+
+                foreach (var f in data.JsonFileEntries ?? Enumerable.Empty<JsonFileBackupEntry>())
+                {
+                    if (IsEntryRestored(data, f.SourceModuleId)) continue;
+                    if (!fileMatchesModule && !MatchesModuleId(f.SourceModuleId, moduleId)) continue;
+                    if (string.IsNullOrWhiteSpace(f.FilePath)) continue;
+
+                    if (seenFile.Add(f.FilePath.Trim()))
+                    {
+                        fileList.Add(f);
+                        contributed = true;
+                    }
+                }
+
+                foreach (var d in data.DisplayModeEntries ?? Enumerable.Empty<DisplayModeBackupEntry>())
+                {
+                    if (IsEntryRestored(data, d.SourceModuleId)) continue;
+                    if (!fileMatchesModule && !MatchesModuleId(d.SourceModuleId, moduleId)) continue;
+                    if (string.IsNullOrWhiteSpace(d.DeviceName)) continue;
+
+                    if (seenDisplay.Add(d.DeviceName.Trim()))
+                    {
+                        displayList.Add(d);
+                        contributed = true;
+                    }
+                }
+
+                if (contributed && oldestFilePath is null)
+                {
+                    oldestFilePath = summary.FilePath;
+                    oldestCreatedAt = data.CreatedAt;
+                    oldestId = data.Id;
+                    matchedTitle = fileMatchesModule ? data.ModuleTitle : Strings.BackupFromBundleFormat(moduleId);
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Warn("BackupManager.BuildConsolidatedOldestForModule", ex, summary.FilePath);
+            }
+        }
+
+        int total = regList.Count + pwrList.Count + svcList.Count + taskList.Count + fileList.Count + displayList.Count;
+        if (total == 0)
+            return null;
+
+        bool requiresAdmin = regList.Any(r => string.Equals(r.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
+            || pwrList.Count > 0 || svcList.Count > 0 || taskList.Count > 0;
+
+        return new OptimizationBackup
+        {
+            Id = oldestId ?? moduleId,
+            ModuleId = moduleId,
+            ModuleTitle = matchedTitle ?? Strings.BackupFromBundleFormat(moduleId),
+            CreatedAt = oldestCreatedAt ?? DateTime.Now,
+            RequiresAdmin = requiresAdmin,
+            RegistryEntries = regList,
+            PowerCfgEntries = pwrList,
+            ServiceEntries = svcList,
+            ScheduledTaskEntries = taskList,
+            JsonFileEntries = fileList,
+            DisplayModeEntries = displayList
+        };
+    }
+
+    internal IReadOnlyList<RegistryBackupEntry> GetActiveBackupRegistryEntriesForModule(string moduleId)
+        => BuildConsolidatedOldestForModule(moduleId, out _)?.RegistryEntries
+            ?? (IReadOnlyList<RegistryBackupEntry>)Array.Empty<RegistryBackupEntry>();
+
     public OptimizationBackup? FindLatestEntriesForModule(string moduleId, out string? filePath)
     {
         filePath = null;
@@ -1061,20 +1227,27 @@ public sealed class BackupManager
     public OperationResult RestoreBackup(OptimizationBackup backup, bool isAdmin, bool isCrossAccountElevation = false)
         => RestoreBackupCore(backup, isAdmin, isCrossAccountElevation, serviceExistsOverride: null, setServiceStartTypeOverride: null);
 
+    internal static bool ContainsMouseRegistryRestore(IReadOnlyList<RegistryBackupEntry> entries)
+        => entries.Any(e =>
+            string.Equals(e.Hive, "HKCU", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(e.SubKey?.Trim('\\'), @"Control Panel\Mouse", StringComparison.OrdinalIgnoreCase));
+
     internal OperationResult RestoreBackupForTest(
         OptimizationBackup backup,
         bool isAdmin,
         bool isCrossAccountElevation,
         Func<string, bool>? serviceExistsOverride,
-        Func<string, int, (bool Ok, string Error)>? setServiceStartTypeOverride)
-        => RestoreBackupCore(backup, isAdmin, isCrossAccountElevation, serviceExistsOverride, setServiceStartTypeOverride);
+        Func<string, int, (bool Ok, string Error)>? setServiceStartTypeOverride,
+        Action? syncMouseOverride = null)
+        => RestoreBackupCore(backup, isAdmin, isCrossAccountElevation, serviceExistsOverride, setServiceStartTypeOverride, syncMouseOverride);
 
     private OperationResult RestoreBackupCore(
         OptimizationBackup backup,
         bool isAdmin,
         bool isCrossAccountElevation,
         Func<string, bool>? serviceExistsOverride,
-        Func<string, int, (bool Ok, string Error)>? setServiceStartTypeOverride)
+        Func<string, int, (bool Ok, string Error)>? setServiceStartTypeOverride,
+        Action? syncMouseOverride = null)
     {
         var regEntries = backup.RegistryEntries ?? new List<RegistryBackupEntry>();
         var pwrEntries = backup.PowerCfgEntries ?? new List<PowerCfgBackupEntry>();
@@ -1110,6 +1283,7 @@ public sealed class BackupManager
 
         try
         {
+            bool restoredMouseRegistry = false;
             foreach (var entry in regEntries)
             {
                 if (string.IsNullOrWhiteSpace(entry.SubKey) || entry.ValueName is null)
@@ -1139,6 +1313,20 @@ public sealed class BackupManager
                     if (key is null) continue;
                     WriteTypedRegistryValue(key, entry);
                 }
+
+                if (string.Equals(entry.Hive, "HKCU", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(entry.SubKey.Trim('\\'), @"Control Panel\Mouse", StringComparison.OrdinalIgnoreCase))
+                {
+                    restoredMouseRegistry = true;
+                }
+            }
+
+            if (restoredMouseRegistry)
+            {
+                if (syncMouseOverride is not null)
+                    syncMouseOverride();
+                else
+                    Modules.MouseRawPrecisionModule.SyncMouseParamsFromRegistry();
             }
 
             // PowerCfg restore: preserve user's active power scheme, skip deleted schemes

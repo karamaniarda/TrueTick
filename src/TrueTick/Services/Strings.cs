@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 
 namespace TrueTick.Services;
@@ -8,6 +9,8 @@ namespace TrueTick.Services;
 /// </summary>
 public static class Strings
 {
+    private static readonly CultureInfo TrCulture = CultureInfo.GetCultureInfo("tr-TR");
+
     private static readonly Lazy<Dictionary<string, PropertyInfo>> StringPropertyMap = new(() =>
         typeof(Strings)
             .GetProperties(BindingFlags.Public | BindingFlags.Static)
@@ -15,6 +18,15 @@ public static class Strings
             .ToDictionary(p => p.Name, p => p, StringComparer.Ordinal));
 
     private static string T(string tr, string en) => LocalizationService.IsEnglish ? en : tr;
+
+    internal static CultureInfo ActiveNumberCulture =>
+        LocalizationService.IsEnglish ? CultureInfo.InvariantCulture : TrCulture;
+
+    internal static string FormatDecimal(double value, string format) =>
+        value.ToString(format, ActiveNumberCulture);
+
+    internal static string Plural(int count, string singular, string plural) =>
+        count == 1 ? singular : plural;
 
     public static string GetByKey(string key)
     {
@@ -104,6 +116,15 @@ public static class Strings
     public static string RestartContinueButton => T("Devam Et", "Continue");
     public static string RestartAbortedToast => T("Yeniden başlatma iptal edildi.", "Restart aborted.");
 
+    // UAC Yönetici Yükseltme Onay Diyaloğu (K-2)
+    public static string UacRestartDialogTitle => T("Yönetici Yetkisi Gerekli", "Administrator Privileges Required");
+    public static string UacRestartDialogBodyFormat(string actionName) => T(
+        $"'{actionName}' işlemi makine düzeyinde Windows ayarlarını değiştirdiği için Yönetici yetkisi gerektirir.\n\nTrueTick'i şimdi Yönetici olarak yeniden başlatmak ister misin? (UAC onayı açılır)",
+        $"'{actionName}' modifies machine-level Windows settings and requires Administrator privileges.\n\nRestart TrueTick as Administrator now? (Opens Windows UAC prompt)");
+    public static string UacRestartConfirmButton => T("Yönetici Olarak Yeniden Başlat", "Restart as Administrator");
+    public static string UacRestartCancelButton => T("Vazgeç", "Cancel");
+    public static string UacRestartCancelledToast => T("Yönetici yükseltmesi iptal edildi.", "Administrator elevation was cancelled.");
+
     // Özet Sekmesi
     public static string OverviewTitle => T("Sistem Özeti", "System Overview");
     public static string OverviewScanningHeadline => T("Sistem taranıyor...", "Scanning system...");
@@ -164,18 +185,39 @@ public static class Strings
     public static string CautionHybridGpuDesktop => T(
         "Masaüstü sistemde monitör harici karta bağlı olduğu için elle bırakıldı.",
         "Left manual on desktops where the monitor connects directly to the discrete GPU.");
+    public static string CautionHybridGpuLaptopDgpuPrimary => T(
+        "Birincil ekran harici GPU'ya bağlı (MUX/harici monitör); elle onay gerektirir.",
+        "Primary display is driven by the discrete GPU (MUX/external monitor); left manual.");
+    public static string CautionHybridGpuSpotifyRunning => T(
+        "Spotify şu an çalışıyor; donanım hızlandırma onarımı için Spotify kapalıyken uygulayın.",
+        "Spotify is currently running; close Spotify first to repair hardware acceleration.");
     public static string CautionAudioSuiteDetected => T(
         "Ses efekti yazılımı tespit edildi; kişisel ses profiliniz etkilenebilir.",
         "Audio effects software detected; your custom audio profile may be affected.");
+    public static string CautionAudioLaptopInternalSpeaker => T(
+        "Laptop dahili hoparlörü algılandı; OEM akıllı amfi/EQ etkilenebileceği için elle bırakıldı.",
+        "Laptop internal speakers detected; left manual to preserve OEM SmartAmp/EQ tuning.");
     public static string CautionDualCcdX3d => T(
         "Çift çekirdek kümesi mimarisi nedeniyle otomatik paketten çıkarıldı.",
         "Excluded from auto-package on dual-CCD architecture.");
     public static string CautionLowVramOrIgpu => T(
         "Grafik belleği eşiği nedeniyle otomatik paketten çıkarıldı.",
         "Excluded from auto-package due to video memory threshold.");
+    public static string CautionHagsUserDisabled => T(
+        "HAGS (HwSchMode=1) kullanıcı tarafından kapatılmış; tercihinizi korumak için elle bırakıldı.",
+        "HAGS (HwSchMode=1) was explicitly disabled; left manual to respect your preference.");
     public static string CautionThreeTierCpu => T(
         "Üç katmanlı işlemci mimarisi nedeniyle elle onay gerektirir.",
         "Requires manual confirmation on three-tier CPU architecture.");
+    public static string CautionHybridCpuEfficiencyLock => T(
+        "Prizde verimlilik kilidi aktif; uygulama sırasında Dengeli katmanla hizalanır.",
+        "Efficiency power overlay is locked on AC; aligned to Balanced when applied.");
+    public static string CautionHybridCpuBestPerfOverlay => T(
+        "En İyi Performans güç katmanı etkin; Windows kendi katman EPP profilini önceliklendirebilir.",
+        "Best Performance power overlay is active; Windows may override power-plan EPP values.");
+    public static string CautionHybridCpuOemSuite => T(
+        "OEM kontrol yazılımı profil değişimleri güç planı EPP değerlerini sıfırlayabilir.",
+        "OEM control suite profile switches may reset Windows power-plan EPP values.");
     public static string CautionGlobalTimer => T(
         "Pil ömrünü ve boşta güç tüketimini hafifçe artırabilir.",
         "May slightly increase idle power draw and reduce battery life.");
@@ -576,7 +618,9 @@ public static class Strings
     public static string DialogExeFilter => T("Uygulama (*.exe)|*.exe", "Application (*.exe)|*.exe");
     public static string DialogReportSaveTitle => T("Teşhis Raporunu Kaydet", "Save Diagnostic Report");
     public static string DialogReportFilter => T("Markdown Dosyası (*.md)|*.md|Metin Dosyası (*.txt)|*.txt", "Markdown File (*.md)|*.md|Text File (*.txt)|*.txt");
-    public static string ProfileSavedToastFormat(int count) => T($"Profil kaydedildi ({count} modül).", $"Profile saved ({count} modules).");
+    public static string ProfileSavedToastFormat(int count) => T(
+        $"Profil kaydedildi ({count} modül).",
+        $"Profile saved ({count} {Plural(count, "module", "modules")}).");
     public static string ProfileExportFailedToastFormat(string msg) => T($"Profil dışa aktarılamadı: {msg}", $"Could not export profile: {msg}");
     public static string ProfileInvalidToastFormat(string err) => T($"Geçersiz profil: {err}", $"Invalid profile: {err}");
     public static string ReportSavedToastFormat(string fileName) => T($"Rapor kaydedildi: {fileName}", $"Report saved: {fileName}");
@@ -633,7 +677,7 @@ public static class Strings
     public static string LogRestorePointNoteFormat(string note) => T($"  [Geri Yükleme Noktası] {note}", $"  [Restore Point] {note}");
     public static string LogScanCompletedFormat(string trigger, long ms, int moduleCount) => T(
         $"{trigger} tamamlandı ({ms} ms) • {moduleCount} modül denetlendi.",
-        $"{trigger} completed ({ms} ms) • {moduleCount} modules inspected.");
+        $"{trigger} completed ({ms} ms) • {moduleCount} {Plural(moduleCount, "module", "modules")} inspected.");
     public static string LogApplyModuleFormat(string id, long ms, string msg) => T(
         $"Uygula [{id}] ({ms} ms): {msg}",
         $"Apply [{id}] ({ms} ms): {msg}");
@@ -648,7 +692,7 @@ public static class Strings
         $"Drift Repair ({ms} ms): {msg}");
     public static string LogProfileExportedFormat(int count, string fileName) => T(
         $"Profil dışa aktarıldı ({count} modül): {fileName}",
-        $"Profile exported ({count} modules): {fileName}");
+        $"Profile exported ({count} {Plural(count, "module", "modules")}): {fileName}");
     public static string LogProfileImportRejectedFormat(string err) => T(
         $"Profil içe aktarma reddedildi: {err}",
         $"Profile import rejected: {err}");
@@ -668,7 +712,7 @@ public static class Strings
     {
         string baseMsg = T(
             $"Oyuna Hazır mı? kontrolü tamamlandı ({ms} ms) • {okCount}/{totalCount} uygun • {overlayCount} açık katman.",
-            $"Game readiness check completed ({ms} ms) • {okCount}/{totalCount} optimal • {overlayCount} overlay-capable app(s).");
+            $"Game readiness check completed ({ms} ms) • {okCount}/{totalCount} optimal • {overlayCount} overlay-capable {Plural(overlayCount, "app", "apps")}.");
         if (attentionCriteria is null || attentionCriteria.Count == 0)
             return baseMsg;
 
@@ -679,7 +723,7 @@ public static class Strings
     }
     public static string LogGamesScannedFormat(long ms, int count) => T(
         $"Kurulu oyun taraması tamamlandı ({ms} ms) • {count} oyun bulundu.",
-        $"Installed game scan completed ({ms} ms) • {count} game(s) found.");
+        $"Installed game scan completed ({ms} ms) • {count} {Plural(count, "game", "games")} found.");
     public static string LogGameFolderAddedFormat(string title, string exe) => T(
         $"Oyun klasöründen otomatik eklendi: {title} ({exe})",
         $"Auto-added from game folder: {title} ({exe})");
@@ -703,7 +747,7 @@ public static class Strings
         $"Revert Game GPU [{title}]: {msg}");
     public static string LogStartupScannedFormat(long ms, int entryCount, int enabledCount, int taskCount) => T(
         $"Başlangıç denetimi tamamlandı ({ms} ms) • {entryCount} başlangıç girdisi ({enabledCount} etkin), {taskCount} salt-okunur zamanlanmış görev.",
-        $"Startup audit completed ({ms} ms) • {entryCount} startup entries ({enabledCount} enabled), {taskCount} read-only scheduled tasks.");
+        $"Startup audit completed ({ms} ms) • {entryCount} startup {Plural(entryCount, "entry", "entries")} ({enabledCount} enabled), {taskCount} read-only scheduled {Plural(taskCount, "task", "tasks")}.");
     public static string StartupTasksTimeoutWarningFormat(int timeoutMs) => T(
         $"Zamanlanmış görevler okunamadı: schtasks.exe {timeoutMs} ms zaman aşımına uğradı (liste eksik olabilir; 'Yenile' ile tekrar deneyin).",
         $"Could not read scheduled tasks: schtasks.exe timed out after {timeoutMs} ms (list may be incomplete; click 'Refresh' to retry).");
@@ -719,7 +763,7 @@ public static class Strings
         $"Startup [{name}]: {msg}");
     public static string LogMsiScannedFormat(long ms, int enabled, int total) => T(
         $"MSI Mode salt-okunur taraması tamamlandı ({ms} ms) • {enabled}/{total} aygıtta MSI etkin.",
-        $"MSI Mode read-only scan completed ({ms} ms) • MSI enabled on {enabled}/{total} devices.");
+        $"MSI Mode read-only scan completed ({ms} ms) • MSI enabled on {enabled}/{total} {Plural(total, "device", "devices")}.");
     public static string LogHealthQuickCheckFormat(string summary) => T(
         $"Sistem Sağlığı (Hızlı Kontrol): {summary}",
         $"System Health (Quick Check): {summary}");
@@ -736,17 +780,17 @@ public static class Strings
         "Oyun Laboratuvarı: 5 sn Raw Input (WM_INPUT) fare yoklama hızı testi başlatıldı.",
         "Game Lab: 5s Raw Input (WM_INPUT) mouse polling test started.");
     public static string LogLabMouseResultFormat(double hz, int stdHz, double jitterMs, int samples) => T(
-        $"Oyun Laboratuvarı (Fare): ~{hz:0.#} Hz (≈{stdHz} Hz), Jitter ±{jitterMs:0.###} ms, {samples} örnek.",
-        $"Game Lab (Mouse): ~{hz:0.#} Hz (≈{stdHz} Hz), Jitter ±{jitterMs:0.###} ms, {samples} samples.");
+        $"Oyun Laboratuvarı (Fare): ~{FormatDecimal(hz, "0.#")} Hz (≈{stdHz} Hz), Jitter ±{FormatDecimal(jitterMs, "0.###")} ms, {samples} örnek.",
+        $"Game Lab (Mouse): ~{FormatDecimal(hz, "0.#")} Hz (≈{stdHz} Hz), Jitter ±{FormatDecimal(jitterMs, "0.###")} ms, {samples} {Plural(samples, "sample", "samples")}.");
     public static string LogLabTimerResultFormat(double curMs, double maxMs, double minMs) => T(
-        $"Oyun Laboratuvarı (Timer): Güncel {curMs:0.###} ms (En İnce {maxMs:0.###} ms / En Kaba {minMs:0.###} ms).",
-        $"Game Lab (Timer): Current {curMs:0.###} ms (Finest {maxMs:0.###} ms / Coarsest {minMs:0.###} ms).");
+        $"Oyun Laboratuvarı (Timer): Güncel {FormatDecimal(curMs, "0.###")} ms (En İnce {FormatDecimal(maxMs, "0.###")} ms / En Kaba {FormatDecimal(minMs, "0.###")} ms).",
+        $"Game Lab (Timer): Current {FormatDecimal(curMs, "0.###")} ms (Finest {FormatDecimal(maxMs, "0.###")} ms / Coarsest {FormatDecimal(minMs, "0.###")} ms).");
     public static string LogLabTimerUnavailable => T(
         "Oyun Laboratuvarı (Timer): Zamanlayıcı çözünürlüğü okunamadı.",
         "Game Lab (Timer): Could not query timer resolution.");
     public static string LogLabGatewayResultFormat(string ip, double avgMs, double jitterMs, double lossPct) => T(
-        $"Oyun Laboratuvarı (Modem {ip}): Ort {avgMs:0.##} ms, Jitter ±{jitterMs:0.##} ms, Kayıp %{lossPct:0.#}.",
-        $"Game Lab (Gateway {ip}): Avg {avgMs:0.##} ms, Jitter ±{jitterMs:0.##} ms, Loss {lossPct:0.#}%.");
+        $"Oyun Laboratuvarı (Modem {ip}): Ort {FormatDecimal(avgMs, "0.##")} ms, Jitter ±{FormatDecimal(jitterMs, "0.##")} ms, Kayıp %{FormatDecimal(lossPct, "0.#")}.",
+        $"Game Lab (Gateway {ip}): Avg {FormatDecimal(avgMs, "0.##")} ms, Jitter ±{FormatDecimal(jitterMs, "0.##")} ms, Loss {FormatDecimal(lossPct, "0.#")}%.");
     public static string LogLabGatewayErrorFormat(string err) => T(
         $"Oyun Laboratuvarı (Modem): {err}",
         $"Game Lab (Gateway): {err}");
@@ -791,10 +835,10 @@ public static class Strings
         $"Administrator privileges are required to restore backup '{title}'.");
     public static string BackupRestoredWithWarningsFormat(string title, int warnings) => T(
         $"'{title}' yedeği tamamlanamadı ({warnings} dosya silinemedi, günlüğe kaydedildi). Dosya kilidi kapandıktan sonra tekrar deneyin.",
-        $"Backup '{title}' could not be fully restored ({warnings} file(s) could not be deleted; see log). Retry after closing apps using the file.");
+        $"Backup '{title}' could not be fully restored ({warnings} {Plural(warnings, "file", "files")} could not be deleted; see log). Retry after closing apps using the file.");
     public static string BackupRestoreServiceFailedFormat(string title, int failedServices) => T(
         $"'{title}' yedeği tamamlanamadı ({failedServices} servis başlangıç türü geri yüklenemedi, günlüğe kaydedildi).",
-        $"Backup '{title}' could not be fully restored ({failedServices} service start type(s) failed; see log).");
+        $"Backup '{title}' could not be fully restored ({failedServices} service start {Plural(failedServices, "type", "types")} failed; see log).");
     public static string BackupServicesNotAutoRestartedNotice => T(
         "Servis başlangıç türü geri yüklendi; servisler otomatik yeniden başlatılmaz (yeniden başlatma veya manuel başlatma gerekir).",
         "Service start types were restored; services are not auto-restarted (reboot or start them manually if needed).");
@@ -812,7 +856,9 @@ public static class Strings
     public static string BackupsRestoredAtFormat(DateTime restoredAt) => T(
         $"Geri alındı: {restoredAt:dd.MM.yyyy HH:mm}",
         $"Restored: {restoredAt:yyyy-MM-dd HH:mm}");
-    public static string BackupConsolidatedTitleFormat(int total) => T($"Tüm Sistem ({total} en eski kayıt)", $"Full System ({total} oldest entries)");
+    public static string BackupConsolidatedTitleFormat(int total) => T(
+        $"Tüm Sistem ({total} en eski kayıt)",
+        $"Full System ({total} oldest {Plural(total, "entry", "entries")})");
     public static string BackupFromBundleFormat(string moduleId) => T($"{moduleId} (paket yedeğinden)", $"{moduleId} (from bundle backup)");
 
     // Motor & Ortak Modül Sonuç Metinleri
@@ -820,35 +866,43 @@ public static class Strings
     public static string EngineModuleAdminRequiredFormat(string title) => T($"'{title}' için Yönetici yetkisi gerekir.", $"Administrator privileges are required for '{title}'.");
     public static string EngineAllRecommendedOptimal => T("Tüm donanıma uygun önerilen modüller zaten optimal durumda.", "All hardware-matched recommended modules are already optimal.");
     public static string EngineRecommendedAdminRequired => T("Önerilen optimizasyon paketini uygulamak için Yönetici yetkisi gerekir.", "Administrator privileges are required to apply the recommended package.");
-    public static string EngineRecommendedAppliedFormat(int okCount) => T($"{okCount} önerilen modül başarıyla uygulandı.", $"{okCount} recommended module(s) applied successfully.");
+    public static string EngineRecommendedAppliedFormat(int okCount) => T(
+        $"{okCount} önerilen modül başarıyla uygulandı.",
+        $"{okCount} recommended {Plural(okCount, "module", "modules")} applied successfully.");
     public static string EngineRecommendedPartialFormat(int okCount, int total, string errors) => T(
         $"{okCount}/{total} modül uygulandı; bazı uyarılar: {errors}",
-        $"{okCount}/{total} module(s) applied; warnings: {errors}");
+        $"{okCount}/{total} {Plural(total, "module", "modules")} applied; warnings: {errors}");
     public static string EngineNoDriftFound => T("Sürüklenen ayar bulunmadı.", "No drifted settings found.");
     public static string EngineDriftAdminRequired => T("Sürüklenen ayarları onarmak için Yönetici yetkisi gerekir.", "Administrator privileges are required to repair drifted settings.");
     public static string EngineDriftRepairedFormat(int okCount, int total) => T(
         $"{okCount}/{total} sürüklenen modül tek tıkla yeniden hizalandı.",
-        $"{okCount}/{total} drifted module(s) realigned in one click.");
+        $"{okCount}/{total} drifted {Plural(total, "module", "modules")} realigned in one click.");
     public static string EngineDriftRepairedWithModulesFormat(int okCount, int total, string modulesList) => T(
         $"{okCount}/{total} sürüklenen modül yeniden hizalandı: {modulesList}.",
-        $"{okCount}/{total} drifted module(s) realigned: {modulesList}.");
+        $"{okCount}/{total} drifted {Plural(total, "module", "modules")} realigned: {modulesList}.");
     public static string EngineDriftPartialFailedSuffixFormat(string failedList) => T(
         $" Başarısız: {failedList}.",
         $" Failed: {failedList}.");
     public static string EngineDriftRepairFailedFormat(int total, string failedList) => T(
         $"0/{total} sürüklenen modül onarılamadı: {failedList}.",
-        $"0/{total} drifted module(s) could not be realigned: {failedList}.");
+        $"0/{total} drifted {Plural(total, "module", "modules")} could not be realigned: {failedList}.");
     public static string EngineProfileNoApplicable => T("Profildeki hiçbir modül bu donanım için uygulanabilir değil.", "No modules in this profile are applicable to this hardware.");
     public static string EngineProfileAdminRequired => T("Bu profili uygulamak için Yönetici yetkisi gerekir.", "Administrator privileges are required to apply this profile.");
     public static string EngineProfileAppliedFormat(string name, int okCount) => T(
         $"'{name}' profili uygulandı ({okCount} modül).",
-        $"Profile '{name}' applied ({okCount} module(s)).");
+        $"Profile '{name}' applied ({okCount} {Plural(okCount, "module", "modules")}).");
     public static string EngineProfilePartialFormat(int okCount, int total, string errors) => T(
         $"{okCount}/{total} modül uygulandı; hatalar: {errors}",
-        $"{okCount}/{total} module(s) applied; errors: {errors}");
-    public static string EngineBundleRecommendedTitleFormat(int count) => T($"Önerilenler Paketi ({count} modül)", $"Recommended Package ({count} modules)");
-    public static string EngineBundleDriftTitleFormat(int count) => T($"Drift Onarımı ({count} modül)", $"Drift Repair ({count} modules)");
-    public static string EngineBundleProfileTitleFormat(string name, int count) => T($"Profil: {name} ({count} modül)", $"Profile: {name} ({count} modules)");
+        $"{okCount}/{total} {Plural(total, "module", "modules")} applied; errors: {errors}");
+    public static string EngineBundleRecommendedTitleFormat(int count) => T(
+        $"Önerilenler Paketi ({count} modül)",
+        $"Recommended Package ({count} {Plural(count, "module", "modules")})");
+    public static string EngineBundleDriftTitleFormat(int count) => T(
+        $"Drift Onarımı ({count} modül)",
+        $"Drift Repair ({count} {Plural(count, "module", "modules")})");
+    public static string EngineBundleProfileTitleFormat(string name, int count) => T(
+        $"Profil: {name} ({count} modül)",
+        $"Profile: {name} ({count} {Plural(count, "module", "modules")})");
 
     // Startup Critical Reasons & Proof Lines
     public static string StartupCritWindowsSecurity => T("Windows Güvenliği", "Windows Security");
@@ -876,11 +930,21 @@ public static class Strings
     public static string PowerOverlayBestEfficiency => T("En İyi Güç Verimliliği", "Best Power Efficiency");
     public static string PowerOverlayBalanced => T("Dengeli (00000000)", "Balanced (00000000)");
     public static string PowerOverlayBestPerformance => T("En İyi Performans", "Best Performance");
+    public static string PowerSchemeBalanced => T("Dengeli", "Balanced");
+    public static string PowerSchemeHighPerformance => T("Yüksek Performans", "High Performance");
+    public static string PowerSchemePowerSaver => T("Güç Tasarrufu", "Power Saver");
+    public static string PowerSchemeUltimatePerformance => T("Nihai Performans", "Ultimate Performance");
     public static string PowerSchemeUnknown => T("Bilinmiyor", "Unknown");
+
+    public static string ScheduledTaskStatusReady => T("Hazır", "Ready");
+    public static string ScheduledTaskStatusRunning => T("Çalışıyor", "Running");
+    public static string ScheduledTaskStatusDisabled => T("Devre Dışı", "Disabled");
+    public static string ScheduledTaskStatusQueued => T("Kuyruğa Alındı", "Queued");
+    public static string ScheduledTaskStatusUnknown => T("Bilinmiyor", "Unknown");
 
     // Salt-Okunur MSI Mode Teşhisi (B5)
     public static string MsiTitle => T("MSI Mode Teşhisi", "MSI Mode Diagnostics");
-    public static string MsiReadOnlyBadge => T("Yalnızca Salt-Okunur", "Read-Only Only");
+    public static string MsiReadOnlyBadge => T("Yalnızca Salt-Okunur", "Read-Only");
     public static string MsiSubtitle => T(
         "Ekran kartı, ağ, ses, depolama ve USB denetleyicilerinin kesme modu durumunu kayıt defterine dokunmadan gösterir.",
         "Displays interrupt mode status for GPU, network, audio, storage, and USB controllers without touching the registry.");
@@ -914,24 +978,26 @@ public static class Strings
     public static string StatusSummaryFormat(int ready, int total) => T(
         $"Güvenli Temel: {ready} / {total} hazır • Detay ve kişisel etki için ⓘ simgesine tıkla",
         $"Safe Baseline: {ready} / {total} ready • Click ⓘ for details and personal impact");
-    public static string StatusDriftCountFormat(int count) => T($"{count} ayar sürüklenmiş", $"{count} settings drifted");
+    public static string StatusDriftCountFormat(int count) => T(
+        $"{count} ayar sürüklenmiş",
+        $"{count} {Plural(count, "setting", "settings")} drifted");
     public static string TierPillFormat(string label, int count) => $"{label} ({count})";
     public static string ApplyRecommendedCountFormat(int count) => T($"Önerilenleri Uygula ({count})", $"Apply Recommended ({count})");
     public static string PostActionRebootFormat(int count) => T(
         $"{count} ayar uygulandı • Tam etki için yeniden başlatma gerekiyor",
-        $"{count} change(s) applied • Restart required for full effect");
+        $"{count} {Plural(count, "change", "changes")} applied • Restart required for full effect");
     public static string PostActionImmediateFormat(int count) => T(
         $"{count} ayar uygulandı • Değişiklik hemen etkinleşti",
-        $"{count} change(s) applied • Active immediately");
+        $"{count} {Plural(count, "change", "changes")} applied • Active immediately");
     public static string ProofModalTitleFormat(int count) => T(
         $"Uygulama Kanıtı (Öncesi → Sonrası • {count} değişiklik)",
-        $"Proof of Changes (Before → After • {count} change(s))");
+        $"Proof of Changes (Before → After • {count} {Plural(count, "change", "changes")})");
     public static string BackupsPreviewHeaderFormat(string title, int count) => T(
         $"Yedek Önizlemesi: {title} ({count} kayıt)",
-        $"Backup Preview: {title} ({count} entries)");
+        $"Backup Preview: {title} ({count} {Plural(count, "entry", "entries")})");
     public static string BackupsRowMetaFormat(int count, DateTime createdAt) => T(
         $"{count} kayıt • {createdAt:dd.MM.yyyy HH:mm}",
-        $"{count} entries • {createdAt:yyyy-MM-dd HH:mm}");
+        $"{count} {Plural(count, "entry", "entries")} • {createdAt:yyyy-MM-dd HH:mm}");
     public static string UnexpectedErrorToastFormat(string message) => T(
         $"İşlem sırasında beklenmeyen hata: {message}",
         $"Unexpected error during operation: {message}");
@@ -948,20 +1014,28 @@ public static class Strings
             ? $"Sistemin için öne çıkan {shownCount} öncelikli eylem (toplam {totalCount} bulgu)"
             : $"Sistemin için {shownCount} öncelikli eylem",
         totalCount > shownCount
-            ? $"Top {shownCount} priority actions for your system ({totalCount} total findings)"
-            : $"{shownCount} priority action(s) for your system");
+            ? $"Top {shownCount} priority {Plural(shownCount, "action", "actions")} for your system ({totalCount} total {Plural(totalCount, "finding", "findings")})"
+            : $"{shownCount} priority {Plural(shownCount, "action", "actions")} for your system");
 
     public static string BriefingSummaryOptimal(string deviceType, int ready, int total) => T(
         $"{deviceType} • Güvenli Temel {ready}/{total} hazır • Kritik darboğaz tespit edilmedi.",
         $"{ModuleLocalization.TranslateDeviceTypeLabel(deviceType)} • Safe Baseline {ready}/{total} ready • No critical bottlenecks detected.");
 
-    public static string BriefingSummaryAttention(string deviceType, bool isOnBattery, int ready, int total) => T(
-        isOnBattery
-            ? $"{deviceType} (Pilde) • Güvenli Temel {ready}/{total} hazır • Öncelikli öneriler aşağıda listelendi."
-            : $"{deviceType} • Güvenli Temel {ready}/{total} hazır • Öncelikli öneriler aşağıda listelendi.",
-        isOnBattery
-            ? $"{ModuleLocalization.TranslateDeviceTypeLabel(deviceType)} (On Battery) • Safe Baseline {ready}/{total} ready • Priority recommendations below."
-            : $"{ModuleLocalization.TranslateDeviceTypeLabel(deviceType)} • Safe Baseline {ready}/{total} ready • Priority recommendations below.");
+    public static string BriefingSummaryAttention(string deviceType, bool isOnBattery, int ready, int total)
+    {
+        bool alreadyHasBattery = !string.IsNullOrWhiteSpace(deviceType)
+            && (deviceType.Contains("Pilde", StringComparison.OrdinalIgnoreCase)
+                || deviceType.Contains("Battery", StringComparison.OrdinalIgnoreCase));
+        bool appendBattery = isOnBattery && !alreadyHasBattery;
+
+        return T(
+            appendBattery
+                ? $"{deviceType} (Pilde) • Güvenli Temel {ready}/{total} hazır • Öncelikli öneriler aşağıda listelendi."
+                : $"{deviceType} • Güvenli Temel {ready}/{total} hazır • Öncelikli öneriler aşağıda listelendi.",
+            appendBattery
+                ? $"{ModuleLocalization.TranslateDeviceTypeLabel(deviceType)} (On Battery) • Safe Baseline {ready}/{total} ready • Priority recommendations below."
+                : $"{ModuleLocalization.TranslateDeviceTypeLabel(deviceType)} • Safe Baseline {ready}/{total} ready • Priority recommendations below.");
+    }
 
     public static string BriefingDisplayUnderclockTitle(string friendlyName) => T(
         $"Ekran düşük yenileme hızında: {friendlyName}",
@@ -973,9 +1047,13 @@ public static class Strings
 
     public static string BriefingDisplayFixAction(int maxHz) => T($"{maxHz} Hz Yap", $"Set {maxHz} Hz");
 
-    public static string BriefingDriftTitle(int count) => T($"{count} kayıtlı ayar varsayılana dönmüş", $"{count} backed-up setting(s) reverted to default");
+    public static string BriefingDriftTitle(int count) => T(
+        $"{count} kayıtlı ayar varsayılana dönmüş",
+        $"{count} backed-up {Plural(count, "setting", "settings")} reverted to default");
 
-    public static string BriefingImprovableTitle(int count) => T($"{count} önerilen optimizasyon uygulanabilir", $"{count} recommended optimization(s) ready to apply");
+    public static string BriefingImprovableTitle(int count) => T(
+        $"{count} önerilen optimizasyon uygulanabilir",
+        $"{count} recommended {Plural(count, "optimization", "optimizations")} ready to apply");
 
     public static string NotNeededSectionHeaderFormat(int count) => T($"Sistemin için gerekmez ({count})", $"Not needed for your system ({count})");
 
@@ -992,8 +1070,8 @@ public static class Strings
         $"{physical} cores / {logical} threads");
 
     public static string OverviewDiskSpaceFormat(double freeGb, double totalGb, int usedPct) => T(
-        $"{freeGb:0.#} / {totalGb:0.#} GB boş (%{usedPct})",
-        $"{freeGb:0.#} / {totalGb:0.#} GB free ({usedPct}%)");
+        $"{FormatDecimal(freeGb, "0.#")} / {FormatDecimal(totalGb, "0.#")} GB boş (%{usedPct} dolu)",
+        $"{FormatDecimal(freeGb, "0.#")} / {FormatDecimal(totalGb, "0.#")} GB free ({usedPct}% used)");
 
     public static string OverviewDevicePowerFormat(string deviceType, string powerScheme) => T(
         $"{deviceType} • Güç: {powerScheme}",
@@ -1009,11 +1087,11 @@ public static class Strings
 
     public static string HzConfirmDialogBodyFormat(string friendlyName, int prevHz, int targetHz) => T(
         $"{friendlyName} yenileme hızı {prevHz} Hz → {targetHz} Hz olarak değiştirildi.\n\nGörüntü net ve kararlı görünüyorsa bu değişikliği koruyun.",
-        $"{friendlyName} refresh rate changed from {prevHz} Hz → {targetHz} Hz.\n\nKeep this change if the display looks clear and stable.");
+        $"{friendlyName} refresh rate changed from {prevHz} Hz to {targetHz} Hz.\n\nKeep this change if the display looks clear and stable.");
 
     public static string HzConfirmCountdownFormat(int remainingSeconds) => T(
         $"{remainingSeconds} saniye içinde onaylamazsanız eski yenileme hızına otomatik dönülecek.",
-        $"Reverting automatically to the previous refresh rate in {remainingSeconds} seconds if not confirmed.");
+        $"Reverting automatically to the previous refresh rate in {remainingSeconds} {Plural(remainingSeconds, "second", "seconds")} if not confirmed.");
 
     public static string HzAlreadyMaxFormat(int currentHz) => T(
         $"Ekran zaten mevcut çözünürlükteki en yüksek yenileme hızında ({currentHz} Hz).",
@@ -1073,7 +1151,7 @@ public static class Strings
 
     public static string ReadinessOverlayDetectedFormat(int count, string names) => T(
         $"{count} katman destekli açık uygulama: {names} (katman özelliği açık olmayabilir).",
-        $"{count} running overlay-capable app(s): {names} (overlay feature may be off).");
+        $"{count} running overlay-capable {Plural(count, "app", "apps")}: {names} (overlay feature may be off).");
 
     public static string ReadinessCloudActiveFormat(string names) => T(
         $"Çalışıyor: {names} (maç sırasında duraklatılabilir).",
@@ -1085,7 +1163,7 @@ public static class Strings
 
     public static string GameLibraryCountFormat(int count) => T(
         count == 0 ? "Kurulu oyun yok" : $"{count} oyun bulundu",
-        count == 0 ? "No installed games" : $"{count} game(s) found");
+        count == 0 ? "No installed games" : $"{count} {Plural(count, "game", "games")} found");
 
     public static string GameGpuAlreadyHighPerfFormat(string gameTitle) => T(
         $"{gameTitle} zaten Yüksek Performans GPU olarak ayarlı.",
@@ -1158,7 +1236,7 @@ public static class Strings
 
     public static string MsiSummaryCountFormat(int msiEnabledCount, int totalCount) => T(
         $"{msiEnabledCount}/{totalCount} aygıtta MSI etkin",
-        $"MSI enabled on {msiEnabledCount}/{totalCount} devices");
+        $"MSI enabled on {msiEnabledCount}/{totalCount} {Plural(totalCount, "device", "devices")}");
 
     // B6 Biçimlendiriciler
     public static string LabMouseCountdownFormat(int remainingSeconds) => T(
@@ -1166,8 +1244,8 @@ public static class Strings
         $"Measuring... ({remainingSeconds}s) — Keep moving mouse");
 
     public static string LabMouseResultFormat(double measuredHz, int stdHz, double avgMs, double jitterMs, int samples) => T(
-        $"~{measuredHz:0.#} Hz (≈ {stdHz} Hz) • Ortalama: {avgMs:0.###} ms • Jitter: ±{jitterMs:0.###} ms • {samples} örnek",
-        $"~{measuredHz:0.#} Hz (≈ {stdHz} Hz) • Avg: {avgMs:0.###} ms • Jitter: ±{jitterMs:0.###} ms • {samples} samples");
+        $"~{FormatDecimal(measuredHz, "0.#")} Hz (≈ {stdHz} Hz) • Ortalama: {FormatDecimal(avgMs, "0.###")} ms • Jitter: ±{FormatDecimal(jitterMs, "0.###")} ms • {samples} örnek",
+        $"~{FormatDecimal(measuredHz, "0.#")} Hz (≈ {stdHz} Hz) • Avg: {FormatDecimal(avgMs, "0.###")} ms • Jitter: ±{FormatDecimal(jitterMs, "0.###")} ms • {samples} {Plural(samples, "sample", "samples")}");
 
     public static string LabMouseInsufficientSamples => T(
         "Yeterli fare hareketi yakalanamadı; test sırasında fareyi pencere içinde hareket ettir.",
@@ -1184,14 +1262,14 @@ public static class Strings
     public static string LabTimerResultFormat(double currentMs, double maxMs, double minMs, DateTime measuredAt = default)
     {
         string core = T(
-            $"Güncel: {currentMs:0.###} ms • En İnce: {maxMs:0.###} ms • En Kaba: {minMs:0.###} ms",
-            $"Current: {currentMs:0.###} ms • Finest: {maxMs:0.###} ms • Coarsest: {minMs:0.###} ms");
+            $"Güncel: {FormatDecimal(currentMs, "0.###")} ms • En İnce: {FormatDecimal(maxMs, "0.###")} ms • En Kaba: {FormatDecimal(minMs, "0.###")} ms",
+            $"Current: {FormatDecimal(currentMs, "0.###")} ms • Finest: {FormatDecimal(maxMs, "0.###")} ms • Coarsest: {FormatDecimal(minMs, "0.###")} ms");
         return measuredAt != default ? $"{core} • {measuredAt:HH:mm:ss}" : core;
     }
 
     public static string LabGatewayResultFormat(string ip, double avgMs, double minMs, double maxMs, double jitterMs, double lossPct) => T(
-        $"Modem ({ip}) • Ort: {avgMs:0.##} ms (Min {minMs:0.##} / Maks {maxMs:0.##}) • Jitter: ±{jitterMs:0.##} ms • Kayıp: %{lossPct:0.#}",
-        $"Gateway ({ip}) • Avg: {avgMs:0.##} ms (Min {minMs:0.##} / Max {maxMs:0.##}) • Jitter: ±{jitterMs:0.##} ms • Loss: {lossPct:0.#}%");
+        $"Modem ({ip}) • Ort: {FormatDecimal(avgMs, "0.##")} ms (Min {FormatDecimal(minMs, "0.##")} / Maks {FormatDecimal(maxMs, "0.##")}) • Jitter: ±{FormatDecimal(jitterMs, "0.##")} ms • Kayıp: %{FormatDecimal(lossPct, "0.#")}",
+        $"Gateway ({ip}) • Avg: {FormatDecimal(avgMs, "0.##")} ms (Min {FormatDecimal(minMs, "0.##")} / Max {FormatDecimal(maxMs, "0.##")}) • Jitter: ±{FormatDecimal(jitterMs, "0.##")} ms • Loss: {FormatDecimal(lossPct, "0.#")}%");
 
     public static string ProofReBarEnabledFormat(string barSizeText) => T(
         $"Açık ({barSizeText} BAR)",

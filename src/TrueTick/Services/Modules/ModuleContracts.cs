@@ -234,7 +234,7 @@ internal static class ModuleHelpers
         bool isAdmin,
         bool? isCrossAccountElevation = null)
     {
-        var saved = backupManager.FindLatestEntriesForModule(moduleId, out _);
+        var saved = backupManager.BuildConsolidatedOldestForModule(moduleId, out _);
         if (saved is not null)
             return backupManager.RestoreBackup(
                 saved,

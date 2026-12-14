@@ -4,7 +4,8 @@ namespace TrueTick.Services.Modules;
 
 /// <summary>
 /// Maintenance #1: Broken Third-Party Tweak Repair (with full backup)
-/// Repairs IoPageLockLimit=1, Mouse/KeyboardDataQueueSize < 100, and broken GameDVR_DXGIHonorFSEWindowsCompatible=1.
+/// Repairs obsolete IoPageLockLimit=1, Mouse/KeyboardDataQueueSize < 100, broken GameDVR_DXGIHonorFSEWindowsCompatible=1,
+/// and aggressive NetworkThrottlingIndex=0xFFFFFFFF.
 /// </summary>
 public sealed class BrokenTweakRepairModule : IOptimizationModule
 {
@@ -14,6 +15,7 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
     private const string MouClassKey = @"SYSTEM\CurrentControlSet\Services\mouclass\Parameters";
     private const string KbdClassKey = @"SYSTEM\CurrentControlSet\Services\kbdclass\Parameters";
     private const string GameConfigStoreKey = @"System\GameConfigStore";
+    private const string SystemProfileKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
 
     public string Id => ModuleId;
     public string Title => "Bozuk Eski Ayar Onarıcı";
@@ -23,27 +25,42 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
     public bool WritesHkcu => true;
     public string IconGlyph => "\uE90F";
 
+    internal static (bool IoBad, bool MouBad, bool KbdBad, bool FseBad, bool NetThrottleBad, int IssueCount) EvaluateBrokenTweaks(
+        int? ioLock,
+        int? mouQ,
+        int? kbdQ,
+        int? fseBroken,
+        int? netThrottle)
+    {
+        bool ioBad = ioLock.HasValue && ioLock.Value == 1;
+        bool mouBad = mouQ.HasValue && mouQ.Value < 100;
+        bool kbdBad = kbdQ.HasValue && kbdQ.Value < 100;
+        bool fseBad = fseBroken == 1;
+        bool netThrottleBad = netThrottle.HasValue && netThrottle.Value == unchecked((int)0xFFFFFFFF);
+        int count = (ioBad ? 1 : 0) + (mouBad ? 1 : 0) + (kbdBad ? 1 : 0) + (fseBad ? 1 : 0) + (netThrottleBad ? 1 : 0);
+        return (ioBad, mouBad, kbdBad, fseBad, netThrottleBad, count);
+    }
+
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
         int? ioLock = ModuleHelpers.ReadRegDword("HKLM", MemMgmtKey, "IoPageLockLimit");
         int? mouQ = ModuleHelpers.ReadRegDword("HKLM", MouClassKey, "MouseDataQueueSize");
         int? kbdQ = ModuleHelpers.ReadRegDword("HKLM", KbdClassKey, "KeyboardDataQueueSize");
         int? fseBroken = ModuleHelpers.ReadRegDword("HKCU", GameConfigStoreKey, "GameDVR_DXGIHonorFSEWindowsCompatible");
+        int? netThrottle = ModuleHelpers.ReadRegDword("HKLM", SystemProfileKey, "NetworkThrottlingIndex");
 
-        bool ioBad = ioLock.HasValue && ioLock.Value == 1;
-        bool mouBad = mouQ.HasValue && mouQ.Value < 100;
-        bool kbdBad = kbdQ.HasValue && kbdQ.Value < 100;
-        bool fseBad = fseBroken == 1;
+        var (ioBad, mouBad, kbdBad, fseBad, netThrottleBad, issueCount) =
+            EvaluateBrokenTweaks(ioLock, mouQ, kbdQ, fseBroken, netThrottle);
 
         var rows = new List<SettingDiffRow>
         {
             new("IoPageLockLimit", ioLock?.ToString() ?? "(Yok — temiz)", ioBad ? "(Silinecek)" : "Temiz", $@"HKLM\{MemMgmtKey}"),
             new("MouseDataQueueSize", mouQ?.ToString() ?? "Varsayılan (100)", mouBad ? "100 (Güvenli)" : "Temiz", $@"HKLM\{MouClassKey}"),
             new("KeyboardDataQueueSize", kbdQ?.ToString() ?? "Varsayılan (100)", kbdBad ? "100 (Güvenli)" : "Temiz", $@"HKLM\{KbdClassKey}"),
-            new("GameDVR_DXGIHonorFSE...", fseBroken?.ToString() ?? "0 / Yok", fseBad ? "0 (Temiz)" : "Temiz", $@"HKCU\{GameConfigStoreKey}")
+            new("GameDVR_DXGIHonorFSE...", fseBroken?.ToString() ?? "0 / Yok", fseBad ? "0 (Temiz)" : "Temiz", $@"HKCU\{GameConfigStoreKey}"),
+            new("NetworkThrottlingIndex", netThrottleBad ? "0xFFFFFFFF (Bozuk)" : (netThrottle?.ToString() ?? "Varsayılan (10)"), netThrottleBad ? "10 (Varsayılan)" : "Temiz", $@"HKLM\{SystemProfileKey}")
         };
 
-        int issueCount = (ioBad ? 1 : 0) + (mouBad ? 1 : 0) + (kbdBad ? 1 : 0) + (fseBad ? 1 : 0);
         bool optimal = issueCount == 0;
 
         return new OptimizationModuleStatus(
@@ -51,7 +68,7 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
             ShortSummary: optimal
                 ? "Sistemde bozuk veya zararlı eski kayıt bulunamadı."
                 : $"{issueCount} bozuk eski sistem ayarı yedekle onarılmaya hazır.",
-            EngineeringNote: "IoPageLockLimit=1 (bellek kilidi hatası), 100'den küçük fare/klavye giriş kuyruğu (paket düşüşü) ve bozuk GameDVR_DXGIHonorFSEWindowsCompatible=1 değerlerini yedek alarak onarır.",
+            EngineeringNote: "Eski ve modern Windows'ta işlevsiz tweak kalıntısı olan IoPageLockLimit=1, 100'den küçük fare/klavye giriş kuyruğu (paket düşüşü), bozuk GameDVR_DXGIHonorFSEWindowsCompatible=1 ve ağ/CPU dengesizliğine yol açabilen NetworkThrottlingIndex=0xFFFFFFFF (→ 10) değerlerini yedek alarak onarır.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
@@ -70,6 +87,7 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
         int? mouQ = ModuleHelpers.ReadRegDword("HKLM", MouClassKey, "MouseDataQueueSize");
         int? kbdQ = ModuleHelpers.ReadRegDword("HKLM", KbdClassKey, "KeyboardDataQueueSize");
         int? fseBroken = ModuleHelpers.ReadRegDword("HKCU", GameConfigStoreKey, "GameDVR_DXGIHonorFSEWindowsCompatible");
+        int? netThrottle = ModuleHelpers.ReadRegDword("HKLM", SystemProfileKey, "NetworkThrottlingIndex");
 
         var staged = new OptimizationBackup { ModuleId = Id, ModuleTitle = Title, RequiresAdmin = true };
         int fixedCount = 0;
@@ -98,6 +116,12 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
             {
                 staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_DXGIHonorFSEWindowsCompatible", false, Id));
                 ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_DXGIHonorFSEWindowsCompatible", 0);
+                fixedCount++;
+            }
+            if (netThrottle.HasValue && netThrottle.Value == unchecked((int)0xFFFFFFFF))
+            {
+                staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", SystemProfileKey, "NetworkThrottlingIndex", false, Id));
+                ModuleHelpers.WriteRegDword("HKLM", SystemProfileKey, "NetworkThrottlingIndex", 10);
                 fixedCount++;
             }
 

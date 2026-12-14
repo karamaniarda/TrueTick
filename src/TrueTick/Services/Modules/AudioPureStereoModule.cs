@@ -15,12 +15,13 @@ public sealed class AudioPureStereoModule : IOptimizationModule
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
         var ep = NativeAudioHelper.GetDefaultRenderEndpoint();
-        return EvaluateStatus(ep, hw.AudioSuites);
+        return EvaluateStatus(ep, hw.AudioSuites, hw.IsLaptop);
     }
 
     internal static OptimizationModuleStatus EvaluateStatus(
         DefaultAudioEndpointInfo? ep,
-        IReadOnlyList<string> detectedAudioSuites)
+        IReadOnlyList<string> detectedAudioSuites,
+        bool isLaptop = false)
     {
         if (ep is null)
         {
@@ -42,9 +43,18 @@ public sealed class AudioPureStereoModule : IOptimizationModule
 
         bool optimal = ep.DisableSysFx == 1;
         bool hasSuites = detectedAudioSuites.Count > 0;
-        string? conflictWarning = hasSuites
-            ? $"Uyarı: {string.Join(", ", detectedAudioSuites)} tespit edildi. DisableSysFx=1 bu yazılımların EQ/surround efektlerini devre dışı bırakabileceği için otomatik öneriden çıkarıldı; manuel uygulayabilirsiniz."
-            : null;
+        bool isLaptopInternalSpeaker = NativeAudioHelper.IsLikelyLaptopInternalSpeaker(
+            isLaptop, ep.FormFactor, ep.EnumeratorName, ep.FriendlyName);
+
+        string? conflictWarning = null;
+        if (hasSuites)
+        {
+            conflictWarning = $"Uyarı: {string.Join(", ", detectedAudioSuites)} tespit edildi. DisableSysFx=1 bu yazılımların EQ/surround efektlerini devre dışı bırakabileceği için otomatik öneriden çıkarıldı; manuel uygulayabilirsiniz.";
+        }
+        else if (isLaptopInternalSpeaker)
+        {
+            conflictWarning = "Uyarı: Varsayılan ses çıkışı laptop dahili hoparlörü olarak algılandı. DisableSysFx=1 OEM akıllı amfi (SmartAmp) ve dahili EQ profilini kapatıp ses seviyesini/tınısını düşürebileceği için otomatik öneriden çıkarıldı; kulaklık veya manuel kullanım için uygulayabilirsiniz.";
+        }
 
         var rows = new List<SettingDiffRow>
         {
@@ -57,13 +67,13 @@ public sealed class AudioPureStereoModule : IOptimizationModule
             Title: "Saf Stereo Ses Çıkışı",
             Category: "Ses",
             ShortSummary: "Varsayılan ses çıkışındaki yazılımsal efekt gecikmesini kapatır.",
-            EngineeringNote: "TrustedInstaller ACL'sine dokunmadan SeBackupPrivilege/SeRestorePrivilege ile yalnızca aktif ses aygıtında DisableSysFx=1 ayarlar; PCI ses aygıtlarına MSISupported yazmaz. Not: Logitech G733 gibi dahili DSP/EQ veya sanal surround yazılımı kullanan USB oyuncu kulaklıklarında EQ/efekt kullanıyorsanız DisableSysFx=1 bu efektleri devre dışı bırakabilir.",
+            EngineeringNote: "TrustedInstaller ACL'sine dokunmadan SeBackupPrivilege/SeRestorePrivilege ile yalnızca aktif ses aygıtında DisableSysFx=1 ayarlar; PCI ses aygıtlarına MSISupported yazmaz. Değişikliğin ses motorunda tam etkinleşmesi için yeniden başlatma veya Windows Ses servisinin yenilenmesi gerekir. Not: Laptop dahili hoparlörlerinde (SmartAmp/EQ) veya DSP/EQ yazılımı kullanan oyuncu kulaklıklarında efektleri kapatabileceğinden otomatik koruma uygulanır.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: true,
             DiffRows: rows,
             AffectedItems: new[] { $"{ep.FriendlyName} • {ep.FormatLabel}" },
-            AutoRecommended: !hasSuites,
+            AutoRecommended: !hasSuites && !isLaptopInternalSpeaker,
             ConflictWarning: conflictWarning,
             Tier: ModuleTier.Recommended,
             IconGlyph: "\uE767");
@@ -103,8 +113,8 @@ public sealed class AudioPureStereoModule : IOptimizationModule
             return new OperationResult(
                 true,
                 ModuleHelpers.T(
-                    $"'{ep.FriendlyName}' için saf stereo ses (DisableSysFx=1) uygulandı.",
-                    $"Pure stereo audio (DisableSysFx=1) applied for '{ep.FriendlyName}'."),
+                    $"'{ep.FriendlyName}' için saf stereo ses (DisableSysFx=1) uygulandı (tam etki için yeniden başlatma veya Windows Ses servisinin yenilenmesi gerekir).",
+                    $"Pure stereo audio (DisableSysFx=1) applied for '{ep.FriendlyName}' (restart or Windows Audio service refresh required for full effect)."),
                 BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException)

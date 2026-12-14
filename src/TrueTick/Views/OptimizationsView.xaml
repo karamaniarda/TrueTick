@@ -202,7 +202,7 @@
                     <Button x:Name="BtnToggleNotNeeded"
                             Style="{StaticResource StandardButtonStyle}"
                             HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Left"
+                            HorizontalContentAlignment="Stretch"
                             Padding="10,6"
                             Margin="0,0,0,7"
                             Click="BtnToggleNotNeeded_Click">
@@ -213,6 +213,7 @@
                                        FontFamily="{StaticResource IconFont}"
                                        FontSize="10"
                                        Foreground="{StaticResource TextMuted}"
+                                       Margin="10,0,0,0"
                                        VerticalAlignment="Center"/>
                             <TextBlock x:Name="TxtNotNeededHeader"
                                        Text=""

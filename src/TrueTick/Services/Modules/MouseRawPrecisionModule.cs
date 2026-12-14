@@ -22,13 +22,28 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
     public bool WritesHkcu => true;
     public string IconGlyph => "\uE962";
 
+    internal static bool IsPointerAccelerationOff(string? mouseSpeed)
+        => string.Equals(mouseSpeed?.Trim(), "0", StringComparison.Ordinal);
+
+    internal static void SyncMouseParamsFromRegistry()
+    {
+        try
+        {
+            int sp = int.TryParse(ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseSpeed"), out int s) ? s : 1;
+            int th1 = int.TryParse(ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseThreshold1"), out int a) ? a : 6;
+            int th2 = int.TryParse(ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseThreshold2"), out int b) ? b : 10;
+            _ = SystemParametersInfoW(SPI_SETMOUSE, 0, new[] { th1, th2, sp }, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+        }
+        catch { }
+    }
+
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
         string? speed = ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseSpeed");
         string? t1 = ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseThreshold1");
         string? t2 = ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseThreshold2");
 
-        bool optimal = speed == "0" && t1 == "0" && t2 == "0";
+        bool optimal = IsPointerAccelerationOff(speed);
 
         var rows = new List<SettingDiffRow>
         {
@@ -42,7 +57,7 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Windows fare ivmesini kapatarak birebir hedef hareketi sağlar.",
-            EngineeringNote: "HKCU\\Control Panel\\Mouse altında MouseSpeed/Threshold1/Threshold2=0 yazar ve SystemParametersInfoW(SPI_SETMOUSE) ile oturumu kapatmadan anında uygular.",
+            EngineeringNote: "HKCU\\Control Panel\\Mouse altında MouseSpeed=0 (EPP kapalı), Threshold1/2=0 yazar ve SystemParametersInfoW(SPI_SETMOUSE) ile anında uygular. Not: Modern oyunların çoğu doğrudan Raw Input (WM_INPUT) kullandığı için bu ayar esasen masaüstü imlecini, oyun menülerini ve Raw Input kullanmayan eski oyunları etkiler.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: RequiresAdmin,
@@ -101,12 +116,7 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res)
         {
             if (res.Success)
-            {
-                int sp = int.TryParse(ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseSpeed"), out int s) ? s : 1;
-                int th1 = int.TryParse(ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseThreshold1"), out int a) ? a : 6;
-                int th2 = int.TryParse(ModuleHelpers.ReadRegString("HKCU", MouseKey, "MouseThreshold2"), out int b) ? b : 10;
-                _ = SystemParametersInfoW(SPI_SETMOUSE, 0, new[] { th1, th2, sp }, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
-            }
+                SyncMouseParamsFromRegistry();
             return res;
         }
 

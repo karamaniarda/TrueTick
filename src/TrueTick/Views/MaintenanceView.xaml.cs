@@ -193,7 +193,9 @@ public partial class MaintenanceView : UserControl
             TxtTasksEmpty.Foreground = mutedFg;
             TxtTasksEmpty.Visibility = Visibility.Collapsed;
             LstScheduledTasks.Visibility = Visibility.Visible;
-            LstScheduledTasks.ItemsSource = audit.ScheduledTasks;
+            LstScheduledTasks.ItemsSource = audit.ScheduledTasks
+                .Select(t => t with { Status = StartupAuditorService.LocalizeScheduledTaskStatus(t.Status) })
+                .ToList();
         }
     }
 

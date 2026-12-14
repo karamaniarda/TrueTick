@@ -84,23 +84,101 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
         return result;
     }
 
+    internal sealed record HagsEvaluation(
+        bool HagsOptimal,
+        bool ShouldWriteHags,
+        bool AutoRecommended,
+        string? Warning,
+        string CurrentDisplay,
+        string TargetDisplay
+    );
+
+    /// <summary>
+    /// Pure decision logic combining VRAM/GPU topology, registry HwSchMode, and WDDM 2.7 runtime caps.
+    /// - Clean Win11 RTX (HwSchMode==null && HwSchEnabled==1) => HagsOptimal=true (no false positive).
+    /// - Driver reports !HwSchSupported => HagsOptimal=true, ShouldWriteHags=false (no false positive).
+    /// - Explicit user HwSchMode==1 => AutoRecommended=false with preference-respect warning.
+    /// </summary>
+    internal static HagsEvaluation EvaluateHagsState(
+        HardwareSnapshot hw,
+        int? regHwSchMode,
+        HagsRuntimeStatus? runtimeHags)
+    {
+        var (hwAutoRec, hwWarn, _) = EvaluateHagsEligibility(hw);
+        HagsRuntimeStatus rt = runtimeHags ?? new HagsRuntimeStatus(false, false, false, false);
+
+        if (rt.Queried && !rt.HwSchSupported)
+        {
+            return new HagsEvaluation(
+                HagsOptimal: true,
+                ShouldWriteHags: false,
+                AutoRecommended: hwAutoRec,
+                Warning: hwWarn,
+                CurrentDisplay: "Desteklenmiyor (WDDM)",
+                TargetDisplay: "Gerekmez");
+        }
+
+        if (regHwSchMode == 2)
+        {
+            return new HagsEvaluation(
+                HagsOptimal: true,
+                ShouldWriteHags: false,
+                AutoRecommended: hwAutoRec,
+                Warning: hwWarn,
+                CurrentDisplay: "Açık (2)",
+                TargetDisplay: "Açık (2)");
+        }
+
+        if (regHwSchMode is null && rt.Queried && rt.HwSchEnabled)
+        {
+            return new HagsEvaluation(
+                HagsOptimal: true,
+                ShouldWriteHags: false,
+                AutoRecommended: hwAutoRec,
+                Warning: hwWarn,
+                CurrentDisplay: "Açık (WDDM 2.7 Varsayılan)",
+                TargetDisplay: "Açık (2)");
+        }
+
+        if (regHwSchMode == 1)
+        {
+            const string userPrefWarn = "Uyarı: HAGS (HwSchMode=1) kullanıcı tarafından açıkça kapatılmış; mevcut tercihinize saygı göstermek için otomatik paketten çıkarıldı (elle etkinleştirebilirsiniz).";
+            string combinedWarn = string.IsNullOrWhiteSpace(hwWarn) ? userPrefWarn : $"{hwWarn} {userPrefWarn}";
+            return new HagsEvaluation(
+                HagsOptimal: false,
+                ShouldWriteHags: true,
+                AutoRecommended: false,
+                Warning: combinedWarn,
+                CurrentDisplay: "Kapalı (1)",
+                TargetDisplay: "Açık (2)");
+        }
+
+        return new HagsEvaluation(
+            HagsOptimal: false,
+            ShouldWriteHags: true,
+            AutoRecommended: hwAutoRec,
+            Warning: hwWarn,
+            CurrentDisplay: rt.Queried ? "Kapalı (Varsayılan)" : "Varsayılan",
+            TargetDisplay: "Açık (2)");
+    }
+
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
     {
-        var (autoRec, hagsWarn, _) = EvaluateHagsEligibility(hw);
-
         int? hags = ModuleHelpers.ReadRegDword("HKLM", GraphicsDriversKey, "HwSchMode");
         int? fseMode = ModuleHelpers.ReadRegDword("HKCU", GameConfigStoreKey, "GameDVR_FSEBehaviorMode");
         int? fseHonor = ModuleHelpers.ReadRegDword("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode");
+        var runtimeHags = hw.HagsRuntime ?? HardwareProbe.QueryWddm27HagsStatus();
 
+        var hagsEval = EvaluateHagsState(hw, hags, runtimeHags);
         var amdUlpsGpus = GetAmdUlpsTargetGpus(hw);
 
-        bool hagsOk = hags == 2;
+        bool hagsOk = hagsEval.HagsOptimal;
         bool fsoOk = (fseMode ?? 0) == 0 && (fseHonor ?? 0) == 0;
         bool ulpsOk = true;
 
         var rows = new List<SettingDiffRow>
         {
-            new("HwSchMode (HAGS)", hags switch { 2 => "Açık (2)", 1 => "Kapalı (1)", _ => "Varsayılan" }, "Açık (2)", $@"HKLM\{GraphicsDriversKey}"),
+            new("HwSchMode (HAGS)", hagsEval.CurrentDisplay, hagsEval.TargetDisplay, $@"HKLM\{GraphicsDriversKey}"),
             new("DisableFullscreenOptimizations (Global)", fsoOk ? "0 (FSO Etkin)" : $"FSEMode={fseMode ?? 0}", "0 (FSO Etkin)", $@"HKCU\{GameConfigStoreKey}")
         };
 
@@ -123,14 +201,14 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Donanım grafik zamanlamasını ve akıcı oyun sunumunu düzenler.",
-            EngineeringNote: "HwSchMode=2 (HAGS — DLSS/FSR Frame Generation için gereklidir, yeniden başlatma sonrası etkinleşir; iGPU veya <6 GB VRAM sistemlerde otomatik paketten çıkarılır, elle uygulanırsa bellek baskısı artabilir), global Fullscreen Optimizations=0 (DX12 flip-model korur) ve yalnızca gerçek AMD dGPU veya laptop AMD GPU'da EnableUlps=0 ayarlar. NVIDIA ShadowPlay / Instant Replay (DwmDvrEnabledV1) kayıt tercihine dokunmaz.",
+            EngineeringNote: "HwSchMode=2 (HAGS — NVIDIA DLSS Frame Generation için gereklidir, WDDM 2.7 çalışma zamanı sorgusu ile doğrulanır ve yeniden başlatma sonrası etkinleşir; iGPU, <6 GB VRAM veya açıkça HwSchMode=1 kapatılmış sistemlerde otomatik paketten çıkarılır), global Fullscreen Optimizations=0 (DX12 flip-model korur) ve yalnızca gerçek AMD dGPU veya laptop AMD GPU'da EnableUlps=0 ayarlar. NVIDIA ShadowPlay / Instant Replay (DwmDvrEnabledV1) kayıt tercihine dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: RequiresAdmin,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),
-            AutoRecommended: autoRec,
-            ConflictWarning: hagsWarn,
+            AutoRecommended: hagsEval.AutoRecommended,
+            ConflictWarning: hagsEval.Warning,
             Tier: Tier,
             IconGlyph: IconGlyph);
     }
@@ -145,6 +223,8 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
         int? beforeHags = ModuleHelpers.ReadRegDword("HKLM", GraphicsDriversKey, "HwSchMode");
+        var runtimeHags = hw.HagsRuntime ?? HardwareProbe.QueryWddm27HagsStatus();
+        var hagsEval = EvaluateHagsState(hw, beforeHags, runtimeHags);
         var amdUlpsGpus = GetAmdUlpsTargetGpus(hw);
 
         var staged = new OptimizationBackup
@@ -154,7 +234,8 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             RequiresAdmin = true
         };
 
-        staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", GraphicsDriversKey, "HwSchMode", false, Id));
+        if (hagsEval.ShouldWriteHags)
+            staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", GraphicsDriversKey, "HwSchMode", false, Id));
         staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_FSEBehaviorMode", false, Id));
         staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode", false, Id));
         foreach (var amd in amdUlpsGpus)
@@ -162,7 +243,8 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
 
         try
         {
-            ModuleHelpers.WriteRegDword("HKLM", GraphicsDriversKey, "HwSchMode", 2);
+            if (hagsEval.ShouldWriteHags)
+                ModuleHelpers.WriteRegDword("HKLM", GraphicsDriversKey, "HwSchMode", 2);
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_FSEBehaviorMode", 0);
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode", 0);
 
@@ -170,9 +252,15 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
                 ModuleHelpers.WriteRegDword("HKLM", $@"{DisplayClassBaseKey}\{amd.ClassSubKey}", "EnableUlps", 0);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
+            string hagsProofTr = hagsEval.ShouldWriteHags
+                ? $"HwSchMode {beforeHags?.ToString() ?? "Varsayılan"} -> 2, "
+                : $"HwSchMode={hagsEval.CurrentDisplay} (korundu), ";
+            string hagsProofEn = hagsEval.ShouldWriteHags
+                ? $"HwSchMode {beforeHags?.ToString() ?? "Default"} -> 2, "
+                : $"HwSchMode={hagsEval.CurrentDisplay} (preserved), ";
             proofLines?.Add(ModuleHelpers.T(
-                $"GPU Sunum: HwSchMode {beforeHags?.ToString() ?? "Varsayılan"} -> 2, FSO=Etkin",
-                $"GPU Presentation: HwSchMode {beforeHags?.ToString() ?? "Default"} -> 2, FSO=Enabled")
+                $"GPU Sunum: {hagsProofTr}FSO=Etkin",
+                $"GPU Presentation: {hagsProofEn}FSO=Enabled")
                 + (amdUlpsGpus.Count > 0 ? ", AMD EnableUlps=0" : ""));
             return new OperationResult(
                 true,

@@ -25,7 +25,6 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
         int? prio = ModuleHelpers.ReadRegDword("HKLM", GamesTaskKey, "Priority");
         string? schedCat = ModuleHelpers.ReadRegString("HKLM", GamesTaskKey, "Scheduling Category");
         string? sfioPrio = ModuleHelpers.ReadRegString("HKLM", GamesTaskKey, "SFIO Priority");
-        string? latSens = ModuleHelpers.ReadRegString("HKLM", GamesTaskKey, "Latency Sensitive");
 
         bool optimal = w32 == 38
             && resp == 10
@@ -33,8 +32,7 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
             && gpuPrio == 8
             && prio == 6
             && string.Equals(schedCat, "High", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(sfioPrio, "High", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(latSens, "True", StringComparison.OrdinalIgnoreCase);
+            && string.Equals(sfioPrio, "High", StringComparison.OrdinalIgnoreCase);
 
         var rows = new List<SettingDiffRow>
         {
@@ -44,8 +42,7 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
             new("Tasks\\Games\\GPU Priority", gpuPrio?.ToString() ?? "Varsayılan (8)", "8", $@"HKLM\{GamesTaskKey}"),
             new("Tasks\\Games\\Priority", prio?.ToString() ?? "Varsayılan (2)", "6", $@"HKLM\{GamesTaskKey}"),
             new("Tasks\\Games\\Scheduling Category", schedCat ?? "Medium", "High", $@"HKLM\{GamesTaskKey}"),
-            new("Tasks\\Games\\SFIO Priority", sfioPrio ?? "Normal", "High", $@"HKLM\{GamesTaskKey}"),
-            new("Tasks\\Games\\Latency Sensitive", latSens ?? "(Yok)", "True", $@"HKLM\{GamesTaskKey}")
+            new("Tasks\\Games\\SFIO Priority", sfioPrio ?? "Normal", "High", $@"HKLM\{GamesTaskKey}")
         };
 
         return new OptimizationModuleStatus(
@@ -53,7 +50,7 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Ön plandaki oyunlara işlemci ve grafik önceliği verir.",
-            EngineeringNote: "Win32PrioritySeparation=38 kısa ve değişken ön plan kuantumu verir; SystemResponsiveness=10 arka plan ayrımını %20'den %10'a çeker; NetworkThrottlingIndex=10 Windows varsayılanını korur (agresif 0xFFFFFFFF uygulanmaz); Tasks\\Games altında GPU Priority=8, Priority=6, Scheduling/SFIO=High ve Latency Sensitive=True ayarlanır. Doğrudan FPS artışı vaat etmeyen, düşük riskli bir Windows zamanlayıcı tercihidir.",
+            EngineeringNote: "Win32PrioritySeparation=38 kısa ve değişken ön plan kuantumu verir; SystemResponsiveness=10 arka plan ayrımını %20'den %10'a çeker; NetworkThrottlingIndex=10 Windows varsayılanını korur (agresif 0xFFFFFFFF uygulanmaz); Tasks\\Games altında GPU Priority=8, Priority=6, Scheduling/SFIO=High ayarlanır. Doğrudan FPS artışı vaat etmeyen, düşük riskli bir Windows zamanlayıcı tercihidir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
             StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
             RequiresAdmin: RequiresAdmin,
@@ -89,8 +86,7 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
                 BackupManager.CaptureRegistryValue("HKLM", GamesTaskKey, "GPU Priority", false, Id),
                 BackupManager.CaptureRegistryValue("HKLM", GamesTaskKey, "Priority", false, Id),
                 BackupManager.CaptureRegistryValue("HKLM", GamesTaskKey, "Scheduling Category", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", GamesTaskKey, "SFIO Priority", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", GamesTaskKey, "Latency Sensitive", false, Id)
+                BackupManager.CaptureRegistryValue("HKLM", GamesTaskKey, "SFIO Priority", false, Id)
             }
         };
 
@@ -103,10 +99,9 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
             ModuleHelpers.WriteRegDword("HKLM", GamesTaskKey, "Priority", 6);
             ModuleHelpers.WriteRegString("HKLM", GamesTaskKey, "Scheduling Category", "High");
             ModuleHelpers.WriteRegString("HKLM", GamesTaskKey, "SFIO Priority", "High");
-            ModuleHelpers.WriteRegString("HKLM", GamesTaskKey, "Latency Sensitive", "True");
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-            proofLines?.Add($"Win32PrioritySeparation: {beforeW32?.ToString() ?? "2"} -> 38 | SystemResponsiveness: {beforeResp?.ToString() ?? "20"} -> 10 | MMCSS Games: High/True");
+            proofLines?.Add($"Win32PrioritySeparation: {beforeW32?.ToString() ?? "2"} -> 38 | SystemResponsiveness: {beforeResp?.ToString() ?? "20"} -> 10 | MMCSS Games: High");
             return new OperationResult(
                 true,
                 ModuleHelpers.T("Oyun önceliği ve tam MMCSS ayarları uygulandı.", "Game scheduler priority and MMCSS settings applied."),

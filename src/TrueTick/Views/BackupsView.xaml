@@ -45,6 +45,7 @@
                          Foreground="{StaticResource TextPrimary}"
                          SelectionMode="Single"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          SelectionChanged="LstBackups_SelectionChanged">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
@@ -147,17 +148,17 @@
                                         Margin="0,0,0,4">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="1.2*" MinWidth="180"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="1*"/>
+                                            <ColumnDefinition Width="1.15*" MinWidth="160"/>
+                                            <ColumnDefinition Width="1.35*" MinWidth="200"/>
+                                            <ColumnDefinition Width="1*" MinWidth="160"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Grid.Column="0" Style="{StaticResource SelectableTextStyle}" Text="{Binding ItemName, Mode=OneWay}" ToolTip="{Binding ItemName}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="NoWrap"/>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0">
+                                        <TextBox Grid.Column="0" Style="{StaticResource SelectableTextStyle}" Text="{Binding ItemName, Mode=OneWay}" ToolTip="{Binding ItemName}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                        <WrapPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding [BackupsDiffBackupLabel], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
-                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding BackupOriginalValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="NoWrap"/>
+                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding BackupOriginalValue, Mode=OneWay}" ToolTip="{Binding BackupOriginalValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding [BackupsDiffLiveLabel], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
-                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding CurrentLiveValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="NoWrap"/>
-                                        </StackPanel>
+                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding CurrentLiveValue, Mode=OneWay}" ToolTip="{Binding CurrentLiveValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
+                                        </WrapPanel>
                                         <TextBox Grid.Column="2" Style="{StaticResource SelectableTextStyle}" Text="{Binding TargetPath, Mode=OneWay}" ToolTip="{Binding TargetPath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right" TextWrapping="NoWrap"/>
                                     </Grid>
                                 </Border>

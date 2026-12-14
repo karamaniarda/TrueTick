@@ -1,107 +1,105 @@
 # Changelog
 
-Bu projedeki tüm önemli değişiklikler bu dosyada belgelenir.
-Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) standardını ve [Anlamsal Sürümleme (SemVer)](https://semver.org/) ilkelerini izler.
+[English](CHANGELOG.md) · [Türkçe](CHANGELOG.tr.md)
+
+All notable changes to this project will be documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [1.2.3] - 2026-12-15
+
+### Added
+* **Live WDDM 2.7 HAGS Detection (`gdi32.dll`):** Queries active adapters via `D3DKMTEnumAdapters2` and `D3DKMTQueryAdapterInfo(KMTQAITYPE_WDDM_2_7_CAPS)` (closing every adapter handle in `finally` with full registry fallback). Eliminates false positives on clean Windows 11 RTX installs (`HwSchMode == null && HwSchEnabled == 1`), and respects explicit user opt-out (`HwSchMode == 1`) by keeping the module manual.
+* **SMBIOS Type 3 Chassis Detection:** Parses SMBIOS Type 3 (`Chassis Type`) through the shared `ReadRawSmbiosTable()` reader so desktops attached to a USB UPS are no longer misclassified as laptops (retaining `GetSystemPowerStatus` fallback for unknown chassis codes).
+* **Desktop DDR5 4800 MT/s EXPO/XMP `[Info]` Finding:** Flags desktop DDR5 systems running at base 4800 MT/s JEDEC speed (`!IsLaptop && !IsLpddrOrSoldered && SpeedMTs == 4800`) with a lightweight informational BIOS check suggestion (never triggers on laptops).
+
+### Changed
+* **OS-Culture First-Run Language:** When `language.json` does not exist yet, TrueTick now defaults to Turkish on Turkish Windows UI locales (`tr`) and English on all other locales, while preserving instant in-app TR ↔ EN switching.
+* **Direct UAC Elevation Dialog for Standard Users:** Clicking any admin-requiring action (`Apply`, `Apply Recommended`, `Revert`, `Repair`, `Import Profile`, `Restore Backup`, `Startup`, `System Health`) as a standard user now opens a themed UAC restart confirmation dialog directly instead of logging a false error and running a full hardware rescan.
+* **Honest Module Rules & Hardware Guards:**
+  * Removed the placebo `Latency Sensitive = "True"` value from `win_game_prio_net`; added `NetworkThrottlingIndex = 0xFFFFFFFF → 10` repair and an honest obsolete-tweak description for `IoPageLockLimit` in `broken_tweak_repair`.
+  * `global_timer_res` now reports `Not Needed` on Windows 10 (Windows 10 already applies timer resolution globally) with accurate Windows 11 22H2+ wording.
+  * Removed `NVIDIA Overlay.exe` from `hybrid_gpu_routing` and added a manual guard for laptops whose primary display is wired directly to the discrete GPU (MUX dGPU mode or external monitor).
+  * `audio_pure_stereo` inspects endpoint `FormFactor` and `EnumeratorName` to keep laptop internal speakers manual (preserving OEM SmartAmp/EQ tuning) and marks the module as requiring a restart or Windows Audio service refresh.
+  * `mouse_raw_precision` considers pointer acceleration disabled whenever `MouseSpeed == "0"`, calls `SPI_SETMOUSE` live on `BackupsView` restores, and clearly explains the `WM_INPUT` (Raw Input) scope.
+  * Made `AdvisorEngine` single-line caution notes dynamic (`hybrid_cpu_epp` 3-tier / Efficiency Lock / Best Performance `ded574b5` / OEM suite, `hybrid_gpu_routing`, `audio_pure_stereo`, `gpu_presentation_hygiene`) and wrote unique honest personal-impact descriptions for all 10 Recommended modules in `ⓘ` details.
+* **English First-Impression Polish:** Fixed `"Read-Only Only"` → `"Read-Only"`, replaced unnatural `"Brake"` module titles with natural English (`Guard` / `Limiter` / `Disabler`), fixed `"Temizle"` / `"Cleanle"` replacement ordering, eliminated duplicate `(On Battery)` tags, standardized `InvariantCulture` decimal dots and trailing `%` formatting (`60%`) in EN mode, added singular/plural formatting, localized the 4 standard Windows power scheme GUIDs (`Balanced`, `High Performance`, `Power Saver`, `Ultimate Performance`), and added live localization for `schtasks` statuses, `StartupAuditorService` critical reasons, and `NativeAudioHelper` Win32 errors.
+* **Test Suite:** Expanded from `83` to `99` isolated deterministic tests (`99/99 PASS`).
+
+### Fixed
+* **Single-Module Revert Consolidation & Target-Aware Drift:** Single-module `Revert` now merges all active backups oldest-to-newest per key (`BuildConsolidatedOldestForModule`) to restore the true original state; `audio_pure_stereo` and `net_rsc_flowcontrol` no longer report false `[DRIFT]` after switching active audio endpoints or network adapters.
+* **Partial-ACL Drift & Service Write Integrity:** `win11_ai_widgets_brake` checks only keys/services actually recorded in active backups to prevent false `[DRIFT]` loops under `ucpd.sys` partial blocks; `os_services_faststartup` verifies `TrySetStartType` return codes and completes fallback reverts for `NtfsDisableLastAccessUpdate`, `WerSvc`, and `InventorySvc`.
+* **OEM Username/Hostname Privacy Protection:** Added OEM brand tokens (`Lenovo`, `Asus`, `Dell`, `Acer`, `Razer`, `Omen`, `Legion`, etc.) to `SanitizeReportPrivacy` allowlists so paths like `C:\Program Files\Lenovo\...` are never corrupted; `StartupAuditorService.ClassifyCriticality` normalizes `%USERPROFILE%` to prevent username-triggered false positives.
+* **English DISM Output & Report Tag Cleanup:** Added `/English` to `dism.exe` invocations in `SystemHealthService`; eliminated duplicate `Manual [Manual]` and `Not Needed [Manual]` tags in diagnostic reports; corrected `"FSR Frame Generation"` to `"NVIDIA DLSS Frame Generation"` in `gpu_presentation_hygiene`.
+* **XAML Wrapping & Overflow Fixes:** Updated `OverviewView` (`LstPriorityActions`), `GameView` (`LstReadinessItems` and `LstInstalledGames` badge clipping), `OptimizationsView` (`BtnToggleNotNeeded` chevron alignment), `MainWindow` (`DetailModal` `DiffRows` and `TxtProofNoChanges`), `MaintenanceView` (`TxtHealthRestorePointNote` / `TxtHealthRepairLockedHint`), and `BackupsView` (`LstBackupDiff` column proportions).
 
 ## [1.2.2] - 2026-12-13
 
-### Güvenlik
-* **DLL Arama Yolu & Tam `System32` Yolları:** Assembly düzeyinde `[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]` eklendi; `schtasks.exe`, `dism.exe`, `sfc.exe` ve `shutdown.exe` çağrıları `Environment.SystemDirectory` tam yoluna sabitlendi.
-* **`NativeAudioHelper` Sıkılaştırma:** `SeBackupPrivilege` / `SeRestorePrivilege` ayrıcalıkları yazma/silme bitiminde `finally` içinde geri kapatılır; ses uç noktası GUID formatı (`{GUID}`) ve `MMDevices\Audio\Render\{GUID}` (`Properties`/`FxProperties`) alt anahtar izin listesi (path traversal reddi) zorunlu doğrulamaya alındı.
-* **`safe_temp_cleanup` ReparsePoint & NVIDIA Geçici Kayıt Koruması:** Kök ve alt taramalarda `FileAttributes.ReparsePoint` (symlink/junction) açıkça atlanır; `%LOCALAPPDATA%\Temp` altındaki NVIDIA geçici kayıt klasörleri (`Highlights`, `NVIDIA`, `NVIDIA Corporation`, `NvCamera`, `NvContainer`, `NvApp`, `ShadowPlay`) temizlik dışı bırakıldı.
+### Security
+* **DLL Search Path & Full `System32` Paths:** Added assembly-level `[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]` and anchored `schtasks.exe`, `dism.exe`, `sfc.exe`, and `shutdown.exe` invocations to `Environment.SystemDirectory`.
+* **`NativeAudioHelper` Hardening:** Revokes `SeBackupPrivilege` / `SeRestorePrivilege` in `finally` blocks after audio writes/deletes and enforces strict `{GUID}` and `MMDevices\Audio\Render\{GUID}` (`Properties`/`FxProperties`) allowlist validation (rejecting path traversal).
+* **`safe_temp_cleanup` ReparsePoint & NVIDIA Capture Protection:** Skips `FileAttributes.ReparsePoint` (symlinks/junctions) across root and nested scans and excludes active NVIDIA capture/Highlights temp directories (`Highlights`, `NVIDIA`, `NVIDIA Corporation`, `NvCamera`, `NvContainer`, `NvApp`, `ShadowPlay`).
 
-### Düzeltilenler
-* **Saha Doğruluğu & Donanım Kapıları:** Dual-CCD Ryzen X3D işlemcilerde `desktop_core_parking_off` otomatik `Gerekmez` + uygulama korumasına alındı (`HardwareProbe.IsDualCcdRyzenX3D` ortaklaştırıldı); laptop özeti dallandırıldı ve ölü `NotNeededLaptopBattery` dalı kaldırıldı. Windows 10 (`Build < 22000`) sistemlerde `win11_ai_widgets_brake` `Gerekmez` döner ve modüllerdeki sabit `"Windows 11"` dizeleri işletim sistemine göre hizalanır. Homojen CPU'larda `ActiveOverlayAcPowerScheme` uyarısı artık kapalı olan `hybrid_cpu_epp` yerine doğrudan Windows Güç Modu ayarına yönlendirir. SMBIOS Type 17 okuyucusunda `LPDDR` / lehimli (`Row of chips` / `Die`) ve `Size=0` yer tutucu kayıtları yanlış tek-kanal RAM uyarısından hariç tutuldu.
-* **Gizlilik Maskeleme & `.txt` Rapor:** `SanitizeReportPrivacy` AzureAD (`S-1-12-1-*`) SID'lerini `<SID>`, modem/ağ geçidi IP'lerini `<GATEWAY>` ve diğer geçerli IPv4/IPv6 adreslerini `<IP>` olarak maskeler (saat, MAC, GPU sürücü ve OS build numaraları korunur). Rapor dışa aktarma (GUI + `--export-report`) `.txt` seçildiğinde Markdown işaretlerinden arındırılmış düz metin üretir.
-* **Performans, DISM/SFC Dayanıklılığı & Geri Alma Dürüstlüğü:** `BackupsView` gizliyken disk/Registry fark taraması yapmaz, görünürken asenkron yeniler ve tüm `_session.Changed` aboneleri `Dispatcher.InvokeAsync` + coalescing kullanır. `DISM /RestoreHealth` pencere kapatma kilidi korunurken `%62` normal bekleme notu, `180 sn` stall bilgilendirmesi, anlık tekil `[Geri Yükleme Noktası]` logu, `SRSetRestorePointW` başarısızlığında dürüst uyarı ve `DISM=0 / SFC=1` ile `3010` çıktılarının sade özeti eklendi. `BackupManager` `JsonFileEntries` veya servis geri yükleme hatalarında `Success: false` döner ve geri yüklenen servislerin otomatik yeniden başlatılmadığını açıkça bildirir.
-* **UX, Günlükler, EN Sızıntıları & CLI:** `safe_temp_cleanup` aynı oturumda silinemeyen kilitli dosyaları takip edip kartı `Aktif` durumuna sakinleştirir (`DiffRows` notuyla şeffaf); Oyun Lab `Timer` saat damgası (`HH:mm:ss`) ve ardışık özdeş log katlama `(xN)` eklendi; Raw Input kayıt hatası ayrıştırıldı; `Oyuna Hazır mı?` günlüğüne eksik kriter adları, Bakım başlangıç günlüğüne `(X etkin)` sayısı eklendi; GPU başlığındaki çift boşluk ve EN moddaki Türkçe fallback sızıntıları temizlendi; harici dGPU (`>= 6 GB`) için `ReBAR: Kapalı (256 MB BAR)` `[Info]` bulgusu eklendi; tanınmayan/eksik/çakışan CLI bayrakları artık sessiz GUI açmak yerine çıkış kodu `2` ile hata döner.
+### Fixed
+* **Field Accuracy & Hardware Gates:** Marked `desktop_core_parking_off` as `Not Needed` with apply protection on dual-CCD Ryzen X3D CPUs (shared `HardwareProbe.IsDualCcdRyzenX3D`); marked `win11_ai_widgets_brake` as `Not Needed` on Windows 10 (`Build < 22000`); aligned homogeneous CPU efficiency-lock hints to Windows Power Mode; excluded `LPDDR`/soldered memory (`Row of chips` / `Die`) and `Size=0` placeholders in SMBIOS Type 17 from false single-channel RAM warnings.
+* **Privacy Masking & `.txt` Report Export:** Extended `SanitizeReportPrivacy` to mask AzureAD (`S-1-12-1-*`) SIDs (`<SID>`), router gateway IPs (`<GATEWAY>`), and other IPv4/IPv6 addresses (`<IP>`) while preserving timestamps, MACs, driver versions, and OS builds; exporting `.txt` reports strips Markdown syntax cleanly.
+* **Performance, DISM/SFC Resilience & Restore Honesty:** Avoids background diff scans when `BackupsView` is hidden, coalesces `_session.Changed` dispatches via `Dispatcher.InvokeAsync`, keeps the `DISM /RestoreHealth` close lock while adding 62% pause and 180s stall notices, logs restore point creation status honestly, clarifies `DISM=0 / SFC=1` and `3010` outcomes, and fails honestly in `BackupManager` when file or service restores error.
+* **UX, Logs, EN Leaks & CLI Exit Codes:** Tracks locked temp files per session in `safe_temp_cleanup`, adds timestamps to Game Lab Timer and collapses consecutive identical log lines `(xN)`, adds missing criteria to readiness logs and enabled counts to startup logs, flags disabled ReBAR (`<= 256 MB BAR`) on `>= 6 GB` dGPUs as `[Info]`, and returns exit code `2` on unknown/missing/conflicting CLI arguments.
 
-### Değişenler
-* **Dürüst Mikro-Metinler & Doküman Eşitleme:** Oyun Laboratuvarı fare/modem sınır notları ve `ⓘ` detay notları (`kuruluşunuz tarafından yönetiliyor` bandı, HAGS Frame Gen/düşük VRAM uyarısı, `NetworkThrottlingIndex=10`, tek ekran MPO) netleştirildi; `README.md`, `README.tr.md`, `SECURITY.md`, `AGENTS.md` ve `ARCHITECTURE.md` kodla eşitlendi.
-* **Test Paketi:** `70` → `83` izole deterministik test (`83/83 PASS`).
+### Changed
+* **Honest Microcopy & Docs Alignment:** Clarified Game Lab scope notes, `ⓘ` details (`Managed by your organization` banner, HAGS low-VRAM warning, `NetworkThrottlingIndex=10`, single-display MPO), and aligned `README.md`, `README.tr.md`, `SECURITY.md`, `AGENTS.md`, and `ARCHITECTURE.md`.
+* **Test Suite:** Expanded from `70` to `83` isolated deterministic tests (`83/83 PASS`).
 
 ## [1.2.1] - 2026-12-11
 
-### Düzeltilenler
-* **Geri Al → Onar Sahte Drift & Arşiv Ayrımı:** Tekil, paket içi kısmi ve `RestoreAll` geri alımları yalnızca başarılı olduğunda ilgili tüm eski yedek JSON kayıtlarını geçersizler (başarısız geri alımda dokunulmaz, arşiv dosyaları diskte korunur); `RestoreAll` geri alınmış kayıtları tekrar uygulamaz ve `Yedekler` sekmesi aktif yedeklerle arşivleri görsel/işlevsel olarak ayırır. Drift onarım sonucu ve oturum günlüğü artık onarılan/başarısız modüllerin ad ve ID bilgisini içerir.
-* **`Win11AiWidgetsBrake` Dürüst Sonuç Mesajı:** `AllowNewsAndInterests` yazımı ACL nedeniyle atlandığında yanıltıcı `AllowNewsAndInterests=0` / `HKLM politikası etkin` mesajı yerine yalnızca gerçekten yazılan parçalar ve atlanan katmanlar TR/EN raporlanır.
-* **Başlangıç Denetimi Soğuk Açılış Zaman Aşımı & Log Netliği:** `schtasks.exe` zaman aşımı `10 s` eşiğine yükseltildi; zaman aşımı veya okuma hatasında sessiz boş liste yerine uyarı bayrağı ve oturum günlüğü uyarısı üretilir. Log ifadesinde `(salt-okunur)` niteliği yalnızca zamanlanmış görevleri kapsayacak şekilde netleştirildi.
-* **Teşhis Raporu Kategori Temizliği:** Bakım modülleri için tablodaki `Bakım (Bakım)` / `Maintenance (Maint)` tekrarı kaldırıldı.
+### Fixed
+* **Revert → Repair False Drift & Archive Separation:** Single, partial bundle, and `RestoreAll` restores invalidate older active backup records only on success (keeping archive files on disk), prevent `RestoreAll` from re-applying archived backups, and clearly separate active vs. archived backups in the UI; drift repair logs now list repaired/failed module names and IDs.
+* **`Win11AiWidgetsBrake` Honest Result Messaging:** Reports only written keys and skipped layers accurately when `AllowNewsAndInterests` is blocked by ACL.
+* **Startup Auditor Timeout & Log Clarity:** Raised `schtasks.exe` timeout to `10s`, added explicit timeout/error banners instead of silent empty lists, and scoped `(read-only)` clearly to scheduled tasks.
+* **Report Category Cleanup:** Removed duplicate `Maintenance (Maint)` labels in diagnostic reports.
 
-### Değişenler
-* **Oturum Bazlı Net Değişim Takibi & Kapanış Özeti:** `AppSession` tüm bakım-dışı modüller için net değişimleri izler; geri alma ile net değişim sıfırlandığında işlem sonrası şerit (`PanelPostActionBar`) otomatik kapanır ve araç ipucunda değişen modülleri listeler. Kapanıştaki yeniden başlatma hatırlatması bekleyen modül listesi ile yalnızca geri alınmamış modüllerin kısa etki özetini (`TradeoffNote`) gösterir.
-* **Test Paketi:** `65` → `70` izole deterministik test (`70/70 PASS`).
+### Changed
+* **Session Net-Change Tracking & Close Summary:** `AppSession` tracks net non-maintenance changes per session, auto-dismissing the post-action bar when net changes return to zero and summarizing only active pending-reboot modules on close.
+* **Test Suite:** Expanded from `65` to `70` isolated deterministic tests (`70/70 PASS`).
 
 ## [1.2.0] - 2026-12-11
 
-### Eklenenler
-* **5 Sekmeli Modüler Mimari (`Özet · Optimizasyon · Oyun · Bakım · Yedekler`):** Sekme başına `UserControl`, paylaşılan `AppSession`, tek `SafeAsync` hata sarmalayıcı ve merkezi `Strings` / `Loc` / `ModuleLocalization` tablosu.
-* **Canlı TR ↔ EN Dil Desteği:** Üst çubuktan yeniden başlatmasız canlı Türkçe/İngilizce geçişi (`%LOCALAPPDATA%\TrueTick\language.json` atomik kalıcılık); arayüz, 20 modül, işlem günlüğü, yedekler ve teşhis raporunun tamamı aktif dili izler.
-* **Refleksif Karar Motoru (`AdvisorEngine`) & Tek Tıkla Hz Düzeltme:** Özet sekmesinde kişisel brifing + en fazla 3 öncelikli eylem; Optimizasyon'da kapalı *"Sistemin için gerekmez (N)"* bölümü; `CDS_TEST` + 15 sn geri sayımlı otomatik geri dönüşlü ekran yenileme hızı (`DisplayRefreshService`, pilde gizli).
-* **Oyun Sekmesi & Oyun Laboratuvarı:** Steam, Epic, Riot, EA ve Battle.net yerel manifest tarayıcısı (ağ çağrısı yok, ~25 rekabetçi oyun bilinen `.exe` tablosu, klasör/elle `.exe` ekleme, hibrit GPU tercihi), ~200 ms salt-okunur *"Oyuna Hazır mı?"* 7 kriterli kontrol (üçüncü parti `Process.Kill` yok) ve 5 sn Raw Input (`WM_INPUT`) fare yoklama/jitter testi + anlık `NtQueryTimerResolution` + yalnızca yerel ağ geçidi (modem) ping/jitter ölçümü.
-* **Bakım Sekmesi:** Yedekli `StartupApproved` Başlangıç Denetçisi (kritik sürücü/güvenlik/OEM koruması + salt-okunur Zamanlanmış Görevler), 2 kademeli Sistem Sağlığı (`DISM /CheckHealth` + iptal edilebilir `sfc /verifyonly` + yalnızca bozulmada açılan iptal kilitli ve geri yükleme noktalı `DISM /RestoreHealth` → `sfc /scannow`) ve tamamen salt-okunur PCIe MSI Mode teşhisi.
-* **Deterministik Kanıt, Karşılama & Anonim Rapor Formatı:** `cfgmgr32.dll` PCIe BAR tabanlı ReBAR, HPET, TRIM ve Timer çözünürlüğü kanıt ekranı; ilk açılış / `v1.1 → v1.2` ürün sözü karşılama penceresi; `TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX` anonim kronolojik dosya adı ve ham HTML içermeyen kompakt özet/modül tablolu, oturum geçmişli (`İlk Tarama Önerileri`, `Uygulananlar`, `Geri Alınanlar`, son ~60 günlük satırı) Markdown raporu.
-* **Test Paketi:** `29` → `65` izole deterministik test (`65/65 PASS`).
+### Added
+* **5-Tab Modular Architecture (`Overview · Optimizations · Game · Maintenance · Backups`):** Dedicated `UserControl` per tab, shared `AppSession`, unified `SafeAsync` wrapper, and centralized `Strings` / `Loc` / `ModuleLocalization` tables.
+* **Live TR ↔ EN Language Switching:** Restart-free language toggle in the title bar persisted atomically in `%LOCALAPPDATA%\TrueTick\language.json`.
+* **Reflexive Advisor (`AdvisorEngine`) & One-Click Refresh Rate Fix:** Personal briefing with up to 3 priority actions on Overview, collapsible *"Not needed for your system (N)"* section, and `CDS_TEST` + 15-second auto-reverting refresh rate switcher (`DisplayRefreshService`, hidden on battery).
+* **Game Tab & Game Lab:** Local manifest scanner for Steam, Epic, Riot, EA, and Battle.net (zero network, ~25 curated competitive game executables, folder/manual `.exe` picker, hybrid GPU preference), ~200 ms read-only 7-point *"Game Ready?"* check (zero `Process.Kill`), 5s Raw Input (`WM_INPUT`) mouse polling/jitter test, live `NtQueryTimerResolution`, and local gateway (router) ping/jitter test.
+* **Maintenance Tab:** Backup-protected `StartupApproved` Startup Auditor (with critical driver/security/OEM guards and read-only Scheduled Tasks), 2-tier System Health (`DISM /CheckHealth`, cancellable `sfc /verifyonly`, and corruption-gated cancel-locked `DISM /RestoreHealth` → `sfc /scannow` with restore point attempt), and read-only PCIe MSI Mode diagnostics.
+* **Deterministic Proof, Welcome Dialog & Anonymous Report Format:** `cfgmgr32.dll` PCIe BAR ReBAR, HPET, TRIM, and Timer proof modal; first-run / minor-upgrade welcome modal; chronological anonymous filenames (`TT_YYMMDD_HHmm_LXXXX.md` / `DXXXX`) and enriched session history sections.
+* **Test Suite:** Expanded from `29` to `65` isolated deterministic tests (`65/65 PASS`).
 
-### Değişenler
-* **Sadeleştirilmiş `1020×640` Yerleşim:** `OverviewView` içerik alanına dikey kaydırma koruması eklendi; `GameView`/`MaintenanceView` alt tabanındaki tekrarlayan ilke şeritleri ve `OptimizationsView` içindeki ikinci `Güvenli Temel` çubuğu kaldırıldı; modül/yedek başlık eşlemeleri `ModuleLocalization` altında tek kaynakta birleştirildi.
-* **Sertleştirilmiş `TaskbarDa` & Farklı-Hesap Koruması:** Widgets için birincil resmi makine politikası `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0` (`TaskbarDa` en-iyi-çaba, ACL atlamasında sahte `[DRIFT]` yok); farklı yönetici hesabıyla yükseltmede (`--elevating --caller-sid` veya WTS oturum SID doğrulaması) `HKCU`, `SafeTempCleanup`, `games_config.json` ve profil dosyası (`JsonFileEntries`) yedek geri yüklemeleri kilitlenir.
+### Changed
+* **Refined `1020×640` Layout:** Added vertical scroll protection to `OverviewView`, removed duplicate banners, and unified module/backup title mappings in `ModuleLocalization`.
+* **Hardened `TaskbarDa` & Cross-Account Protection:** Switched Widgets to primary official `HKLM` policy (`AllowNewsAndInterests=0`) with best-effort `TaskbarDa=0`, and locked all `HKCU`/user-profile mutations and restores under cross-account elevation.
 
-### Düzeltilenler
-* **Sistem Sağlığı Canlı Akış & Kapanış Koruması:** `sfc.exe` UTF-16LE ve `\r`/`\n` parçalama okuyucusu, zaman damgalı TR/EN aşama günlüğü, onarım aşamasında pencere kapanış engeli ve kapanışta `/verifyonly` otomatik iptali.
-* **Farklı-Hesap Geri Yükleme & EN Uyarı Koruması:** `ModuleHelpers.TryRevertFromBackup` farklı-hesap bağlamını `BackupManager.RestoreBackup`'a iletir; EN modda `IsHkcuLocked` uyarısı masaüstü/X3D çakışma metniyle ezilmez.
-* **Zamanlanmış Görevler OEM Kod Sayfası & Boru Güvenliği:** `schtasks.exe` çıktısı `stdout`/`stderr` eşzamanlı okunarak sistem OEM kod sayfasıyla (ör. CP857) çözülür.
-* **Genişletilmiş Rapor Gizlilik Maskelemesi:** `%USERPROFILE%`, `<USER>` ve `<PC>` yanında Windows SID (`S-1-5-21-...` → `<SID>`), 8.3 kısa DOS kullanıcı yolları ve farklı-hesap etkileşimli masaüstü kullanıcısı da maskelenir.
+### Fixed
+* **System Health Live Streaming & Close Guards:** Added UTF-16LE and `\r`/`\n` stream parsing for `sfc.exe`, timestamped bilingual stage logs, close blocking during repair, and automatic `/verifyonly` cancellation on close.
+* **Cross-Account Revert & EN Conflict Preservation:** Passed cross-account context through `TryRevertFromBackup` and prevented EN conflict notes from overwriting `IsHkcuLocked` warnings.
+* **Scheduled Tasks OEM Code Page & Privacy Masking:** Decoded `schtasks.exe` output with the system OEM code page while reading stdout/stderr concurrently, and masked Windows SIDs (`<SID>`), 8.3 short paths, and cross-account interactive usernames.
 
 ## [1.1.1] - 2026-12-07
 
-### Eklenenler
-* **Tek Örnek Kilidi (`Mutex`):** Uygulamanın ikinci kez açılması engellendi.
-* **Servis Gevşetme Koruması:** `ServiceNative.EvaluateStartTypeTarget` ile `Devre Dışı (4)` olan servis `Elle (3)` hedefine çekilmez; `Devre Dışı (4) (Korunur)` olarak gösterilir (`WSAIFabricSvc`, `WerSvc`, `InventorySvc`).
-* **Donanım Desteği:** Intel NIC EEE anahtarları (`EEELinkAdvertisement`, `ULPMode`, `ReduceSpeedOnPowerDown`), BitLocker durum kodları 5–8 Türkçe eşlemesi, Logitech G HUB (`lghub_agent`) algılama.
-* **Arayüz:** `Pakette` / `Manuel` şerit ayrımı, "Güvenli Temel: X / Y Hazır" çubuğu, tıklanabilir darboğaz kartları, 3 bölümlü `ⓘ` detayı, akıllı kart sıralaması, işlem sonrası özet / yeniden başlatma şeridi.
-* **Testler:** `17` → `29` deterministik test (`29/29 PASS`).
+### Added
+* **Single-Instance `Mutex`**, stricter-service preservation (`ServiceNative.EvaluateStartTypeTarget`), Intel NIC EEE keys, BitLocker statuses 5–8, Logitech G HUB (`lghub_agent`) detection, `In Package` / `Manual` stripe distinction, `Safe Baseline` progress bar, clickable bottleneck cards, 3-section `ⓘ` modal, and `29/29` deterministic tests.
 
-### Değişenler
-* **Keskin Logo:** `truetick-logo.png` (`256×256`, gömülü `Resource`) ve çok katmanlı `truetick.ico`; 4 kol %25 inceltildi.
-* **Kart Şeridi:** Sol vurgu şeridi `3 px` → `2 px`.
-* **Sade Dil:** 20 modülün kart özetleri sade Türkçeye çevrildi; kart yüzeyinde uygulama adı yok, 7 tekil kategori.
-* Düğmelerde üzerine gelme vurgusu ve basma (`0.97`) geri bildirimi.
+### Changed
+* Crisp `256×256` embedded logo and multi-layer `.ico`, `2 px` card stripe, plain-language module cards, and hover/`0.97` click feedback.
 
-### Düzeltilenler
-* **NVIDIA Instant Replay:** `DwmDvrEnabledV1` değerine dokunulmaz (anında kapanma sorunu giderildi).
-* **Masaüstü AMD iGPU:** `EnableUlps` koruması.
-* **Masaüstü GPU Yönlendirme:** `IsLaptop == false` iken otomatik öneri kapatıldı, çakışma uyarısı eklendi.
-* **Telemetri:** `AllowTelemetry = 0` değeri `1`'e yükseltilmez.
-* **Çekirdek Park Etme:** Homojen CPU'larda `CPMINCORES1` atlanır.
-* **Geçici Dosya Temizliği:** `\.net\` klasörü ve çalışan uygulama dizini hariç tutulur.
-* **NVIDIA `FvSvc`:** Durum etiketleri netleştirildi (`Varsayılan` / `Frenli`).
+### Fixed
+* Preserved NVIDIA Instant Replay (`DwmDvrEnabledV1`), desktop AMD iGPU `EnableUlps` guard, desktop hybrid GPU routing manual gate, `AllowTelemetry = 0` preservation, homogeneous CPU `CPMINCORES1` skip, `.NET` single-file extraction folder exclusion in temp cleanup, and clearer `FvSvc` status labels.
 
 ## [1.1.0] - 2026-12-05
 
-### Eklenenler
-* **Modüler Motor & 3 Katmanlı Simetrik Güvenlik Ayrımı (`Services/Modules/`):** `IOptimizationModule` arayüzü ve `ModuleTier` (`Recommended` / `Optional` / `Maintenance`) ayrımı ile 7 modülden **20 modüle** çıkarıldı (**10 `Recommended` (5×2)**, **8 `Optional` (4×2)**, **2 `Maintenance` (1×2)**). *"Önerilenleri Uygula"* yalnızca `Tier == Recommended && AutoRecommended == true` modülleri uygular.
-* **Sabit Boyutlu Tek Koyu Arayüz (`1020×640`), Üst Sekmeler & `ⓘ` Detay Overlay:** Açık Tema ve sol menü kaldırıldı; `WindowChrome` tabanlı tek parça koyu obsidyen üst çubuk (`#0D1014` / `#11151B` / `#151A22` / `#10E593`), kaydırmasız 2 sütunlu sade Türkçe kartlar, `ESC` ile kapanan `ⓘ` Detay / İşlem Günlüğü / Kanıt overlay'leri, okunur CPU çekirdek özeti (`4 P-Core + 4 E-Core`) ve okunur Türkçe modül adlarıyla `Yedekler` listesi eklendi.
-* **Logo Vektör Onarımı (`truetick-icon.svg` & 7 Katmanlı `truetick.ico`):** Sağ üst crosshair 4 eşit simetrik beyaz kol + merkez `#10E593` kare nokta ile 16–256 px katmanlarda piksel düzeyinde net okunacak şekilde yenilendi.
-* **Yeni Önerilen (`Recommended`, 10) & İsteğe Bağlı (`Optional`, 8) Modüller:** Fare Doğrudan Giriş (`mouse_raw_precision`, canlı `SPI_SETMOUSE`), GPU Sunum & Sürücü Hijyeni (`gpu_presentation_hygiene` — HAGS `>= 6 GB` dGPU VRAM koruması, global FSO, NVIDIA `DwmDvrEnabledV1`, AMD `EnableUlps`), Ethernet EEE Koruması (`ethernet_eee_guard`), USB 3 Link Power Management (`usb_power_guard`), Hibrit CPU Class 1 P-Core `LATENCYHINTEPP1`/`LATENCYHINTPERF1` + Win11 `ActiveOverlayAcPowerScheme` hizalaması ve Spotify `prefs` donanım hızlandırma onarımı.
-* **İsteğe Bağlı / Uzman (`Optional`, 8):** `win_telemetry_edge_guard` (SKU uyumlu), `global_timer_res`, `nvidia_fvsvc_dgpu_sleep` (NVIDIA hibrit laptoplar), `net_rsc_flowcontrol`, `win11_ai_widgets_brake` (resmi politikalarla, ACL bozmadan), `dwm_mpo_toggle`, `desktop_core_parking_off` (laptop ısı/fan uyarılı), `os_services_faststartup` (IOCTL SSD doğrulamalı `SysMain`).
-* **Yeni Bakım (`Maintenance`) Modülleri (2):** `broken_tweak_repair` ve `safe_temp_cleanup` (`NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache` kesinlikle hariç).
-* **Akıllı Darboğaz Avcısı & Sıfır-Daemon Drift Tespiti:** Tek kanal RAM + yüksek boşta RAM (`>= %75`) + `16 GB` APU/UMA sıkışması, `Uptime > 5 gün`, `cfgmgr32.dll` PCIe hat genişliği düşüşü, zorlanmış HPET, kapalı TRIM, karma Hz çoklu ekran (`Mixed-Hz`) ve Pilde 60 Hz (`Info`) vs Prizde 60 Hz (`Warn`) tespiti. Açılışta sürüklenen yedekli ayarlar için üst şeritte tek tıkla *"Sürüklenen Ayarları Onar"* ve uygulama sonrası `Öncesi → Sonrası` kanıt özeti.
-* **Taşınabilir Profil (`.truetick.json`) & CLI Desteği:** Kişisel veri/yol içermeyen profil dışa/içe aktarma (`ProfileManager`) ve GUI açmadan çalışan `TrueTick.exe --export-report <dosya.md>` ile `TrueTick.exe --apply-profile <profil.truetick.json>` komut satırı arayüzü.
-* **Genişletilmiş Test Paketi (`17/17 PASS`):** Mevcut 9 teste ek olarak 8 yeni izole, deterministik test (jeton-korumalı `UserGpuPreferences`, `ActiveOverlayAcPowerScheme`, Dual-CCD Ryzen X3D & HAGS VRAM kuralı, çok türlü atomik `BackupManager` & aktif plan koruması, kısa kullanıcı adı maskeleme, `.truetick.json` şema doğrulama, Drift & Akıllı Darboğaz + VPN filtresi, Laptop PCIe `x8`/`x4` + Masaüstü `x8` + MPO-farkındalıklı `Mixed-Hz` ve `10/8/2` simetri).
-
-### Düzeltilenler & Sertleştirme (Faz 0)
-* **Jeton-Korumalı `UserGpuPreferences` + Self-Healing:** Mevcut `AutoHDREnable`, `SwapEffectUpgradeEnable`, `AppStatus` bayraklarını ezmeden yalnızca `GpuPreference` jetonunu güncelleyen/kaldıran ayrıştırıcı; diskte artık olmayan eski `Discord\app-*` ve `Opera GX\*` sürüm kayıtlarının yedekli temizliği.
-* **Native `powrprof.dll` P/Invoke:** Tarama/yazmada 7–15 `powercfg.exe` alt süreci yerine doğrudan `powrprof.dll` kullanımı (`<1 ms`).
-* **Doğrudan `\\.\C:` Depolama Tespiti:** Sabit `Services\disk\Enum\0` varsayımı yerine yönetici izni gerektirmeyen `IOCTL_STORAGE_QUERY_PROPERTY` ile NVMe (`BusType == 0x11`) ve SSD (`IncursSeekPenalty == false`) doğrulaması.
-* **`BackupManager` Atomik Kayıt & Çoklu Tür Desteği:** `DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary` (base64) + `ServiceStartTypeBackupEntry`, `ScheduledTaskBackupEntry`, `JsonFileBackupEntry`; mutasyon sonrası atomik `.tmp -> Move` kaydı; `RestoreAll` sırasında kullanıcının mevcut aktif güç planının korunması ve gerçek Windows 11 varsayılanlarına geri dönüş.
-* **Saha Testi UX & Teşhis Düzeltmeleri:** `eDP (11)` / `LVDS (6)` dahili ekran etiketi, `Speed > 0` + Default Gateway öncelikli VPN/sanal ağ adaptör filtresi, AMD `8050S`/`8060S` & `R7` APU iGPU algılama, genişletilmiş ses yazılımı koruması (`Equalizer APO`, `Realtek/DTS`, `Waves MaxxAudio`, `FXSound`), kısa/yaygın kullanıcı adlarında (`Pro`, `AMD`, `Can`) güvenli yol-sınırlı gizlilik maskeleme, `TrueTick_Teshis_<Etiket>_yyyyMMdd_HHmm.md` rapor adı, `stepFloorMs` yapay gecikmesinin kaldırılması, `SemaphoreSlim` tarama/uygulama kilidi ve yedekli `Improvable` modüllerde `Geri Al` butonunun açık kalması.
+### Added
+* **Modular 20-Module Engine (`Services/Modules/`):** Symmetric `10 Recommended` + `8 Optional` + `2 Maintenance` layout, fixed `1020×640` obsidian dark UI, Win32 `powrprof.dll` P/Invoke, direct `\\.\C:` `IOCTL_STORAGE_QUERY_PROPERTY` NVMe/SSD detection, atomic multi-type `BackupManager`, token-preserving `UserGpuPreferences`, smart bottleneck findings, zero-daemon drift detection, portable `.truetick.json` profiles, CLI (`--export-report` / `--apply-profile`), and `17/17` deterministic tests.
 
 ---
 
 ## [1.0.0-beta] - 2026-12-05
 
-### Eklenenler
-* **Sıfır Arka Planlı ("Aç-Ayarla-Kapat") Windows 11 Masaüstü Uygulaması (`TrueTick`):** Harici NuGet paketi olmadan `.NET 10 / WPF (x64)` üzerinde çalışan, pencere kapandığında servis, zamanlanmış görev veya başlangıç kaydı bırakmayan mimari.
-* **Evrensel Donanım & Sistem Sensörleri:** CPU topolojisi, SMBIOS Type 17 RAM, fiziksel GPU & sürücü tespiti, EDID monitör adı ve Hz denetimi, depolama (`C:`), ağ, işletim sistemi/çalışma süresi ve başlangıç uygulamaları.
-* **7 Donanıma Duyarlı, Geri Alınabilir Optimizasyon Modülü** ve 9 deterministik kenar-durum testi.
+### Added
+* Initial zero-background ("open, apply, close") `.NET 10 / WPF (x64)` Windows 11 desktop utility with read-only hardware sensors, 7 reversible hardware-aware modules, and 9 deterministic edge-case tests.

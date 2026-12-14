@@ -16,6 +16,12 @@ public static class PowerNative
     public const string OverlayBalancedGuid = "00000000-0000-0000-0000-000000000000";
     public const string OverlayBestPerformanceGuid = "ded574b5-45a0-4f42-8737-46345c09c238";
 
+    // Standard Windows Power Scheme GUIDs
+    public const string SchemeBalancedGuid = "381b4222-f694-41f0-9685-ff5bb260df2e";
+    public const string SchemeHighPerformanceGuid = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+    public const string SchemePowerSaverGuid = "a1841308-3541-4fab-bc81-f71556f20b4a";
+    public const string SchemeUltimatePerformanceGuid = "e9a42b02-d5df-448d-aa00-03f14749eb61";
+
     // Subgroup GUIDs
     public static readonly Guid SubDisk = new("0012ee47-9041-4b5d-9b77-535fba8b1442");
     public static readonly Guid SubUsb = new("2a737441-1930-4402-8d77-b2bebba308a3");
@@ -76,9 +82,56 @@ public static class PowerNative
     [DllImport("kernel32.dll")]
     private static extern IntPtr LocalFree(IntPtr hMem);
 
+    public static string LocalizePowerSchemeName(string? schemeGuid, string? fallbackName)
+    {
+        string normGuid = (schemeGuid ?? string.Empty).Trim().Trim('{', '}');
+        if (string.Equals(normGuid, SchemeBalancedGuid, StringComparison.OrdinalIgnoreCase))
+            return Strings.PowerSchemeBalanced;
+        if (string.Equals(normGuid, SchemeHighPerformanceGuid, StringComparison.OrdinalIgnoreCase))
+            return Strings.PowerSchemeHighPerformance;
+        if (string.Equals(normGuid, SchemePowerSaverGuid, StringComparison.OrdinalIgnoreCase))
+            return Strings.PowerSchemePowerSaver;
+        if (string.Equals(normGuid, SchemeUltimatePerformanceGuid, StringComparison.OrdinalIgnoreCase))
+            return Strings.PowerSchemeUltimatePerformance;
+
+        string raw = (fallbackName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(raw))
+            return Strings.PowerSchemeUnknown;
+
+        if (raw.Equals("Dengeli", StringComparison.OrdinalIgnoreCase)
+            || raw.Equals("Balanced", StringComparison.OrdinalIgnoreCase))
+            return Strings.PowerSchemeBalanced;
+        if (raw.Equals("Yüksek performans", StringComparison.OrdinalIgnoreCase)
+            || raw.Equals("High performance", StringComparison.OrdinalIgnoreCase))
+            return Strings.PowerSchemeHighPerformance;
+        if (raw.Equals("Güç tasarrufu", StringComparison.OrdinalIgnoreCase)
+            || raw.Equals("Power saver", StringComparison.OrdinalIgnoreCase))
+            return Strings.PowerSchemePowerSaver;
+        if (raw.Equals("Nihai Performans", StringComparison.OrdinalIgnoreCase)
+            || raw.Equals("Ultimate Performance", StringComparison.OrdinalIgnoreCase))
+            return Strings.PowerSchemeUltimatePerformance;
+        if (raw.Equals("Bilinmiyor", StringComparison.OrdinalIgnoreCase)
+            || raw.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+            return Strings.PowerSchemeUnknown;
+        if (raw.Equals("Okunamadı", StringComparison.OrdinalIgnoreCase)
+            || raw.Equals("Unavailable", StringComparison.OrdinalIgnoreCase))
+            return Strings.ProofUnavailable;
+
+        return raw;
+    }
+
     public static string ReadSchemeFriendlyName(Guid schemeGuid)
     {
         if (schemeGuid == Guid.Empty) return Strings.ProofUnavailable;
+        string guidStr = schemeGuid.ToString("D");
+        if (guidStr.Equals(SchemeBalancedGuid, StringComparison.OrdinalIgnoreCase)
+            || guidStr.Equals(SchemeHighPerformanceGuid, StringComparison.OrdinalIgnoreCase)
+            || guidStr.Equals(SchemePowerSaverGuid, StringComparison.OrdinalIgnoreCase)
+            || guidStr.Equals(SchemeUltimatePerformanceGuid, StringComparison.OrdinalIgnoreCase))
+        {
+            return LocalizePowerSchemeName(guidStr, null);
+        }
+
         try
         {
             Guid s = schemeGuid;
@@ -92,7 +145,7 @@ public static class PowerNative
                 {
                     string name = System.Text.Encoding.Unicode.GetString(buf, 0, (int)Math.Min(size, buf.Length)).TrimEnd('\0').Trim();
                     if (!string.IsNullOrWhiteSpace(name))
-                        return name;
+                        return LocalizePowerSchemeName(guidStr, name);
                 }
             }
         }
@@ -267,6 +320,13 @@ public static class PowerNative
         if (string.IsNullOrWhiteSpace(overlayGuid)) return false;
         string normalized = overlayGuid.Trim().Trim('{', '}');
         return string.Equals(normalized, OverlayBestPowerEfficiencyGuid, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsBestPerformanceOverlay(string? overlayGuid)
+    {
+        if (string.IsNullOrWhiteSpace(overlayGuid)) return false;
+        string normalized = overlayGuid.Trim().Trim('{', '}');
+        return string.Equals(normalized, OverlayBestPerformanceGuid, StringComparison.OrdinalIgnoreCase);
     }
 
     public static string FormatOverlayFriendlyName(string? overlayGuid)

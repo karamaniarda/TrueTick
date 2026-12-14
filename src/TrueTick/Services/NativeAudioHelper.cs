@@ -9,14 +9,18 @@ public sealed record DefaultAudioEndpointInfo(
     string FriendlyName,
     string FormatLabel,
     int? DisableSysFx,
-    string FxPropertiesSubKey
+    string FxPropertiesSubKey,
+    int? FormFactor = null,
+    string EnumeratorName = ""
 );
 
 public static class NativeAudioHelper
 {
+    private const string PropEndpointFormFactor = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0";
     private const string PropDisableSysFx = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5";
     private const string PropDeviceFormat = "{f19f064d-082c-4e27-bc73-6882a1bb8e4c},0";
     private const string PropDeviceDesc = "{a45c254e-df1c-4efd-8020-67d146a850e0},2";
+    private const string PropDeviceEnumeratorName = "{a45c254e-df1c-4efd-8020-67d146a850e0},24";
     private const string PropInterfaceFriendly = "{b3f8fa53-0004-438e-9003-51a46e139bfc},6";
 
     private const string RenderDevicesPrefix = @"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\";
@@ -121,13 +125,16 @@ public static class NativeAudioHelper
             string friendly = ReadEndpointName(propsSubKey, guid);
             string formatLabel = ReadEndpointFormat(propsSubKey);
             int? disableSysFx = ReadDisableSysFx(fxSubKey);
+            var (formFactor, enumeratorName) = ReadEndpointFormFactorAndEnumerator(propsSubKey);
 
             return new DefaultAudioEndpointInfo(
                 EndpointGuid: guid,
                 FriendlyName: friendly,
                 FormatLabel: formatLabel,
                 DisableSysFx: disableSysFx,
-                FxPropertiesSubKey: fxSubKey);
+                FxPropertiesSubKey: fxSubKey,
+                FormFactor: formFactor,
+                EnumeratorName: enumeratorName);
         }
         catch
         {
@@ -209,7 +216,9 @@ public static class NativeAudioHelper
             byte[] data = BitConverter.GetBytes(value);
             int rc = RegSetValueExW(hk, valueName, 0u, REG_DWORD, data, 4u);
             if (rc != 0)
-                throw new Win32Exception(rc, $"RegSetValueExW başarısız (rc={rc}).");
+                throw new Win32Exception(rc, LocalizationService.IsEnglish
+                    ? $"RegSetValueExW failed (rc={rc})."
+                    : $"RegSetValueExW başarısız (rc={rc}).");
         }
         finally
         {
@@ -228,7 +237,9 @@ public static class NativeAudioHelper
             hk = OpenHklmBackupRestoreWrite(hklmSubKey);
             int rc = RegDeleteValueW(hk, valueName);
             if (rc != 0 && rc != 2) // 2 = ERROR_FILE_NOT_FOUND
-                throw new Win32Exception(rc, $"RegDeleteValueW başarısız (rc={rc}).");
+                throw new Win32Exception(rc, LocalizationService.IsEnglish
+                    ? $"RegDeleteValueW failed (rc={rc})."
+                    : $"RegDeleteValueW başarısız (rc={rc}).");
         }
         finally
         {
@@ -296,6 +307,84 @@ public static class NativeAudioHelper
         }
     }
 
+    private static (int? FormFactor, string EnumeratorName) ReadEndpointFormFactorAndEnumerator(string propsSubKey)
+    {
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = root.OpenSubKey(propsSubKey, writable: false);
+            if (key is null) return (null, string.Empty);
+
+            int? formFactor = null;
+            object? ffObj = key.GetValue(PropEndpointFormFactor);
+            if (ffObj is not null)
+            {
+                try { formFactor = Convert.ToInt32(ffObj); } catch { }
+            }
+
+            string enumerator = key.GetValue(PropDeviceEnumeratorName)?.ToString()?.Trim() ?? string.Empty;
+            return (formFactor, enumerator);
+        }
+        catch
+        {
+            return (null, string.Empty);
+        }
+    }
+
+    internal static bool IsLikelyLaptopInternalSpeaker(
+        bool isLaptop,
+        int? formFactor,
+        string? enumeratorName,
+        string? friendlyName)
+    {
+        if (!isLaptop) return false;
+
+        // EndpointFormFactor.Speakers == 1 (Headphones=3, Headset=5, DigitalAudioDisplayDevice=9, SPDIF=8)
+        if (formFactor.HasValue && formFactor.Value != 1)
+            return false;
+
+        string enumNorm = (enumeratorName ?? string.Empty).Trim().ToUpperInvariant();
+        string nameNorm = (friendlyName ?? string.Empty).Trim();
+
+        bool isExternalBus =
+            enumNorm.StartsWith("USB", StringComparison.Ordinal)
+            || enumNorm.Contains("BTH", StringComparison.Ordinal)
+            || enumNorm.Contains("BLUETOOTH", StringComparison.Ordinal)
+            || enumNorm.Equals("SWD", StringComparison.Ordinal)
+            || enumNorm.Equals("ROOT", StringComparison.Ordinal);
+        if (isExternalBus) return false;
+
+        bool isExternalName =
+            nameNorm.Contains("USB", StringComparison.OrdinalIgnoreCase)
+            || nameNorm.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)
+            || nameNorm.Contains("HDMI", StringComparison.OrdinalIgnoreCase)
+            || nameNorm.Contains("DisplayPort", StringComparison.OrdinalIgnoreCase)
+            || nameNorm.Contains("Headset", StringComparison.OrdinalIgnoreCase)
+            || nameNorm.Contains("Headphone", StringComparison.OrdinalIgnoreCase)
+            || nameNorm.Contains("Kulaklık", StringComparison.OrdinalIgnoreCase)
+            || nameNorm.Contains("Kulaklik", StringComparison.OrdinalIgnoreCase);
+        if (isExternalName) return false;
+
+        bool isInternalBus =
+            enumNorm.Equals("HDAUDIO", StringComparison.Ordinal)
+            || enumNorm.Equals("INTELAUDIO", StringComparison.Ordinal)
+            || enumNorm.Equals("ACP", StringComparison.Ordinal)
+            || enumNorm.Equals("AMDACP", StringComparison.Ordinal)
+            || enumNorm.Equals("SOF", StringComparison.Ordinal)
+            || enumNorm.Equals("ACPI", StringComparison.Ordinal)
+            || enumNorm.Equals("PCI", StringComparison.Ordinal);
+
+        if (formFactor == 1)
+            return isInternalBus || string.IsNullOrEmpty(enumNorm);
+
+        bool looksLikeSpeaker =
+            nameNorm.Contains("Speaker", StringComparison.OrdinalIgnoreCase)
+            || nameNorm.Contains("Hoparlör", StringComparison.OrdinalIgnoreCase)
+            || nameNorm.Contains("Hoparlor", StringComparison.OrdinalIgnoreCase);
+
+        return isInternalBus && looksLikeSpeaker;
+    }
+
     private static int? ReadDisableSysFx(string fxSubKey)
     {
         try
@@ -328,7 +417,9 @@ public static class NativeAudioHelper
         if (!OpenProcessToken(GetCurrentProcess(), 0x0028u, out IntPtr tok))
         {
             if (throwOnFailure)
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenProcessToken başarısız.");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), LocalizationService.IsEnglish
+                    ? "OpenProcessToken failed."
+                    : "OpenProcessToken başarısız.");
             return;
         }
 
@@ -337,7 +428,9 @@ public static class NativeAudioHelper
             if (!LookupPrivilegeValueW(null, privName, out long luid))
             {
                 if (throwOnFailure)
-                    throw new Win32Exception(Marshal.GetLastWin32Error(), $"LookupPrivilegeValueW başarısız: {privName}");
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), LocalizationService.IsEnglish
+                        ? $"LookupPrivilegeValueW failed: {privName}"
+                        : $"LookupPrivilegeValueW başarısız: {privName}");
                 return;
             }
 
@@ -345,13 +438,17 @@ public static class NativeAudioHelper
             if (!AdjustTokenPrivileges(tok, false, ref tp, 0u, IntPtr.Zero, IntPtr.Zero))
             {
                 if (throwOnFailure)
-                    throw new Win32Exception(Marshal.GetLastWin32Error(), $"AdjustTokenPrivileges başarısız: {privName}");
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), LocalizationService.IsEnglish
+                        ? $"AdjustTokenPrivileges failed: {privName}"
+                        : $"AdjustTokenPrivileges başarısız: {privName}");
                 return;
             }
 
             int err = Marshal.GetLastWin32Error();
             if (err != 0 && throwOnFailure)
-                throw new Win32Exception(err, $"Yetki etkinleştirilemedi: {privName} (err={err})");
+                throw new Win32Exception(err, LocalizationService.IsEnglish
+                    ? $"Failed to enable privilege: {privName} (err={err})"
+                    : $"Yetki etkinleştirilemedi: {privName} (err={err})");
         }
         catch (Exception ex) when (!throwOnFailure)
         {
@@ -381,7 +478,9 @@ public static class NativeAudioHelper
         }
 
         if (rc != 0)
-            throw new Win32Exception(rc, $"BACKUP_RESTORE anahtar açma hatası (rc={rc}): HKLM\\{subKey}");
+            throw new Win32Exception(rc, LocalizationService.IsEnglish
+                ? $"BACKUP_RESTORE key open failed (rc={rc}): HKLM\\{subKey}"
+                : $"BACKUP_RESTORE anahtar açma hatası (rc={rc}): HKLM\\{subKey}");
 
         return hk;
     }

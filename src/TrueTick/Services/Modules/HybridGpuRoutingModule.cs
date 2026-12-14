@@ -103,9 +103,6 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
         // Wallpaper Engine
         AddIfExists("Wallpaper Engine", Path.Combine(steamDir, "steamapps", "common", "wallpaper_engine", "wallpaper64.exe"));
 
-        // NVIDIA Overlay
-        AddIfExists("NVIDIA Overlay", Path.Combine(progFiles, "NVIDIA Corporation", "NVIDIA App", "CEF", "NVIDIA Overlay.exe"));
-
         return targets;
     }
 
@@ -267,6 +264,12 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
         {
             return (false,
                 "Uyarı (Masaüstü PC): Masaüstü bilgisayarlarda monitör doğrudan harici ekran kartına (dGPU) bağlıdır; arka plan uygulamalarını işlemci dahili GPU'suna (iGPU) yönlendirmek güç tasarrufu yerine PCIe üzerinden kare kopyalama yükü oluşturabileceği için otomatik öneriden çıkarıldı.");
+        }
+
+        if (hw.Displays.Any(d => d.IsPrimary && d.IsOnDiscreteGpu))
+        {
+            return (false,
+                "Uyarı (dGPU Birincil Ekran / MUX): Laptop birincil ekranı doğrudan harici GPU'ya (dGPU) bağlı görünüyor (MUX dGPU modu veya harici monitör); arka plan uygulamalarını iGPU'ya yönlendirmek ek kare kopyalama yükü oluşturabileceği için otomatik öneriden çıkarıldı.");
         }
 
         return (true, null);

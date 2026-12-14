@@ -75,6 +75,7 @@ public sealed class HybridCpuEppModule : IOptimizationModule
 
         bool isThreeTier = hw.EfficiencyClassCount >= 3;
         bool overlayLocked = PowerNative.IsEfficiencyOverlayLocked(overlayAc);
+        bool bestPerfOverlay = PowerNative.IsBestPerformanceOverlay(overlayAc);
 
         bool eppOk = epp0.Value >= 50 && epp1.Value <= 25;
         bool latEpp1Ok = !latEpp1.HasValue || latEpp1.Value == 0;
@@ -104,6 +105,8 @@ public sealed class HybridCpuEppModule : IOptimizationModule
             warning = $"Uyarı: {hw.EfficiencyClassCount} katmanlı hibrit mimari tespit edildi (ör. Intel Core Ultra LP-E/E/P); otomatik öneriden çıkarıldı, manuel uygulanabilir.";
         else if (overlayLocked)
             warning = $"{winLabel} prizde 'En İyi Güç Verimliliği' katmanında kilitli; uygulama sırasında Dengeli (00000000) katmanı ile hizalanır.";
+        else if (bestPerfOverlay)
+            warning = $"Not: {winLabel} prizde 'En İyi Performans' (ded574b5) güç katmanı aktif; Windows katman EPP profili güç planı değerlerini önceliklendirebilir.";
         else if (hw.OemSuites.Count > 0)
             warning = $"Not: {string.Join(", ", hw.OemSuites)} profil değişimleri Windows güç planı değerlerini sıfırlayabilir.";
 
