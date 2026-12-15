@@ -77,21 +77,22 @@ public sealed class GameModeDvrModule : IOptimizationModule
         {
             ModuleId = Id,
             ModuleTitle = Title,
-            RequiresAdmin = false,
-            RegistryEntries = new List<RegistryBackupEntry>
-            {
-                BackupManager.CaptureRegistryValue("HKCU", GameBarKey, "AutoGameModeEnabled", false, Id),
-                BackupManager.CaptureRegistryValue("HKCU", GameDvrKey, "AppCaptureEnabled", false, Id),
-                BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_Enabled", false, Id)
-            }
+            RequiresAdmin = false
         };
 
         try
         {
+            void WriteAndStage(string subKey, string name, int val)
+            {
+                var cap = BackupManager.CaptureRegistryValue("HKCU", subKey, name, false, Id);
+                ModuleHelpers.WriteRegDword("HKCU", subKey, name, val);
+                staged.RegistryEntries.Add(cap);
+            }
+
             // Strictly HKCU user layer ONLY — NEVER write Policies\AllowGameDVR
-            ModuleHelpers.WriteRegDword("HKCU", GameBarKey, "AutoGameModeEnabled", 1);
-            ModuleHelpers.WriteRegDword("HKCU", GameDvrKey, "AppCaptureEnabled", 0);
-            ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_Enabled", 0);
+            WriteAndStage(GameBarKey, "AutoGameModeEnabled", 1);
+            WriteAndStage(GameDvrKey, "AppCaptureEnabled", 0);
+            WriteAndStage(GameConfigStoreKey, "GameDVR_Enabled", 0);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
             proofLines?.Add(ModuleHelpers.T(
@@ -106,7 +107,11 @@ public sealed class GameModeDvrModule : IOptimizationModule
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 

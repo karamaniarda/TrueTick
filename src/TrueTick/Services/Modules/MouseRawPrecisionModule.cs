@@ -80,20 +80,21 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
         {
             ModuleId = Id,
             ModuleTitle = Title,
-            RequiresAdmin = false,
-            RegistryEntries = new List<RegistryBackupEntry>
-            {
-                BackupManager.CaptureRegistryValue("HKCU", MouseKey, "MouseSpeed", false, Id),
-                BackupManager.CaptureRegistryValue("HKCU", MouseKey, "MouseThreshold1", false, Id),
-                BackupManager.CaptureRegistryValue("HKCU", MouseKey, "MouseThreshold2", false, Id)
-            }
+            RequiresAdmin = false
         };
 
         try
         {
-            ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseSpeed", "0");
-            ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseThreshold1", "0");
-            ModuleHelpers.WriteRegString("HKCU", MouseKey, "MouseThreshold2", "0");
+            void WriteAndStage(string name, string val)
+            {
+                var cap = BackupManager.CaptureRegistryValue("HKCU", MouseKey, name, false, Id);
+                ModuleHelpers.WriteRegString("HKCU", MouseKey, name, val);
+                staged.RegistryEntries.Add(cap);
+            }
+
+            WriteAndStage("MouseSpeed", "0");
+            WriteAndStage("MouseThreshold1", "0");
+            WriteAndStage("MouseThreshold2", "0");
             _ = SystemParametersInfoW(SPI_SETMOUSE, 0, new[] { 0, 0, 0 }, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
@@ -107,7 +108,11 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"Fare ayarı uygulanamadı: {ex.Message}", $"Could not apply mouse setting: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Fare ayarı uygulanamadı: {ex.Message}", $"Could not apply mouse setting: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 

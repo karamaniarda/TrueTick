@@ -45,43 +45,54 @@ public sealed class OptimizationEngine
     private readonly Dictionary<string, IOptimizationModule> _moduleMap;
 
     public OptimizationEngine(BackupManager backupManager, ElevationContext? elevationContextOverride = null)
+        : this(backupManager, customModules: null, elevationContextOverride)
+    {
+    }
+
+    internal OptimizationEngine(
+        BackupManager backupManager,
+        IEnumerable<IOptimizationModule>? customModules,
+        ElevationContext? elevationContextOverride = null)
     {
         _backupManager = backupManager;
         _elevationOverride = elevationContextOverride;
-        _modules = new IOptimizationModule[]
-        {
-            // Recommended (10)
-            new WinGamePrioNetModule(),
-            new MouseRawPrecisionModule(),
-            new NvmeApstModule(),
-            new UsbPowerGuardModule(),
-            new HybridCpuEppModule(),
-            new GpuPresentationHygieneModule(),
-            new GameModeDvrModule(),
-            new HybridGpuRoutingModule(),
-            new EthernetEeeGuardModule(),
-            new AudioPureStereoModule(),
+        _modules = customModules is not null
+            ? customModules.ToArray()
+            : new IOptimizationModule[]
+            {
+                // Recommended (10)
+                new WinGamePrioNetModule(),
+                new MouseRawPrecisionModule(),
+                new NvmeApstModule(),
+                new UsbPowerGuardModule(),
+                new HybridCpuEppModule(),
+                new GpuPresentationHygieneModule(),
+                new GameModeDvrModule(),
+                new HybridGpuRoutingModule(),
+                new EthernetEeeGuardModule(),
+                new AudioPureStereoModule(),
 
-            // Optional (8)
-            new WinTelemetryEdgeGuardModule(),
-            new GlobalTimerResModule(),
-            new NvidiaFvSvcModule(),
-            new NetRscFlowControlModule(),
-            new Win11AiWidgetsBrakeModule(() => ActiveElevation),
-            new DwmMpoToggleModule(),
-            new DesktopCoreParkingOffModule(),
-            new OsServicesFastStartupModule(),
+                // Optional (8)
+                new WinTelemetryEdgeGuardModule(),
+                new GlobalTimerResModule(),
+                new NvidiaFvSvcModule(),
+                new NetRscFlowControlModule(),
+                new Win11AiWidgetsBrakeModule(() => ActiveElevation),
+                new DwmMpoToggleModule(),
+                new DesktopCoreParkingOffModule(),
+                new OsServicesFastStartupModule(),
 
-            // Maintenance (2)
-            new BrokenTweakRepairModule(),
-            new SafeTempCleanupModule()
-        };
+                // Maintenance (2)
+                new BrokenTweakRepairModule(),
+                new SafeTempCleanupModule()
+            };
 
         _moduleMap = new Dictionary<string, IOptimizationModule>(StringComparer.OrdinalIgnoreCase);
         foreach (var m in _modules)
             _moduleMap[m.Id] = m;
         // Legacy v1.0 alias
-        _moduleMap["usb_selective_suspend"] = _moduleMap[ModUsbPowerGuard];
+        if (_moduleMap.TryGetValue(ModUsbPowerGuard, out var usbMod))
+            _moduleMap["usb_selective_suspend"] = usbMod;
     }
 
     public IReadOnlyCollection<string> RegisteredModuleIds => _modules.Select(m => m.Id).ToList();
@@ -125,7 +136,7 @@ public sealed class OptimizationEngine
         }
     }
 
-    public IReadOnlyList<OptimizationModuleStatus> InspectAll(HardwareSnapshot hw)
+    public IReadOnlyList<OptimizationModuleStatus> InspectAll(HardwareSnapshot hw, bool useCachedMaintenanceScan = false)
     {
         var backedUpIds = _backupManager.GetBackedUpModuleIds();
         var results = new List<OptimizationModuleStatus>(_modules.Count);
@@ -133,7 +144,9 @@ public sealed class OptimizationEngine
 
         foreach (var mod in _modules)
         {
-            var st = mod.Inspect(hw);
+            var st = mod is SafeTempCleanupModule tempMod
+                ? tempMod.Inspect(hw, useCache: useCachedMaintenanceScan)
+                : mod.Inspect(hw);
             bool hasBackup = backedUpIds.Contains(st.Id)
                 || (string.Equals(st.Id, ModUsbPowerGuard, StringComparison.OrdinalIgnoreCase)
                     && backedUpIds.Contains("usb_selective_suspend"));
@@ -324,7 +337,21 @@ public sealed class OptimizationEngine
 
         string? rpNote = mod.RequiresAdmin ? _backupManager.TryCreateDailyRestorePoint(isAdmin) : null;
         var proof = new List<string>();
-        var res = mod.Apply(hw, _backupManager, isAdmin, bundleBackup: null, proofLines: proof);
+        OperationResult res;
+        try
+        {
+            res = mod.Apply(hw, _backupManager, isAdmin, bundleBackup: null, proofLines: proof);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            res = ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, $"OptimizationEngine.Apply:{mod.Id}");
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Error($"OptimizationEngine.Apply:{mod.Id}", ex);
+            res = new OperationResult(false, Strings.UnexpectedErrorToastFormat(ex.Message));
+        }
+
         return res with
         {
             RestorePointNote = rpNote,
@@ -341,7 +368,22 @@ public sealed class OptimizationEngine
         if (mod.WritesHkcu && IsCrossAccountElevated)
             return new OperationResult(false, Strings.CrossAccountHkcuBlockedMessage(displayTitle), RequiresElevation: false);
 
-        var res = mod.Revert(hw, _backupManager, IsAdministrator());
+        bool isAdmin = IsAdministrator();
+        OperationResult res;
+        try
+        {
+            res = mod.Revert(hw, _backupManager, isAdmin);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            res = ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, $"OptimizationEngine.Revert:{mod.Id}");
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Error($"OptimizationEngine.Revert:{mod.Id}", ex);
+            res = new OperationResult(false, Strings.UnexpectedErrorToastFormat(ex.Message));
+        }
+
         if (res.Success)
             _backupManager.MarkModulesRestored(new[] { moduleId });
         return res;
@@ -389,18 +431,37 @@ public sealed class OptimizationEngine
         var proof = new List<string>();
         int okCount = 0;
         var errors = new List<string>();
+        string? savedPath = null;
 
-        foreach (var target in targets)
+        try
         {
-            if (!_moduleMap.TryGetValue(target.Id, out var mod)) continue;
-            var res = mod.Apply(hw, _backupManager, isAdmin, bundleBackup, proof);
-            if (res.Success) okCount++;
-            else errors.Add($"{target.Title}: {res.Message}");
-        }
+            foreach (var target in targets)
+            {
+                if (!_moduleMap.TryGetValue(target.Id, out var mod)) continue;
+                OperationResult res;
+                try
+                {
+                    res = mod.Apply(hw, _backupManager, isAdmin, bundleBackup, proof);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    res = ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, $"OptimizationEngine.ApplyRecommended:{mod.Id}");
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Error($"OptimizationEngine.ApplyRecommended:{mod.Id}", ex);
+                    res = new OperationResult(false, Strings.UnexpectedErrorToastFormat(ex.Message));
+                }
 
-        string? savedPath = bundleBackup.TotalEntryCount > 0
-            ? _backupManager.SaveBackup(bundleBackup)
-            : null;
+                if (res.Success) okCount++;
+                else errors.Add($"{target.Title}: {res.Message}");
+            }
+        }
+        finally
+        {
+            if (bundleBackup.TotalEntryCount > 0)
+                savedPath = _backupManager.SaveBackup(bundleBackup);
+        }
 
         string msg = errors.Count == 0
             ? Strings.EngineRecommendedAppliedFormat(okCount)
@@ -468,23 +529,46 @@ public sealed class OptimizationEngine
         var repairedLabels = new List<string>();
         var failedLabels = new List<string>();
         int okCount = 0;
-        foreach (var d in drifted)
+        string? savedPath = null;
+
+        try
         {
-            if (!_moduleMap.TryGetValue(d.Id, out var mod)) continue;
-            var res = mod.Apply(hw, _backupManager, isAdmin, bundle, proof);
-            string label = $"{d.Title} ({d.Id})";
-            if (res.Success)
+            foreach (var d in drifted)
             {
-                okCount++;
-                repairedLabels.Add(label);
-            }
-            else
-            {
-                failedLabels.Add($"{label}: {res.Message}");
+                if (!_moduleMap.TryGetValue(d.Id, out var mod)) continue;
+                OperationResult res;
+                try
+                {
+                    res = mod.Apply(hw, _backupManager, isAdmin, bundle, proof);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    res = ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, $"OptimizationEngine.RepairDrift:{mod.Id}");
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Error($"OptimizationEngine.RepairDrift:{mod.Id}", ex);
+                    res = new OperationResult(false, Strings.UnexpectedErrorToastFormat(ex.Message));
+                }
+
+                string label = $"{d.Title} ({d.Id})";
+                if (res.Success)
+                {
+                    okCount++;
+                    repairedLabels.Add(label);
+                }
+                else
+                {
+                    failedLabels.Add($"{label}: {res.Message}");
+                }
             }
         }
+        finally
+        {
+            if (bundle.TotalEntryCount > 0)
+                savedPath = _backupManager.SaveBackup(bundle);
+        }
 
-        string? savedPath = bundle.TotalEntryCount > 0 ? _backupManager.SaveBackup(bundle) : null;
         return new OperationResult(
             Success: okCount > 0,
             Message: FormatDriftRepairMessage(okCount, drifted.Count, repairedLabels, failedLabels),
@@ -542,15 +626,37 @@ public sealed class OptimizationEngine
         var proof = new List<string>();
         int okCount = 0;
         var errors = new List<string>();
+        string? savedPath = null;
 
-        foreach (var mod in toApply)
+        try
         {
-            var res = mod.Apply(hw, _backupManager, isAdmin, bundle, proof);
-            if (res.Success) okCount++;
-            else errors.Add($"{ModuleLocalization.TranslateModuleTitle(mod.Id, mod.Title)}: {res.Message}");
+            foreach (var mod in toApply)
+            {
+                OperationResult res;
+                try
+                {
+                    res = mod.Apply(hw, _backupManager, isAdmin, bundle, proof);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    res = ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, $"OptimizationEngine.ApplyProfile:{mod.Id}");
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Error($"OptimizationEngine.ApplyProfile:{mod.Id}", ex);
+                    res = new OperationResult(false, Strings.UnexpectedErrorToastFormat(ex.Message));
+                }
+
+                if (res.Success) okCount++;
+                else errors.Add($"{ModuleLocalization.TranslateModuleTitle(mod.Id, mod.Title)}: {res.Message}");
+            }
+        }
+        finally
+        {
+            if (bundle.TotalEntryCount > 0)
+                savedPath = _backupManager.SaveBackup(bundle);
         }
 
-        string? savedPath = bundle.TotalEntryCount > 0 ? _backupManager.SaveBackup(bundle) : null;
         string msg = errors.Count == 0
             ? Strings.EngineProfileAppliedFormat(profile.ProfileName, okCount)
             : Strings.EngineProfilePartialFormat(okCount, toApply.Count, string.Join(" | ", errors));
@@ -584,8 +690,15 @@ public sealed class OptimizationEngine
 
     internal static int? ReadPowerCfgAcIndex(string schemeGuid, string subGroupGuid, string settingGuid)
     {
-        int? native = PowerNative.ReadAcValueIndex(schemeGuid, subGroupGuid, settingGuid);
-        if (native.HasValue) return native;
+        if (Guid.TryParse(schemeGuid, out var sc)
+            && Guid.TryParse(subGroupGuid, out var sg)
+            && Guid.TryParse(settingGuid, out var st))
+        {
+            if (PowerNative.TryReadAcValueIndex(sc, sg, st, out int native, out uint err))
+                return native;
+            if (PowerNative.IsUnsupportedPowerSettingError(err))
+                return null;
+        }
 
         var (rc, output) = BackupManager.RunPowerCfg($"/qh {schemeGuid} {subGroupGuid}");
         if (rc != 0 || string.IsNullOrWhiteSpace(output)) return null;

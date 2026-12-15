@@ -80,7 +80,9 @@ public sealed class HybridCpuEppModule : IOptimizationModule
         bool eppOk = epp0.Value >= 50 && epp1.Value <= 25;
         bool latEpp1Ok = !latEpp1.HasValue || latEpp1.Value == 0;
         bool latPerf1Ok = !latPerf1.HasValue || latPerf1.Value == 100;
-        bool optimal = eppOk && latEpp1Ok && latPerf1Ok && !overlayLocked;
+        // optimal yalnızca 4 powrprof AC parametresine bağlanır; sistem/OEM tarafından kilitli veya pilde dokunulmayan
+        // ActiveOverlayAcPowerScheme yüzünden sonsuz [DRIFT] / İyileştirilebilir döngüsüne girilmez.
+        bool optimal = eppOk && latEpp1Ok && latPerf1Ok;
 
         var rows = new List<SettingDiffRow>
         {
@@ -97,14 +99,21 @@ public sealed class HybridCpuEppModule : IOptimizationModule
                 "ActiveOverlayAcPowerScheme",
                 PowerNative.FormatOverlayFriendlyName(overlayAc),
                 overlayLocked ? "Dengeli (00000000)" : PowerNative.FormatOverlayFriendlyName(overlayAc),
-                $@"HKLM\{PowerNative.PowerSchemesSubKey}"));
+                "powrprof PowerSetActiveOverlayScheme (AC)"));
 
         string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
         string? warning = null;
         if (isThreeTier)
             warning = $"Uyarı: {hw.EfficiencyClassCount} katmanlı hibrit mimari tespit edildi (ör. Intel Core Ultra LP-E/E/P); otomatik öneriden çıkarıldı, manuel uygulanabilir.";
         else if (overlayLocked)
-            warning = $"{winLabel} prizde 'En İyi Güç Verimliliği' katmanında kilitli; uygulama sırasında Dengeli (00000000) katmanı ile hizalanır.";
+        {
+            if (hw.IsOnBattery)
+                warning = Strings.HybridCpuConflictOverlayLockedOnBattery;
+            else if (optimal)
+                warning = Strings.HybridCpuConflictOverlayStillLocked;
+            else
+                warning = $"{winLabel} prizde 'En İyi Güç Verimliliği' katmanında kilitli; uygulama sırasında Dengeli (00000000) katmanı ile hizalanır.";
+        }
         else if (bestPerfOverlay)
             warning = $"Not: {winLabel} prizde 'En İyi Performans' (ded574b5) güç katmanı aktif; Windows katman EPP profili güç planı değerlerini önceliklendirebilir.";
         else if (hw.OemSuites.Count > 0)
@@ -133,24 +142,37 @@ public sealed class HybridCpuEppModule : IOptimizationModule
         bool isAdmin,
         OptimizationBackup? bundleBackup = null,
         List<string>? proofLines = null)
+        => ApplyCore(
+            hw,
+            backupManager,
+            isAdmin,
+            bundleBackup,
+            proofLines,
+            resolveScheme: ModuleHelpers.ResolveActivePowerScheme,
+            readPowerAc: ModuleHelpers.ReadPowerAc,
+            writePowerAc: ModuleHelpers.WritePowerAc,
+            reactivateScheme: ModuleHelpers.ReactivatePowerScheme,
+            readOverlayAc: () => !string.IsNullOrWhiteSpace(hw.ActiveOverlayAcPowerScheme)
+                ? (PowerNative.ReadActiveOverlayAcPowerScheme() ?? hw.ActiveOverlayAcPowerScheme)
+                : PowerNative.ReadActiveOverlayAcPowerScheme(),
+            trySetOverlayScheme: g => PowerNative.TrySetActiveOverlayScheme(g, out _));
+
+    internal OperationResult ApplyCore(
+        HardwareSnapshot hw,
+        BackupManager backupManager,
+        bool isAdmin,
+        OptimizationBackup? bundleBackup,
+        List<string>? proofLines,
+        Func<HardwareSnapshot, string?> resolveScheme,
+        Func<string?, Guid, Guid, int?> readPowerAc,
+        Func<string, Guid, Guid, int, bool> writePowerAc,
+        Action<string> reactivateScheme,
+        Func<string?> readOverlayAc,
+        Func<Guid, bool> trySetOverlayScheme)
     {
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
         if (!hw.IsHetero)
             return new OperationResult(false, ModuleHelpers.T("Bu modül yalnızca hibrit (P-Core/E-Core) işlemcilerde uygulanabilir.", "This module only applies to hybrid (P-Core/E-Core) processors."));
-
-        string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
-        if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
-
-        int? epp0 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp);
-        int? epp1 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp1);
-        if (!epp0.HasValue || !epp1.HasValue)
-            return new OperationResult(false, ModuleHelpers.T("PERFEPP / PERFEPP1 parametreleri bu sistemde okunamadı.", "PERFEPP / PERFEPP1 parameters could not be read on this system."));
-
-        int? latEpp1 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintEpp1);
-        int? latPerf1 = ModuleHelpers.ReadPowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintPerf1);
-        string? curOverlay = PowerNative.ReadActiveOverlayAcPowerScheme();
-        string? overlayTarget = PowerNative.GetOverlayAlignmentTarget(curOverlay);
 
         var staged = new OptimizationBackup
         {
@@ -159,67 +181,142 @@ public sealed class HybridCpuEppModule : IOptimizationModule
             RequiresAdmin = true
         };
 
-        int written = 0;
-
-        staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+        try
         {
-            SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
-            SettingGuid = PowerNative.PerfEpp.ToString("D"), Label = "PERFEPP (E-Core AC)",
-            AcValueIndex = epp0.Value, SourceModuleId = Id
-        });
-        if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp, 60)) written++;
+            string? scheme = resolveScheme(hw);
+            if (string.IsNullOrWhiteSpace(scheme))
+                return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
-        staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
-        {
-            SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
-            SettingGuid = PowerNative.PerfEpp1.ToString("D"), Label = "PERFEPP1 (P-Core AC)",
-            AcValueIndex = epp1.Value, SourceModuleId = Id
-        });
-        if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp1, 20)) written++;
+            int? epp0 = readPowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp);
+            int? epp1 = readPowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp1);
+            if (!epp0.HasValue || !epp1.HasValue)
+                return new OperationResult(false, ModuleHelpers.T("PERFEPP / PERFEPP1 parametreleri bu sistemde okunamadı.", "PERFEPP / PERFEPP1 parameters could not be read on this system."));
 
-        if (latEpp1.HasValue)
-        {
-            staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+            int? latEpp1 = readPowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintEpp1);
+            int? latPerf1 = readPowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintPerf1);
+            string? curOverlay = readOverlayAc();
+            string? overlayTarget = PowerNative.GetOverlayAlignmentTarget(curOverlay);
+
+            int written = 0;
+
+            if (writePowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp, 60))
             {
-                SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
-                SettingGuid = PowerNative.LatencyHintEpp1.ToString("D"), Label = "LATENCYHINTEPP1 (P-Core AC)",
-                AcValueIndex = latEpp1.Value, SourceModuleId = Id
-            });
-            if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintEpp1, 0)) written++;
-        }
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
+                    SettingGuid = PowerNative.PerfEpp.ToString("D"), Label = "PERFEPP (E-Core AC)",
+                    AcValueIndex = epp0.Value, SourceModuleId = Id
+                });
+                written++;
+            }
 
-        if (latPerf1.HasValue)
-        {
-            staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+            if (writePowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp1, 20))
             {
-                SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
-                SettingGuid = PowerNative.LatencyHintPerf1.ToString("D"), Label = "LATENCYHINTPERF1 (P-Core AC)",
-                AcValueIndex = latPerf1.Value, SourceModuleId = Id
-            });
-            if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintPerf1, 100)) written++;
-        }
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
+                    SettingGuid = PowerNative.PerfEpp1.ToString("D"), Label = "PERFEPP1 (P-Core AC)",
+                    AcValueIndex = epp1.Value, SourceModuleId = Id
+                });
+                written++;
+            }
 
-        if (overlayTarget is not null)
+            if (latEpp1.HasValue && writePowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintEpp1, 0))
+            {
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
+                    SettingGuid = PowerNative.LatencyHintEpp1.ToString("D"), Label = "LATENCYHINTEPP1 (P-Core AC)",
+                    AcValueIndex = latEpp1.Value, SourceModuleId = Id
+                });
+                written++;
+            }
+
+            if (latPerf1.HasValue && writePowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintPerf1, 100))
+            {
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
+                    SettingGuid = PowerNative.LatencyHintPerf1.ToString("D"), Label = "LATENCYHINTPERF1 (P-Core AC)",
+                    AcValueIndex = latPerf1.Value, SourceModuleId = Id
+                });
+                written++;
+            }
+
+            // HKLM\...\PowerSchemes anahtarı SYSTEM sahipliğinde (Administrators=ReadKey) olduğu için doğrudan registry yazımı ve
+            // RegistryEntries yedeği yapılmaz. PowerSetActiveOverlayScheme aktif güç kaynağının katmanını değiştirdiği için
+            // pil modunu bozmamak adına YALNIZCA cihaz prizdeyken (!hw.IsOnBattery) en-iyi-çaba çağrılır.
+            bool overlayAligned = false;
+            bool overlaySkippedOnBattery = false;
+            bool overlayRemainedLocked = false;
+
+            if (overlayTarget is not null)
+            {
+                if (hw.IsOnBattery)
+                {
+                    overlaySkippedOnBattery = true;
+                }
+                else
+                {
+                    try
+                    {
+                        bool setOk = trySetOverlayScheme(Guid.Empty);
+                        string? afterOverlay = readOverlayAc();
+                        overlayAligned = setOk && !PowerNative.IsEfficiencyOverlayLocked(afterOverlay);
+                        overlayRemainedLocked = !overlayAligned;
+                    }
+                    catch (Exception ex)
+                    {
+                        overlayRemainedLocked = true;
+                        DiagnosticLog.Debug("HybridCpuEpp.TrySetActiveOverlayScheme", ex);
+                    }
+                }
+            }
+
+            if (written == 0 && !overlayAligned)
+                return new OperationResult(false, ModuleHelpers.T("Hibrit CPU EPP parametreleri yazılamadı.", "Could not write Hybrid CPU EPP parameters."));
+
+            try { reactivateScheme(scheme); }
+            catch (Exception ex) { DiagnosticLog.Debug("HybridCpuEpp.ReactivateScheme", ex); }
+
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
+            string overlayProofSuffix = overlayAligned
+                ? ", Overlay->Balanced"
+                : (overlaySkippedOnBattery
+                    ? ModuleHelpers.T(" (Katman pilde atlandı)", " (Overlay skipped on battery)")
+                    : (overlayRemainedLocked
+                        ? ModuleHelpers.T(" (Katman kilitli kaldı)", " (Overlay remained locked)")
+                        : string.Empty));
+
+            proofLines?.Add(ModuleHelpers.T(
+                $"Hibrit CPU EPP: E={epp0}%->60%, P={epp1}%->20%, Class1 LatencyHint=0%/100%",
+                $"Hybrid CPU EPP: E={epp0}%->60%, P={epp1}%->20%, Class1 LatencyHint=0%/100%")
+                + overlayProofSuffix);
+
+            string doneMessage = overlaySkippedOnBattery
+                ? Strings.HybridCpuOverlayBatteryNote
+                : (overlayRemainedLocked
+                    ? Strings.HybridCpuOverlayStillLockedNote
+                    : ModuleHelpers.T("Hibrit CPU EPP ve P-Core gecikme ipuçları uygulandı.", "Hybrid CPU EPP and P-Core latency hints applied."));
+
+            return new OperationResult(
+                true,
+                doneMessage,
+                BackupFilePath: savedPath);
+        }
+        catch (UnauthorizedAccessException ex)
         {
-            staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue(
-                "HKLM", PowerNative.PowerSchemesSubKey, PowerNative.ActiveOverlayAcValueName, false, Id));
-            ModuleHelpers.WriteRegString("HKLM", PowerNative.PowerSchemesSubKey, PowerNative.ActiveOverlayAcValueName, overlayTarget);
-            written++;
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "HybridCpuEppModule.Apply") with { BackupFilePath = partialSaved };
         }
-
-        if (written == 0)
-            return new OperationResult(false, ModuleHelpers.T("Hibrit CPU EPP parametreleri yazılamadı.", "Could not write Hybrid CPU EPP parameters."));
-
-        ModuleHelpers.ReactivatePowerScheme(scheme);
-        ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-        proofLines?.Add(ModuleHelpers.T(
-            $"Hibrit CPU EPP: E={epp0}%->60%, P={epp1}%->20%, Class1 LatencyHint=0%/100%",
-            $"Hybrid CPU EPP: E={epp0}%->60%, P={epp1}%->20%, Class1 LatencyHint=0%/100%")
-            + (overlayTarget is not null ? ", Overlay->Balanced" : ""));
-        return new OperationResult(
-            true,
-            ModuleHelpers.T("Hibrit CPU EPP ve P-Core gecikme ipuçları uygulandı.", "Hybrid CPU EPP and P-Core latency hints applied."),
-            BackupFilePath: savedPath);
+        catch (Exception ex)
+        {
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Hibrit CPU EPP hatası: {ex.Message}", $"Hybrid CPU EPP error: {ex.Message}"),
+                BackupFilePath: partialSaved);
+        }
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
@@ -227,21 +324,32 @@ public sealed class HybridCpuEppModule : IOptimizationModule
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
-        string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
-        if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
+        try
+        {
+            string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
+            if (string.IsNullOrWhiteSpace(scheme))
+                return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp, 50);
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp1, 50);
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintEpp1, 50);
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintPerf1, 0);
-        ModuleHelpers.ReactivatePowerScheme(scheme);
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp, 50);
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.PerfEpp1, 50);
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintEpp1, 50);
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.LatencyHintPerf1, 0);
+            ModuleHelpers.ReactivatePowerScheme(scheme);
 
-        string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
-        return new OperationResult(
-            true,
-            ModuleHelpers.T(
-                $"Hibrit CPU EPP ve P-Core gecikme ipuçları {winLabel} varsayılanlarına döndürüldü.",
-                $"Hybrid CPU EPP and P-Core latency hints restored to {winLabel} defaults."));
+            string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    $"Hibrit CPU EPP ve P-Core gecikme ipuçları {winLabel} varsayılanlarına döndürüldü.",
+                    $"Hybrid CPU EPP and P-Core latency hints restored to {winLabel} defaults."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "HybridCpuEppModule.Revert");
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
+        }
     }
 }

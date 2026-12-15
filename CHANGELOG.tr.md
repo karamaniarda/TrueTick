@@ -5,6 +5,19 @@
 Bu projedeki tüm önemli değişiklikler bu dosyada belgelenir.
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) standardını ve [Anlamsal Sürümleme (SemVer)](https://semver.org/) ilkelerini izler.
 
+## [1.2.4] - 2026-12-15
+
+### Düzeltilenler
+* **`HybridCpuEppModule` `PowerSchemes` ACL Hatası & Pilde Katman Güvenliği (`P0-1`):** `SYSTEM` sahipliğindeki (`Administrators = ReadKey`) `HKLM\...\Power\User\PowerSchemes` anahtarına doğrudan kayıt defteri yazımı ve `RegistryEntries` yedeği kaldırıldı. Yalnızca cihaz prizdeyken (`!IsOnBattery`) en-iyi-çaba `powrprof.dll!PowerSetActiveOverlayScheme` çağrısı eklendi (pil DC katmanına dokunulmaz); `optimal` durumu 4 `powrprof` AC parametresine bağlanarak kilitli katmanlarda sonsuz `İyileştirilebilir` / `[DRIFT]` döngüsü yerine dürüst `ConflictWarning` yönlendirmesi sağlandı.
+* **Toplu İşlem Hata İzolasyonu & Kısmi Yazım Yedek Bütünlüğü (`P0-2`, `P1-2`):** `ApplyRecommended`, `RepairDriftedModules`, `ApplyProfile`, `Apply` ve `Revert` akışlarında her modül kendi `try/catch` bloğunda izole edildi ve `finally` içinde `SaveBackup` güvenceye alındı; tek bir modül hata fırlatsa bile sonraki modüller çalışmaya devam eder ve önceki modüllerin yedekleri diske eksiksiz yazılır. Çok-anahtarlı modüllerde kısmi yazım sonrası hata oluşursa yazılan anahtarların yedeği korunur ve yedeksiz `Revert` geri dönüş yolları `try/catch` ile sarıldı.
+* **Yönetici Oturumunda Sahte UAC Döngüsü Engeli & Girdi Bazlı Geri Yükleme (`P0-3`):** Tüm modüllerde, `StartupAuditorService` ve `BackupManager` içinde `ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex)` (`RequiresElevation: !isAdmin`) kullanımına geçildi; zaten Yönetici olan süreçte ACL/UCPD/GPO engeli oluştuğunda sahte *"Yönetici olarak yeniden başlat"* UAC penceresi yerine dürüst korumalı anahtar hatası gösterilir. `BackupManager.RestoreBackupCore` içinde `regEntries` ve `fileEntries` girdi bazlı `try/catch` ile izole edilerek tek kilitli kaydın kalan `powercfg`, servis ve dosya geri yüklemelerini kesmesi önlendi.
+* **UI Meşguliyet & Kilit Senkronizasyonu (`P0-4`):** `AppSession.IsOperationBusy` (`BusyModuleId != null || IsScanning || IsHealthBusy`) eklendi, tüm aksiyon ve `Sistemi Tara` düğmeleri tek kilit durumuna bağlandı ve `RunExclusiveMutationAsync` içinde `_session.SetBusy(null)` çağrısı doğrulama taraması sonrasına (`_opLock.Release()` yanına, `try/finally` garantili) taşınarak doğrulama sürerken butonların erken açılıp *"Başka bir işlem sürüyor"* hatası üretmesi giderildi.
+
+### Değişenler
+* **Dizin Budamalı Hızlı `SafeTempCleanupModule` & Doğrulama Önbelleği (`P0-5`):** Özyinelemeli `Directory.EnumerateFiles` yerine `ReparsePoint` ve dışlanan shader/kayıt/runtime klasörlerini dizin kökünde budayan stack tabanlı `DirectoryInfo.EnumerateFileSystemInfos()` taramasına geçildi; `Inspect` ölçümüne güvenli `1200 ms` / `25.000` dosya tavan bütçesi (`25.000+` gösterimi; `Apply` temizliği sınırsız çalışır) ve yalnızca başlangıçta, manuel `Sistemi Tara`da ve `safe_temp_cleanup.Apply` sonunda sıfırlanan bellek içi doğrulama önbelleği eklendi (100k+ dosyalı `Temp` klasörlerinde her işlem sonrası yaşanan 17–23 sn doğrulama beklemesi kaldırıldı).
+* **Desteklenmeyen Güç GUID Kısa Devresi & Hızlı Başlangıç Girdisi Yenileme (`P1-1`, `P1-3`):** `ModuleHelpers.ReadPowerAc` ve `ReadPowerCfgAcIndex`, `PowerReadACValueIndex` Win32 hata kodlarını (`2` / `4312`) kontrol ederek sistemde bulunmayan güç ayarları için gereksiz `powercfg.exe` alt süreci başlatmaz; `StartupAuditorService` başlangıç girdisi açma/kapatma sonrasında mevcut salt-okunur `ScheduledTasks` listesini koruyarak `schtasks.exe /v` çağrısını tekrarlamadan anında yeniler.
+* **Test Paketi:** `99` → `104` izole deterministik test (`104/104 PASS`).
+
 ## [1.2.3] - 2026-12-15
 
 ### Eklenenler

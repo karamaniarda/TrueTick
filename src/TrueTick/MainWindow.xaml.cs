@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using TrueTick.Services;
+using TrueTick.Services.Modules;
 using TrueTick.Views;
 
 namespace TrueTick;
@@ -261,7 +262,7 @@ public partial class MainWindow : Window
         if (drifted.Count > 0)
         {
             TxtStatusDriftLabel.Text = Strings.StatusDriftCountFormat(drifted.Count);
-            BtnStatusRepairDrift.IsEnabled = _session.BusyModuleId is null;
+            BtnStatusRepairDrift.IsEnabled = !_session.IsOperationBusy;
             PanelStatusDrift.Visibility = Visibility.Visible;
         }
         else
@@ -484,11 +485,15 @@ public partial class MainWindow : Window
     private async Task RunFullRefreshAsync(string trigger, bool recomputeSortOrder = true)
     {
         if (!await _opLock.WaitAsync(0))
+        {
+            ShowToast(Strings.BusyOperationToast, isError: false);
             return;
+        }
 
         try
         {
-            await RunFullRefreshCoreAsync(trigger, recomputeSortOrder);
+            SafeTempCleanupModule.InvalidateInspectionCache();
+            await RunFullRefreshCoreAsync(trigger, recomputeSortOrder, useCachedMaintenanceScan: false);
         }
         finally
         {
@@ -496,7 +501,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task RunFullRefreshCoreAsync(string trigger, bool recomputeSortOrder = true)
+    private async Task RunFullRefreshCoreAsync(
+        string trigger,
+        bool recomputeSortOrder = true,
+        bool useCachedMaintenanceScan = false)
     {
         _session.SetScanning(true);
         var sw = Stopwatch.StartNew();
@@ -506,7 +514,7 @@ public partial class MainWindow : Window
             var (hw, mods, rebar, timer) = await Task.Run(() =>
             {
                 var snap = HardwareProbe.Probe();
-                var inspected = _session.Engine.InspectAll(snap);
+                var inspected = _session.Engine.InspectAll(snap, useCachedMaintenanceScan);
                 var rebarStatus = ProofSnapshotService.DetectPrimaryGpuReBar(snap);
                 var timerSnap = GameLabService.QueryTimerResolution();
                 return (snap, inspected, rebarStatus, timerSnap);
@@ -541,15 +549,21 @@ public partial class MainWindow : Window
         try
         {
             _session.SetBusy(busyKey, isRevert);
-            shouldRefresh = await action();
+            try
+            {
+                shouldRefresh = await action();
+            }
+            finally
+            {
+                if (shouldRefresh)
+                    await RunFullRefreshCoreAsync(refreshTrigger, recomputeSortOrder: false, useCachedMaintenanceScan: true);
+            }
         }
         finally
         {
-            _session.SetBusy(null, isRevert: false);
             try
             {
-                if (shouldRefresh)
-                    await RunFullRefreshCoreAsync(refreshTrigger, recomputeSortOrder: false);
+                _session.SetBusy(null, isRevert: false);
             }
             finally
             {
@@ -1076,7 +1090,7 @@ public partial class MainWindow : Window
             PanelDetailAffected.Visibility = Visibility.Collapsed;
         }
 
-        bool anyBusy = _session.BusyModuleId is not null;
+        bool anyBusy = _session.IsOperationBusy;
         bool isApplicable = m.State != ModuleState.NotApplicable;
         BtnDetailApply.Content = m.Tier == ModuleTier.Maintenance ? Strings.CardRun : Strings.CardApply;
         BtnDetailApply.IsEnabled = !anyBusy && !m.IsHkcuLocked && isApplicable && m.State == ModuleState.Improvable;
@@ -1463,7 +1477,9 @@ public partial class MainWindow : Window
             AppendLog(Strings.LogStartupToggleFormat(entry.Name, res.Message));
             _session.RecordAppliedAction($"{Strings.StartupBackupTitle}: {entry.Name}", res.Message, res.Success);
             HandleOperationFeedback(res);
-            await ScanStartupAuditAsync(showToast: false);
+            var refreshedSnapshot = await Task.Run(() =>
+                StartupAuditorService.ScanStartupEntriesPreservingTasks(_session.StartupAudit));
+            _session.UpdateStartupAudit(refreshedSnapshot);
             return true;
         }, Strings.LogTriggerStartupVerify);
 

@@ -77,7 +77,7 @@ public partial class BackupsView : UserControl
         _needsRefresh = false;
         var session = _session;
         string? previousSelectedPath = (LstBackups.SelectedItem as BackupRowView)?.FilePath;
-        bool anyBusy = session.BusyModuleId is not null;
+        bool anyBusy = session.IsOperationBusy;
 
         string dir = session.BackupManager.BackupsDirectory;
         string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -128,7 +128,7 @@ public partial class BackupsView : UserControl
                     || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished || _session is null)
                     return;
 
-                bool currentBusy = _session.BusyModuleId is not null || anyBusy;
+                bool currentBusy = _session.IsOperationBusy || anyBusy;
                 var list = backups.Select(b =>
                 {
                     string baseSub = b.ModuleId is "recommended_bundle" or "profile_bundle" or "drift_repair_bundle"

@@ -212,6 +212,18 @@ public static class Strings
     public static string CautionHybridCpuEfficiencyLock => T(
         "Prizde verimlilik kilidi aktif; uygulama sırasında Dengeli katmanla hizalanır.",
         "Efficiency power overlay is locked on AC; aligned to Balanced when applied.");
+    public static string HybridCpuConflictOverlayLockedOnBattery => T(
+        "Prizde 'En İyi Güç Verimliliği' katmanı algılandı (pil katmanını korumak için pilde değiştirilmez); tam P-Core tepkisi için prizdeyken Windows Ayarlar > Sistem > Güç > Güç modu üzerinden 'Dengeli' seçin.",
+        "AC power mode is set to 'Best Power Efficiency' (not modified on battery to preserve battery mode); select 'Balanced' in Settings > System > Power > Power mode while plugged in.");
+    public static string HybridCpuConflictOverlayStillLocked => T(
+        "Prizde 'En İyi Güç Verimliliği' katmanı hâlâ etkin; tam P-Core tepkisi için cihaz prizdeyken Windows Ayarlar > Sistem > Güç > Güç modu üzerinden 'Dengeli' seçin.",
+        "AC power mode is still set to 'Best Power Efficiency'; select 'Balanced' in Settings > System > Power > Power mode while plugged in.");
+    public static string HybridCpuOverlayBatteryNote => T(
+        "Hibrit CPU EPP ve P-Core gecikme ipuçları uygulandı (pil modunu bozmamak için güç katmanı pilde değiştirilmedi; prizde Windows Ayarlar > Sistem > Güç > Güç modu üzerinden 'Dengeli' seçebilirsiniz).",
+        "Hybrid CPU EPP and P-Core latency hints applied (power overlay skipped on battery to preserve DC settings; select 'Balanced' in Settings > System > Power > Power mode while plugged in).");
+    public static string HybridCpuOverlayStillLockedNote => T(
+        "Hibrit CPU EPP ve P-Core gecikme ipuçları uygulandı; güç katmanı sistem tarafından kilitli kaldığı için prizde Ayarlar > Sistem > Güç > Güç modu üzerinden 'Dengeli' seçin.",
+        "Hybrid CPU EPP and P-Core latency hints applied; power overlay remained locked — select 'Balanced' in Settings > System > Power > Power mode while plugged in.");
     public static string CautionHybridCpuBestPerfOverlay => T(
         "En İyi Performans güç katmanı etkin; Windows kendi katman EPP profilini önceliklendirebilir.",
         "Best Performance power overlay is active; Windows may override power-plan EPP values.");
@@ -839,6 +851,12 @@ public static class Strings
     public static string BackupRestoreServiceFailedFormat(string title, int failedServices) => T(
         $"'{title}' yedeği tamamlanamadı ({failedServices} servis başlangıç türü geri yüklenemedi, günlüğe kaydedildi).",
         $"Backup '{title}' could not be fully restored ({failedServices} service start {Plural(failedServices, "type", "types")} failed; see log).");
+    public static string BackupRestoreRegistryFailedFormat(string title, int failedReg) => T(
+        $"'{title}' yedeği kısmen geri yüklendi ({failedReg} korumalı kayıt anahtarı yazılamadı, günlüğe kaydedildi).",
+        $"Backup '{title}' partially restored ({failedReg} protected registry {Plural(failedReg, "entry", "entries")} could not be written; see log).");
+    public static string BackupRestoreFileWriteFailedFormat(string title, int failedFiles) => T(
+        $"'{title}' yedeği tamamlanamadı ({failedFiles} yapılandırma dosyası geri yazılamadı, günlüğe kaydedildi).",
+        $"Backup '{title}' could not be fully restored ({failedFiles} config {Plural(failedFiles, "file", "files")} could not be written; see log).");
     public static string BackupServicesNotAutoRestartedNotice => T(
         "Servis başlangıç türü geri yüklendi; servisler otomatik yeniden başlatılmaz (yeniden başlatma veya manuel başlatma gerekir).",
         "Service start types were restored; services are not auto-restarted (reboot or start them manually if needed).");
@@ -846,6 +864,9 @@ public static class Strings
         $"'{title}' yedeği geri yüklendi.",
         $"Backup '{title}' restored.");
     public static string BackupAccessDeniedAdmin => T("Erişim engellendi. Yönetici olarak yeniden başlatın.", "Access denied. Restart as Administrator.");
+    public static string AccessDeniedAlreadyAdmin => T(
+        "Erişim engellendi: Korumalı Windows kayıt anahtarı veya grup politikası yazımı reddetti (ACL/UCPD).",
+        "Access denied: Protected Windows registry key or policy blocked this write (ACL/UCPD).");
     public static string BackupRestoreErrorFormat(string msg) => T($"Geri yükleme hatası: {msg}", $"Restore error: {msg}");
     public static string BackupNoneSaved => T("Geri yüklenecek kayıtlı yedek bulunamadı.", "No saved backups found to restore.");
     public static string BackupNoActiveToRestore => T(

@@ -12,6 +12,8 @@ public static class ModuleLocalization
     private static readonly Regex ProfileBundleTitleRegex = new(@"^(?:Profil|Profile):\s*(.+?)\s*\((\d+)\s*(?:modül|modules?)\)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex TrLeadingPercentRegex = new(@"%(\d+(?:[.,]\d+)?)", RegexOptions.Compiled);
     private static readonly Regex TrDecimalCommaRegex = new(@"(\d),(\d)", RegexOptions.Compiled);
+    private static readonly Regex TrThousandsBeforeFilesRegex = new(@"(?<=\d)\.(?=\d{3}(?:\.\d{3})*\+?\s+files?\b)", RegexOptions.Compiled);
+    private static readonly Regex TruncatedTrFileCountRegex = new(@"(\d{1,3}(?:\.\d{3})*\+)\s+geçici dosya", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private sealed record ModuleMeta(
         string TrTitle,
@@ -378,6 +380,16 @@ public static class ModuleLocalization
         {
             summary = "Keeps CPU cores awake on AC power; may raise laptop idle heat and fan noise.";
         }
+        else if (string.Equals(status.Id, OptimizationEngine.ModSafeTempCleanup, StringComparison.OrdinalIgnoreCase)
+            && status.State == ModuleState.Improvable)
+        {
+            var truncMatch = TruncatedTrFileCountRegex.Match(status.ShortSummary ?? string.Empty);
+            if (truncMatch.Success)
+            {
+                string enCount = truncMatch.Groups[1].Value.Replace('.', ',');
+                summary = $"Cleans {enCount} unlocked temporary files while strictly protecting GPU shader caches.";
+            }
+        }
 
         string engineeringNote = meta.EngineeringNote;
         if (string.Equals(status.Id, OptimizationEngine.ModOsServicesFastStartup, StringComparison.OrdinalIgnoreCase))
@@ -631,18 +643,25 @@ public static class ModuleLocalization
             OptimizationEngine.ModHybridCpuEpp => fallback.Contains("katmanlı", StringComparison.OrdinalIgnoreCase)
                 || fallback.Contains("tier", StringComparison.OrdinalIgnoreCase)
                 ? Strings.CautionThreeTierCpu
-                : fallback.Contains("verimlilik", StringComparison.OrdinalIgnoreCase)
-                    || fallback.Contains("Verimliliği", StringComparison.OrdinalIgnoreCase)
-                    || fallback.Contains("Efficiency", StringComparison.OrdinalIgnoreCase)
-                    ? "Windows is locked to 'Best Power Efficiency' on AC; applying aligns it to Balanced (00000000)."
-                    : fallback.Contains("ded574b5", StringComparison.OrdinalIgnoreCase)
-                        || fallback.Contains("En İyi Performans", StringComparison.OrdinalIgnoreCase)
-                        || fallback.Contains("Best Performance", StringComparison.OrdinalIgnoreCase)
-                        ? Strings.CautionHybridCpuBestPerfOverlay
-                        : fallback.Contains("profil", StringComparison.OrdinalIgnoreCase)
-                            || fallback.Contains("profile", StringComparison.OrdinalIgnoreCase)
-                            ? Strings.CautionHybridCpuOemSuite
-                            : Strings.CautionThreeTierCpu,
+                : fallback.Contains("pil katmanını", StringComparison.OrdinalIgnoreCase)
+                    || fallback.Contains("pilde değiştirilmez", StringComparison.OrdinalIgnoreCase)
+                    || fallback.Contains("not modified on battery", StringComparison.OrdinalIgnoreCase)
+                    ? Strings.HybridCpuConflictOverlayLockedOnBattery
+                    : fallback.Contains("hâlâ etkin", StringComparison.OrdinalIgnoreCase)
+                        || fallback.Contains("still set to", StringComparison.OrdinalIgnoreCase)
+                        ? Strings.HybridCpuConflictOverlayStillLocked
+                        : fallback.Contains("verimlilik", StringComparison.OrdinalIgnoreCase)
+                            || fallback.Contains("Verimliliği", StringComparison.OrdinalIgnoreCase)
+                            || fallback.Contains("Efficiency", StringComparison.OrdinalIgnoreCase)
+                            ? "Windows is locked to 'Best Power Efficiency' on AC; applying aligns it to Balanced (00000000)."
+                            : fallback.Contains("ded574b5", StringComparison.OrdinalIgnoreCase)
+                                || fallback.Contains("En İyi Performans", StringComparison.OrdinalIgnoreCase)
+                                || fallback.Contains("Best Performance", StringComparison.OrdinalIgnoreCase)
+                                ? Strings.CautionHybridCpuBestPerfOverlay
+                                : fallback.Contains("profil", StringComparison.OrdinalIgnoreCase)
+                                    || fallback.Contains("profile", StringComparison.OrdinalIgnoreCase)
+                                    ? Strings.CautionHybridCpuOemSuite
+                                    : Strings.CautionThreeTierCpu,
             OptimizationEngine.ModHybridGpuRouting => fallback.Contains("MUX", StringComparison.OrdinalIgnoreCase)
                 || fallback.Contains("birincil ekran", StringComparison.OrdinalIgnoreCase)
                 || fallback.Contains("primary display", StringComparison.OrdinalIgnoreCase)
@@ -732,6 +751,7 @@ public static class ModuleLocalization
 
         translated = TrLeadingPercentRegex.Replace(translated, "$1%");
         translated = TrDecimalCommaRegex.Replace(translated, "$1.$2");
+        translated = TrThousandsBeforeFilesRegex.Replace(translated, ",");
         return translated;
     }
 }

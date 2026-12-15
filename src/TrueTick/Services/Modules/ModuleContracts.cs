@@ -183,12 +183,19 @@ internal static class ModuleHelpers
     {
         if (BackupManager.IsValidGuid(schemeGuid) && Guid.TryParse(schemeGuid, out var sc))
         {
-            int? val = PowerNative.ReadAcValueIndex(sc, subGroup, setting);
-            if (val.HasValue) return val;
+            if (PowerNative.TryReadAcValueIndex(sc, subGroup, setting, out int val, out uint err))
+                return val;
+            if (PowerNative.IsUnsupportedPowerSettingError(err))
+                return null;
         }
 
-        int? activeVal = PowerNative.ReadActiveAcValueIndex(subGroup, setting);
-        if (activeVal.HasValue) return activeVal;
+        if (PowerNative.TryGetActiveScheme(out var activeScheme))
+        {
+            if (PowerNative.TryReadAcValueIndex(activeScheme, subGroup, setting, out int activeVal, out uint activeErr))
+                return activeVal;
+            if (PowerNative.IsUnsupportedPowerSettingError(activeErr))
+                return null;
+        }
 
         if (!string.IsNullOrWhiteSpace(schemeGuid))
             return OptimizationEngine.ReadPowerCfgAcIndex(schemeGuid, subGroup.ToString("D"), setting.ToString("D"));
@@ -226,6 +233,17 @@ internal static class ModuleHelpers
             false,
             Strings.EngineModuleAdminRequiredFormat(displayTitle),
             RequiresElevation: true);
+    }
+
+    public static OperationResult FromUnauthorizedAccess(bool isAdmin, Exception? ex = null, string? context = null)
+    {
+        if (!isAdmin)
+            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+
+        if (ex is not null)
+            DiagnosticLog.Warn(context ?? "ModuleHelpers.UnauthorizedAccessAsAdmin", ex);
+
+        return new OperationResult(false, Strings.AccessDeniedAlreadyAdmin, RequiresElevation: false);
     }
 
     public static OperationResult? TryRevertFromBackup(

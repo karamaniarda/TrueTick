@@ -67,38 +67,54 @@ public sealed class UsbPowerGuardModule : IOptimizationModule
         };
 
         int written = 0;
-        if (sus.HasValue)
+        try
         {
-            staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+            if (sus.HasValue && ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.UsbSelectiveSuspend, 0))
             {
-                SchemeGuid = scheme, SubGroupGuid = PowerNative.SubUsb.ToString("D"),
-                SettingGuid = PowerNative.UsbSelectiveSuspend.ToString("D"), Label = "USB Selective Suspend (AC)",
-                AcValueIndex = sus.Value, SourceModuleId = Id
-            });
-            if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.UsbSelectiveSuspend, 0)) written++;
-        }
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubUsb.ToString("D"),
+                    SettingGuid = PowerNative.UsbSelectiveSuspend.ToString("D"), Label = "USB Selective Suspend (AC)",
+                    AcValueIndex = sus.Value, SourceModuleId = Id
+                });
+                written++;
+            }
 
-        if (lpm.HasValue)
+            if (lpm.HasValue && ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.Usb3LinkPowerManagement, 0))
+            {
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubUsb.ToString("D"),
+                    SettingGuid = PowerNative.Usb3LinkPowerManagement.ToString("D"), Label = "USB 3 Link Power Management (AC)",
+                    AcValueIndex = lpm.Value, SourceModuleId = Id
+                });
+                written++;
+            }
+
+            if (written == 0)
+                return new OperationResult(false, ModuleHelpers.T("USB güç ayarları yazılamadı.", "Could not write USB power settings."));
+
+            ModuleHelpers.ReactivatePowerScheme(scheme);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
+            proofLines?.Add($"USB Suspend/LPM (AC): {sus?.ToString() ?? "?"}/{lpm?.ToString() ?? "?"} -> 0/0");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("USB Seçmeli Askıya Alma ve USB 3 LPM prizde kapatıldı.", "USB Selective Suspend and USB 3 LPM disabled on AC."),
+                BackupFilePath: savedPath);
+        }
+        catch (UnauthorizedAccessException ex)
         {
-            staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
-            {
-                SchemeGuid = scheme, SubGroupGuid = PowerNative.SubUsb.ToString("D"),
-                SettingGuid = PowerNative.Usb3LinkPowerManagement.ToString("D"), Label = "USB 3 Link Power Management (AC)",
-                AcValueIndex = lpm.Value, SourceModuleId = Id
-            });
-            if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.Usb3LinkPowerManagement, 0)) written++;
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "UsbPowerGuardModule.Apply") with { BackupFilePath = partialSaved };
         }
-
-        if (written == 0)
-            return new OperationResult(false, ModuleHelpers.T("USB güç ayarları yazılamadı.", "Could not write USB power settings."));
-
-        ModuleHelpers.ReactivatePowerScheme(scheme);
-        ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-        proofLines?.Add($"USB Suspend/LPM (AC): {sus?.ToString() ?? "?"}/{lpm?.ToString() ?? "?"} -> 0/0");
-        return new OperationResult(
-            true,
-            ModuleHelpers.T("USB Seçmeli Askıya Alma ve USB 3 LPM prizde kapatıldı.", "USB Selective Suspend and USB 3 LPM disabled on AC."),
-            BackupFilePath: savedPath);
+        catch (Exception ex)
+        {
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"USB güç ayarı hatası: {ex.Message}", $"USB power setting error: {ex.Message}"),
+                BackupFilePath: partialSaved);
+        }
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
@@ -106,16 +122,27 @@ public sealed class UsbPowerGuardModule : IOptimizationModule
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
-        string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
-        if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
+        try
+        {
+            string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
+            if (string.IsNullOrWhiteSpace(scheme))
+                return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.UsbSelectiveSuspend, 1);
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.Usb3LinkPowerManagement, 2);
-        ModuleHelpers.ReactivatePowerScheme(scheme);
-        string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
-        return new OperationResult(
-            true,
-            ModuleHelpers.T($"USB güç ayarları {winLabel} varsayılanlarına (Suspend=1, LPM=2) döndürüldü.", $"USB power settings restored to {winLabel} defaults (Suspend=1, LPM=2)."));
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.UsbSelectiveSuspend, 1);
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubUsb, PowerNative.Usb3LinkPowerManagement, 2);
+            ModuleHelpers.ReactivatePowerScheme(scheme);
+            string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
+            return new OperationResult(
+                true,
+                ModuleHelpers.T($"USB güç ayarları {winLabel} varsayılanlarına (Suspend=1, LPM=2) döndürüldü.", $"USB power settings restored to {winLabel} defaults (Suspend=1, LPM=2)."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "UsbPowerGuardModule.Revert");
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
+        }
     }
 }

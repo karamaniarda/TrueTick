@@ -234,22 +234,30 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             RequiresAdmin = true
         };
 
-        if (hagsEval.ShouldWriteHags)
-            staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", GraphicsDriversKey, "HwSchMode", false, Id));
-        staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_FSEBehaviorMode", false, Id));
-        staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode", false, Id));
-        foreach (var amd in amdUlpsGpus)
-            staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", $@"{DisplayClassBaseKey}\{amd.ClassSubKey}", "EnableUlps", false, Id));
-
         try
         {
             if (hagsEval.ShouldWriteHags)
+            {
+                var hagsCap = BackupManager.CaptureRegistryValue("HKLM", GraphicsDriversKey, "HwSchMode", false, Id);
                 ModuleHelpers.WriteRegDword("HKLM", GraphicsDriversKey, "HwSchMode", 2);
+                staged.RegistryEntries.Add(hagsCap);
+            }
+
+            var fseCap = BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_FSEBehaviorMode", false, Id);
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_FSEBehaviorMode", 0);
+            staged.RegistryEntries.Add(fseCap);
+
+            var honorCap = BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode", false, Id);
             ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode", 0);
+            staged.RegistryEntries.Add(honorCap);
 
             foreach (var amd in amdUlpsGpus)
-                ModuleHelpers.WriteRegDword("HKLM", $@"{DisplayClassBaseKey}\{amd.ClassSubKey}", "EnableUlps", 0);
+            {
+                string amdSub = $@"{DisplayClassBaseKey}\{amd.ClassSubKey}";
+                var ulpsCap = BackupManager.CaptureRegistryValue("HKLM", amdSub, "EnableUlps", false, Id);
+                ModuleHelpers.WriteRegDword("HKLM", amdSub, "EnableUlps", 0);
+                staged.RegistryEntries.Add(ulpsCap);
+            }
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
             string hagsProofTr = hagsEval.ShouldWriteHags
@@ -269,13 +277,18 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
                     "GPU presentation and driver hygiene applied (HAGS takes effect after restart)."),
                 BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "GpuPresentationHygieneModule.Apply") with { BackupFilePath = partialSaved };
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"GPU sunum ayarı uygulanamadı: {ex.Message}", $"Could not apply GPU presentation setting: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"GPU sunum ayarı uygulanamadı: {ex.Message}", $"Could not apply GPU presentation setting: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 
@@ -297,6 +310,10 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
                 ModuleHelpers.T(
                     $"GPU sunum ayarları {winLabel} varsayılanlarına döndürüldü.",
                     $"GPU presentation settings restored to {winLabel} defaults."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "GpuPresentationHygieneModule.Revert");
         }
         catch (Exception ex)
         {

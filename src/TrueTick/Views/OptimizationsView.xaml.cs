@@ -79,7 +79,8 @@ public partial class OptimizationsView : UserControl
             : Strings.TierOptionalGuidance;
 
         int autoImprovable = mods.Count(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && !m.IsHkcuLocked && m.State == ModuleState.Improvable);
-        BtnApplyRecommended.IsEnabled = autoImprovable > 0 && _session.BusyModuleId is null;
+        BtnApplyRecommended.IsEnabled = autoImprovable > 0 && !_session.IsOperationBusy;
+        BtnProfileMenu.IsEnabled = !_session.IsOperationBusy;
         BtnApplyRecommended.ToolTip = OptimizationEngine.BuildRecommendedApplyToolTip(mods);
 
         if (string.Equals(_session.BusyModuleId, "__bulk__", StringComparison.Ordinal))

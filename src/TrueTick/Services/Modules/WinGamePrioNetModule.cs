@@ -77,28 +77,32 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
         {
             ModuleId = Id,
             ModuleTitle = Title,
-            RequiresAdmin = true,
-            RegistryEntries = new List<RegistryBackupEntry>
-            {
-                BackupManager.CaptureRegistryValue("HKLM", PriorityControlKey, "Win32PrioritySeparation", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", SystemProfileKey, "SystemResponsiveness", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", SystemProfileKey, "NetworkThrottlingIndex", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", GamesTaskKey, "GPU Priority", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", GamesTaskKey, "Priority", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", GamesTaskKey, "Scheduling Category", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", GamesTaskKey, "SFIO Priority", false, Id)
-            }
+            RequiresAdmin = true
         };
 
         try
         {
-            ModuleHelpers.WriteRegDword("HKLM", PriorityControlKey, "Win32PrioritySeparation", 38);
-            ModuleHelpers.WriteRegDword("HKLM", SystemProfileKey, "SystemResponsiveness", 10);
-            ModuleHelpers.WriteRegDword("HKLM", SystemProfileKey, "NetworkThrottlingIndex", 10);
-            ModuleHelpers.WriteRegDword("HKLM", GamesTaskKey, "GPU Priority", 8);
-            ModuleHelpers.WriteRegDword("HKLM", GamesTaskKey, "Priority", 6);
-            ModuleHelpers.WriteRegString("HKLM", GamesTaskKey, "Scheduling Category", "High");
-            ModuleHelpers.WriteRegString("HKLM", GamesTaskKey, "SFIO Priority", "High");
+            void WriteAndStageDword(string subKey, string name, int value)
+            {
+                var cap = BackupManager.CaptureRegistryValue("HKLM", subKey, name, false, Id);
+                ModuleHelpers.WriteRegDword("HKLM", subKey, name, value);
+                staged.RegistryEntries.Add(cap);
+            }
+
+            void WriteAndStageString(string subKey, string name, string value)
+            {
+                var cap = BackupManager.CaptureRegistryValue("HKLM", subKey, name, false, Id);
+                ModuleHelpers.WriteRegString("HKLM", subKey, name, value);
+                staged.RegistryEntries.Add(cap);
+            }
+
+            WriteAndStageDword(PriorityControlKey, "Win32PrioritySeparation", 38);
+            WriteAndStageDword(SystemProfileKey, "SystemResponsiveness", 10);
+            WriteAndStageDword(SystemProfileKey, "NetworkThrottlingIndex", 10);
+            WriteAndStageDword(GamesTaskKey, "GPU Priority", 8);
+            WriteAndStageDword(GamesTaskKey, "Priority", 6);
+            WriteAndStageString(GamesTaskKey, "Scheduling Category", "High");
+            WriteAndStageString(GamesTaskKey, "SFIO Priority", "High");
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
             proofLines?.Add($"Win32PrioritySeparation: {beforeW32?.ToString() ?? "2"} -> 38 | SystemResponsiveness: {beforeResp?.ToString() ?? "20"} -> 10 | MMCSS Games: High");
@@ -107,13 +111,18 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
                 ModuleHelpers.T("Oyun önceliği ve tam MMCSS ayarları uygulandı.", "Game scheduler priority and MMCSS settings applied."),
                 BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "WinGamePrioNetModule.Apply") with { BackupFilePath = partialSaved };
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 
@@ -137,6 +146,10 @@ public sealed class WinGamePrioNetModule : IOptimizationModule
             return new OperationResult(
                 true,
                 ModuleHelpers.T($"Oyun önceliği ve MMCSS ayarları temiz {winLabel} varsayılanlarına döndürüldü.", $"Game priority and MMCSS settings restored to clean {winLabel} defaults."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "WinGamePrioNetModule.Revert");
         }
         catch (Exception ex)
         {

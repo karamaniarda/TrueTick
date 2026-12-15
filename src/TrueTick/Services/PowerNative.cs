@@ -48,11 +48,17 @@ public static class PowerNative
     // PCI Express ASPM
     public static readonly Guid PcieAspm = new("ee12f906-d277-404b-b6da-e5fa1a576df5");
 
+    public const uint ErrorFileNotFound = 2;
+    public const uint ErrorObjectNotFound = 4312;
+
     [DllImport("powrprof.dll")]
     private static extern uint PowerGetActiveScheme(IntPtr userRootPowerKey, out IntPtr activePolicyGuid);
 
     [DllImport("powrprof.dll")]
     private static extern uint PowerSetActiveScheme(IntPtr userRootPowerKey, ref Guid schemeGuid);
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerSetActiveOverlayScheme(ref Guid overlaySchemeGuid);
 
     [DllImport("powrprof.dll")]
     private static extern uint PowerReadACValueIndex(
@@ -194,22 +200,43 @@ public static class PowerNative
         }
     }
 
-    public static int? ReadAcValueIndex(Guid schemeGuid, Guid subGroupGuid, Guid settingGuid)
+    public static bool IsUnsupportedPowerSettingError(uint win32Error) =>
+        win32Error is ErrorFileNotFound or ErrorObjectNotFound;
+
+    public static bool TryReadAcValueIndex(
+        Guid schemeGuid,
+        Guid subGroupGuid,
+        Guid settingGuid,
+        out int value,
+        out uint win32Error)
     {
-        if (schemeGuid == Guid.Empty) return null;
+        value = 0;
+        win32Error = 87; // ERROR_INVALID_PARAMETER
+        if (schemeGuid == Guid.Empty)
+            return false;
+
         try
         {
             Guid s = schemeGuid;
             Guid sg = subGroupGuid;
             Guid st = settingGuid;
-            uint rc = PowerReadACValueIndex(IntPtr.Zero, ref s, ref sg, ref st, out uint val);
-            return rc == 0 ? unchecked((int)val) : null;
+            win32Error = PowerReadACValueIndex(IntPtr.Zero, ref s, ref sg, ref st, out uint val);
+            if (win32Error == 0)
+            {
+                value = unchecked((int)val);
+                return true;
+            }
+            return false;
         }
         catch
         {
-            return null;
+            win32Error = 1;
+            return false;
         }
     }
+
+    public static int? ReadAcValueIndex(Guid schemeGuid, Guid subGroupGuid, Guid settingGuid) =>
+        TryReadAcValueIndex(schemeGuid, subGroupGuid, settingGuid, out int val, out _) ? val : null;
 
     public static int? ReadActiveAcValueIndex(Guid subGroupGuid, Guid settingGuid)
     {
@@ -300,6 +327,22 @@ public static class PowerNative
             _ = TryApplyScheme(sc, out _);
 
         return true;
+    }
+
+    public static bool TrySetActiveOverlayScheme(Guid overlayGuid, out uint win32Error)
+    {
+        win32Error = 0;
+        try
+        {
+            Guid g = overlayGuid;
+            win32Error = PowerSetActiveOverlayScheme(ref g);
+            return win32Error == 0;
+        }
+        catch
+        {
+            win32Error = 1;
+            return false;
+        }
     }
 
     public static string? ReadActiveOverlayAcPowerScheme()

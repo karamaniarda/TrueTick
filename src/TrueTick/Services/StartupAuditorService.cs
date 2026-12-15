@@ -298,6 +298,39 @@ public static class StartupAuditorService
 
     public static StartupAuditSnapshot ScanAll()
     {
+        var orderedEntries = ScanStartupEntriesOnly();
+        var (scheduledTasks, tasksStatus, tasksError) = ReadScheduledTasksReadOnly();
+        return new StartupAuditSnapshot(DateTime.Now, orderedEntries, scheduledTasks, tasksStatus, tasksError);
+    }
+
+    /// <summary>
+    /// Başlangıç girdisi kapatma/açma sonrası salt-okunur zamanlanmış görevleri (schtasks.exe /v)
+    /// baştan çalıştırmadan yalnızca hızlı kayıt/klasör başlangıç girdilerini yeniler.
+    /// </summary>
+    public static StartupAuditSnapshot ScanStartupEntriesPreservingTasks(
+        StartupAuditSnapshot? previousSnapshot,
+        Func<IReadOnlyList<StartupEntry>>? readEntriesOverride = null)
+    {
+        if (previousSnapshot is null && readEntriesOverride is null)
+            return ScanAll();
+
+        var orderedEntries = readEntriesOverride is not null
+            ? readEntriesOverride()
+            : ScanStartupEntriesOnly();
+
+        if (previousSnapshot is null)
+            return new StartupAuditSnapshot(DateTime.Now, orderedEntries, Array.Empty<ReadOnlyScheduledTaskItem>());
+
+        return new StartupAuditSnapshot(
+            ScannedAt: DateTime.Now,
+            StartupEntries: orderedEntries,
+            ScheduledTasks: previousSnapshot.ScheduledTasks,
+            ScheduledTasksStatus: previousSnapshot.ScheduledTasksStatus,
+            ScheduledTasksErrorDetail: previousSnapshot.ScheduledTasksErrorDetail);
+    }
+
+    private static List<StartupEntry> ScanStartupEntriesOnly()
+    {
         var entries = new List<StartupEntry>();
 
         ReadRunKeyEntries(entries, RegistryHive.CurrentUser, "HKCU", HkcuRunKey, HkcuApprovedRunKey, StartupEntrySource.HkcuRun);
@@ -320,14 +353,11 @@ public static class StartupAuditorService
             HklmApprovedFolderKey,
             StartupEntrySource.CommonStartupFolder);
 
-        var orderedEntries = entries
+        return entries
             .OrderBy(e => e.IsCritical ? 1 : 0)
             .ThenByDescending(e => e.IsEnabled)
             .ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-
-        var (scheduledTasks, tasksStatus, tasksError) = ReadScheduledTasksReadOnly();
-        return new StartupAuditSnapshot(DateTime.Now, orderedEntries, scheduledTasks, tasksStatus, tasksError);
     }
 
     // ---- Backup-protected StartupApproved toggle ----
@@ -384,9 +414,11 @@ public static class StartupAuditorService
                 BackupFilePath: savedPath,
                 ProofSummaryLines: new[] { Strings.StartupToggleProofFormat(entry.SourceLabel, entry.Name, stateText) });
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.StartupAdminRequiredMessage(entry.Name), RequiresElevation: true);
+            if (!isAdmin)
+                return new OperationResult(false, Strings.StartupAdminRequiredMessage(entry.Name), RequiresElevation: true);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "StartupAuditorService.SetEntryEnabled");
         }
         catch (Exception ex)
         {

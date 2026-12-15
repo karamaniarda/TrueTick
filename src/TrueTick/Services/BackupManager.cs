@@ -1238,8 +1238,9 @@ public sealed class BackupManager
         bool isCrossAccountElevation,
         Func<string, bool>? serviceExistsOverride,
         Func<string, int, (bool Ok, string Error)>? setServiceStartTypeOverride,
-        Action? syncMouseOverride = null)
-        => RestoreBackupCore(backup, isAdmin, isCrossAccountElevation, serviceExistsOverride, setServiceStartTypeOverride, syncMouseOverride);
+        Action? syncMouseOverride = null,
+        Action<RegistryBackupEntry>? writeRegistryEntryOverride = null)
+        => RestoreBackupCore(backup, isAdmin, isCrossAccountElevation, serviceExistsOverride, setServiceStartTypeOverride, syncMouseOverride, writeRegistryEntryOverride);
 
     private OperationResult RestoreBackupCore(
         OptimizationBackup backup,
@@ -1247,7 +1248,8 @@ public sealed class BackupManager
         bool isCrossAccountElevation,
         Func<string, bool>? serviceExistsOverride,
         Func<string, int, (bool Ok, string Error)>? setServiceStartTypeOverride,
-        Action? syncMouseOverride = null)
+        Action? syncMouseOverride = null,
+        Action<RegistryBackupEntry>? writeRegistryEntryOverride = null)
     {
         var regEntries = backup.RegistryEntries ?? new List<RegistryBackupEntry>();
         var pwrEntries = backup.PowerCfgEntries ?? new List<PowerCfgBackupEntry>();
@@ -1284,6 +1286,7 @@ public sealed class BackupManager
         try
         {
             bool restoredMouseRegistry = false;
+            int failedRegEntries = 0;
             foreach (var entry in regEntries)
             {
                 if (string.IsNullOrWhiteSpace(entry.SubKey) || entry.ValueName is null)
@@ -1292,32 +1295,45 @@ public sealed class BackupManager
                     && !string.Equals(entry.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                if (entry.UseBackupRestorePrivilege && string.Equals(entry.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
+                try
                 {
-                    if (!entry.Existed)
-                        NativeAudioHelper.DeleteValueWithBackupRestore(entry.SubKey, entry.ValueName);
-                    else if (entry.DWordValue.HasValue)
-                        NativeAudioHelper.SetDwordWithBackupRestore(entry.SubKey, entry.ValueName, (uint)entry.DWordValue.Value);
-                    continue;
-                }
+                    if (writeRegistryEntryOverride is not null)
+                    {
+                        writeRegistryEntryOverride(entry);
+                    }
+                    else if (entry.UseBackupRestorePrivilege && string.Equals(entry.Hive, "HKLM", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!entry.Existed)
+                            NativeAudioHelper.DeleteValueWithBackupRestore(entry.SubKey, entry.ValueName);
+                        else if (entry.DWordValue.HasValue)
+                            NativeAudioHelper.SetDwordWithBackupRestore(entry.SubKey, entry.ValueName, (uint)entry.DWordValue.Value);
+                    }
+                    else
+                    {
+                        using var root = OpenBaseKey(entry.Hive);
+                        if (!entry.Existed)
+                        {
+                            using var key = root.OpenSubKey(entry.SubKey, writable: true);
+                            key?.DeleteValue(entry.ValueName, throwOnMissingValue: false);
+                        }
+                        else
+                        {
+                            using var key = root.CreateSubKey(entry.SubKey, writable: true)
+                                ?? throw new UnauthorizedAccessException($@"{entry.Hive}\{entry.SubKey}");
+                            WriteTypedRegistryValue(key, entry);
+                        }
+                    }
 
-                using var root = OpenBaseKey(entry.Hive);
-                if (!entry.Existed)
-                {
-                    using var key = root.OpenSubKey(entry.SubKey, writable: true);
-                    key?.DeleteValue(entry.ValueName, throwOnMissingValue: false);
+                    if (string.Equals(entry.Hive, "HKCU", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(entry.SubKey.Trim('\\'), @"Control Panel\Mouse", StringComparison.OrdinalIgnoreCase))
+                    {
+                        restoredMouseRegistry = true;
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
-                    using var key = root.CreateSubKey(entry.SubKey, writable: true);
-                    if (key is null) continue;
-                    WriteTypedRegistryValue(key, entry);
-                }
-
-                if (string.Equals(entry.Hive, "HKCU", StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(entry.SubKey.Trim('\\'), @"Control Panel\Mouse", StringComparison.OrdinalIgnoreCase))
-                {
-                    restoredMouseRegistry = true;
+                    failedRegEntries++;
+                    DiagnosticLog.Warn("BackupManager.RestoreRegistryEntry", ex, $@"{entry.Hive}\{entry.SubKey}\{entry.ValueName}");
                 }
             }
 
@@ -1395,6 +1411,7 @@ public sealed class BackupManager
 
             // JSON / config files restore
             int fileDeleteWarnings = 0;
+            int fileWriteWarnings = 0;
             foreach (var f in fileEntries)
             {
                 if (string.IsNullOrWhiteSpace(f.FilePath)) continue;
@@ -1412,7 +1429,12 @@ public sealed class BackupManager
                 }
                 else if (f.OriginalContent is not null)
                 {
-                    WriteFileAtomic(f.FilePath, f.OriginalContent);
+                    try { WriteFileAtomic(f.FilePath, f.OriginalContent); }
+                    catch (Exception ex)
+                    {
+                        fileWriteWarnings++;
+                        DiagnosticLog.Warn("BackupManager.RestoreWriteFile", ex, f.FilePath);
+                    }
                 }
             }
 
@@ -1426,16 +1448,20 @@ public sealed class BackupManager
             }
 
             // Hata varsa yedeği geri alınmış olarak işaretleme ve dürüstçe Success: false döndür
-            if (fileDeleteWarnings > 0 || failedServices > 0)
+            if (failedRegEntries > 0 || fileDeleteWarnings > 0 || fileWriteWarnings > 0 || failedServices > 0)
             {
                 var parts = new List<string>();
+                if (failedRegEntries > 0)
+                    parts.Add(Strings.BackupRestoreRegistryFailedFormat(displayTitle, failedRegEntries));
                 if (fileDeleteWarnings > 0)
                     parts.Add(Strings.BackupRestoredWithWarningsFormat(displayTitle, fileDeleteWarnings));
+                if (fileWriteWarnings > 0)
+                    parts.Add(Strings.BackupRestoreFileWriteFailedFormat(displayTitle, fileWriteWarnings));
                 if (failedServices > 0)
                     parts.Add(Strings.BackupRestoreServiceFailedFormat(displayTitle, failedServices));
                 if (restoredServices > 0)
                     parts.Add(Strings.BackupServicesNotAutoRestartedNotice);
-                return new OperationResult(false, string.Join(" ", parts));
+                return new OperationResult(false, string.Join(" ", parts), RequiresElevation: !isAdmin && needsAdmin);
             }
 
             // Yalnızca başarılı geri alımda ilgili yedek kayıtlarını geçersizle (arşiv dosyaları diskte korunur)
@@ -1455,9 +1481,9 @@ public sealed class BackupManager
                 doneMessage += " " + Strings.BackupServicesNotAutoRestartedNotice;
             return new OperationResult(true, doneMessage);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "BackupManager.RestoreBackupCore");
         }
         catch (Exception ex)
         {

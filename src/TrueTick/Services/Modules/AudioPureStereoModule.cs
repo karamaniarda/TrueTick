@@ -117,9 +117,9 @@ public sealed class AudioPureStereoModule : IOptimizationModule
                     $"Pure stereo audio (DisableSysFx=1) applied for '{ep.FriendlyName}' (restart or Windows Audio service refresh required for full effect)."),
                 BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "AudioPureStereoModule.Apply");
         }
         catch (Exception ex)
         {
@@ -144,6 +144,10 @@ public sealed class AudioPureStereoModule : IOptimizationModule
                 ModuleHelpers.T(
                     $"'{ep.FriendlyName}' ses efektleri Windows varsayılanına döndürüldü.",
                     $"Audio effects for '{ep.FriendlyName}' restored to Windows default."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "AudioPureStereoModule.Revert");
         }
         catch (Exception ex)
         {

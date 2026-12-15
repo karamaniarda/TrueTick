@@ -90,9 +90,9 @@ public sealed class GlobalTimerResModule : IOptimizationModule
                     "GlobalTimerResolutionRequests=1 applied (restart required to take effect)."),
                 BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "GlobalTimerResModule.Apply");
         }
         catch (Exception ex)
         {
@@ -105,13 +105,24 @@ public sealed class GlobalTimerResModule : IOptimizationModule
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
-        ModuleHelpers.DeleteRegValue("HKLM", KernelKey, "GlobalTimerResolutionRequests");
-        string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
-        return new OperationResult(
-            true,
-            ModuleHelpers.T(
-                $"GlobalTimerResolutionRequests kaldırıldı ({winLabel} varsayılanı).",
-                $"GlobalTimerResolutionRequests removed ({winLabel} default)."));
+        try
+        {
+            ModuleHelpers.DeleteRegValue("HKLM", KernelKey, "GlobalTimerResolutionRequests");
+            string winLabel = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    $"GlobalTimerResolutionRequests kaldırıldı ({winLabel} varsayılanı).",
+                    $"GlobalTimerResolutionRequests removed ({winLabel} default)."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "GlobalTimerResModule.Revert");
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
+        }
     }
 }
 
@@ -317,8 +328,9 @@ public sealed class NetRscFlowControlModule : IOptimizationModule
         {
             foreach (string p in present)
             {
-                staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", subKey, p, false, Id));
+                var captured = BackupManager.CaptureRegistryValue("HKLM", subKey, p, false, Id);
                 ModuleHelpers.WriteRegString("HKLM", subKey, p, "0");
+                staged.RegistryEntries.Add(captured);
             }
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
             proofLines?.Add(ModuleHelpers.T(
@@ -331,13 +343,18 @@ public sealed class NetRscFlowControlModule : IOptimizationModule
                     "Network RSC parameters disabled (restart adapter or PC to take effect)."),
                 BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "NetRscFlowControlModule.Apply") with { BackupFilePath = partialSaved };
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"Ağ RSC hatası: {ex.Message}", $"Network RSC error: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Ağ RSC hatası: {ex.Message}", $"Network RSC error: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 
@@ -348,14 +365,25 @@ public sealed class NetRscFlowControlModule : IOptimizationModule
         if (string.IsNullOrWhiteSpace(hw.Network.ClassSubKey))
             return new OperationResult(false, ModuleHelpers.T("Aktif ağ bağdaştırıcısı bulunamadı.", "No active network adapter found."));
 
-        string subKey = $@"{NetClassBaseKey}\{hw.Network.ClassSubKey}";
-        foreach (string p in FindPresentParams(subKey))
-            ModuleHelpers.WriteRegString("HKLM", subKey, p, "1");
-        return new OperationResult(
-            true,
-            ModuleHelpers.T(
-                "Ağ RSC parametreleri varsayılan (1) değerine döndürüldü.",
-                "Network RSC parameters restored to default (1)."));
+        try
+        {
+            string subKey = $@"{NetClassBaseKey}\{hw.Network.ClassSubKey}";
+            foreach (string p in FindPresentParams(subKey))
+                ModuleHelpers.WriteRegString("HKLM", subKey, p, "1");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    "Ağ RSC parametreleri varsayılan (1) değerine döndürüldü.",
+                    "Network RSC parameters restored to default (1)."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "NetRscFlowControlModule.Revert");
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
+        }
     }
 }
 
@@ -602,15 +630,18 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
             proofLines?.Add(proofLine);
             return new OperationResult(true, msg, RequiresElevation: false, BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            if (isAdmin)
-                return new OperationResult(false, ModuleHelpers.T("Windows/ACL koruması nedeniyle kısıtlı anahtarlar atlandı/yazılamadı.", "Restricted keys were skipped due to Windows/ACL protection."), RequiresElevation: false);
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "Win11AiWidgetsBrakeModule.Apply") with { BackupFilePath = partialSaved };
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 
@@ -698,22 +729,64 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin, isCrossAccountElevation: IsCrossAccountActive) is { } res) return res;
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
-        ModuleHelpers.DeleteRegValue("HKLM", WindowsAiPolicyKey, "DisableClickToDo");
-        ModuleHelpers.DeleteRegValue("HKLM", WindowsAiPolicyKey, "DisableAIDataAnalysis");
-        ModuleHelpers.DeleteRegValue("HKLM", DshPolicyKey, "AllowNewsAndInterests");
-        if (!IsCrossAccountActive)
+        try
         {
-            try { ModuleHelpers.WriteRegDword("HKCU", ExplorerAdvKey, "TaskbarDa", 1); }
-            catch (UnauthorizedAccessException ex)
+            int reverted = 0;
+            UnauthorizedAccessException? lastAclEx = null;
+
+            foreach (var (subKey, valName) in new[]
             {
-                DiagnosticLog.Debug("Win11AiWidgetsBrake.RevertTaskbarDaSkipped", ex);
+                (WindowsAiPolicyKey, "DisableClickToDo"),
+                (WindowsAiPolicyKey, "DisableAIDataAnalysis"),
+                (DshPolicyKey, "AllowNewsAndInterests")
+            })
+            {
+                try
+                {
+                    ModuleHelpers.DeleteRegValue("HKLM", subKey, valName);
+                    reverted++;
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    lastAclEx = ex;
+                    DiagnosticLog.Debug("Win11AiWidgetsBrake.RevertHklmSkipped", ex, valName);
+                }
             }
+
+            if (!IsCrossAccountActive)
+            {
+                try
+                {
+                    ModuleHelpers.WriteRegDword("HKCU", ExplorerAdvKey, "TaskbarDa", 1);
+                    reverted++;
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    DiagnosticLog.Debug("Win11AiWidgetsBrake.RevertTaskbarDaSkipped", ex);
+                }
+                catch (System.Security.SecurityException ex)
+                {
+                    DiagnosticLog.Debug("Win11AiWidgetsBrake.RevertTaskbarDaSkipped", ex);
+                }
+            }
+
+            if (reverted == 0 && lastAclEx is not null)
+                return ModuleHelpers.FromUnauthorizedAccess(isAdmin, lastAclEx, "Win11AiWidgetsBrakeModule.Revert");
+
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    "Windows 11 AI ve Widgets ayarları varsayılana döndürüldü.",
+                    "Windows 11 AI and Widgets settings restored to default."));
         }
-        return new OperationResult(
-            true,
-            ModuleHelpers.T(
-                "Windows 11 AI ve Widgets ayarları varsayılana döndürüldü.",
-                "Windows 11 AI and Widgets settings restored to default."));
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "Win11AiWidgetsBrakeModule.Revert");
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
+        }
     }
 }
 
@@ -784,9 +857,9 @@ public sealed class DwmMpoToggleModule : IOptimizationModule
                     "DWM MPO disable (OverlayTestMode=5) applied; takes effect after restart."),
                 BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "DwmMpoToggleModule.Apply");
         }
         catch (Exception ex)
         {
@@ -799,12 +872,23 @@ public sealed class DwmMpoToggleModule : IOptimizationModule
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
-        ModuleHelpers.DeleteRegValue("HKLM", DwmKey, "OverlayTestMode");
-        return new OperationResult(
-            true,
-            ModuleHelpers.T(
-                "OverlayTestMode silindi (MPO varsayılan açık duruma döndü).",
-                "OverlayTestMode removed (MPO restored to default enabled state)."));
+        try
+        {
+            ModuleHelpers.DeleteRegValue("HKLM", DwmKey, "OverlayTestMode");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    "OverlayTestMode silindi (MPO varsayılan açık duruma döndü).",
+                    "OverlayTestMode removed (MPO restored to default enabled state)."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "DwmMpoToggleModule.Revert");
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
+        }
     }
 }
 
@@ -901,47 +985,63 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
         var staged = new OptimizationBackup { ModuleId = Id, ModuleTitle = Title, RequiresAdmin = true };
         int written = 0;
 
-        if (cp0.HasValue)
+        try
         {
-            staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+            if (cp0.HasValue && ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores, 100))
             {
-                SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
-                SettingGuid = PowerNative.CpMinCores.ToString("D"), Label = "CPMINCORES (AC)",
-                AcValueIndex = cp0.Value, SourceModuleId = Id
-            });
-            if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores, 100)) written++;
-        }
-        if (hw.IsHetero && cp1.HasValue)
-        {
-            staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
+                    SettingGuid = PowerNative.CpMinCores.ToString("D"), Label = "CPMINCORES (AC)",
+                    AcValueIndex = cp0.Value, SourceModuleId = Id
+                });
+                written++;
+            }
+            if (hw.IsHetero && cp1.HasValue && ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1, 100))
             {
-                SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
-                SettingGuid = PowerNative.CpMinCores1.ToString("D"), Label = "CPMINCORES1 (AC)",
-                AcValueIndex = cp1.Value, SourceModuleId = Id
-            });
-            if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1, 100)) written++;
-        }
-        if (aspm.HasValue)
-        {
-            staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubProcessor.ToString("D"),
+                    SettingGuid = PowerNative.CpMinCores1.ToString("D"), Label = "CPMINCORES1 (AC)",
+                    AcValueIndex = cp1.Value, SourceModuleId = Id
+                });
+                written++;
+            }
+            if (aspm.HasValue && ModuleHelpers.WritePowerAc(scheme, PowerNative.SubPciExpress, PowerNative.PcieAspm, 0))
             {
-                SchemeGuid = scheme, SubGroupGuid = PowerNative.SubPciExpress.ToString("D"),
-                SettingGuid = PowerNative.PcieAspm.ToString("D"), Label = "PCIe ASPM (AC)",
-                AcValueIndex = aspm.Value, SourceModuleId = Id
-            });
-            if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubPciExpress, PowerNative.PcieAspm, 0)) written++;
-        }
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubPciExpress.ToString("D"),
+                    SettingGuid = PowerNative.PcieAspm.ToString("D"), Label = "PCIe ASPM (AC)",
+                    AcValueIndex = aspm.Value, SourceModuleId = Id
+                });
+                written++;
+            }
 
-        if (written == 0)
-            return new OperationResult(false, ModuleHelpers.T("Çekirdek park etme / PCIe ASPM değerleri yazılamadı.", "Could not write Core Parking / PCIe ASPM settings."));
+            if (written == 0)
+                return new OperationResult(false, ModuleHelpers.T("Çekirdek park etme / PCIe ASPM değerleri yazılamadı.", "Could not write Core Parking / PCIe ASPM settings."));
 
-        ModuleHelpers.ReactivatePowerScheme(scheme);
-        ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-        proofLines?.Add($"Core Parking & ASPM (AC): CPMINCORES={cp0}%->100%, ASPM={aspm}->0");
-        return new OperationResult(
-            true,
-            ModuleHelpers.T("Çekirdek park etme ve PCIe ASPM prizde kapatıldı.", "Core Parking and PCIe ASPM disabled on AC power."),
-            BackupFilePath: savedPath);
+            ModuleHelpers.ReactivatePowerScheme(scheme);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
+            proofLines?.Add($"Core Parking & ASPM (AC): CPMINCORES={cp0}%->100%, ASPM={aspm}->0");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("Çekirdek park etme ve PCIe ASPM prizde kapatıldı.", "Core Parking and PCIe ASPM disabled on AC power."),
+                BackupFilePath: savedPath);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "DesktopCoreParkingOffModule.Apply") with { BackupFilePath = partialSaved };
+        }
+        catch (Exception ex)
+        {
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"),
+                BackupFilePath: partialSaved);
+        }
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
@@ -949,18 +1049,29 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
-        string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
-        if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
+        try
+        {
+            string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
+            if (string.IsNullOrWhiteSpace(scheme))
+                return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores, 0);
-        if (hw.IsHetero)
-            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1, 0);
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubPciExpress, PowerNative.PcieAspm, 1);
-        ModuleHelpers.ReactivatePowerScheme(scheme);
-        return new OperationResult(
-            true,
-            ModuleHelpers.T("Çekirdek park etme ve PCIe ASPM varsayılan değerlere döndürüldü.", "Core Parking and PCIe ASPM restored to defaults."));
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores, 0);
+            if (hw.IsHetero)
+                ModuleHelpers.WritePowerAc(scheme, PowerNative.SubProcessor, PowerNative.CpMinCores1, 0);
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubPciExpress, PowerNative.PcieAspm, 1);
+            ModuleHelpers.ReactivatePowerScheme(scheme);
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("Çekirdek park etme ve PCIe ASPM varsayılan değerlere döndürüldü.", "Core Parking and PCIe ASPM restored to defaults."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "DesktopCoreParkingOffModule.Revert");
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
+        }
     }
 }
 
@@ -1096,20 +1207,20 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
 
         var staged = new OptimizationBackup
         {
-            ModuleId = Id, ModuleTitle = Title, RequiresAdmin = true,
-            RegistryEntries = new List<RegistryBackupEntry>
-            {
-                BackupManager.CaptureRegistryValue("HKLM", PowerSessionKey, "HiberbootEnabled", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate", false, Id)
-            }
+            ModuleId = Id, ModuleTitle = Title, RequiresAdmin = true
         };
 
         try
         {
+            var hiberCap = BackupManager.CaptureRegistryValue("HKLM", PowerSessionKey, "HiberbootEnabled", false, Id);
             ModuleHelpers.WriteRegDword("HKLM", PowerSessionKey, "HiberbootEnabled", 0);
+            staged.RegistryEntries.Add(hiberCap);
+
+            var laCap = BackupManager.CaptureRegistryValue("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate", false, Id);
             int curLa = ModuleHelpers.ReadRegDword("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate") ?? unchecked((int)0x80000001);
             if ((curLa & 1) == 0)
                 ModuleHelpers.WriteRegDword("HKLM", FileSystemKey, "NtfsDisableLastAccessUpdate", unchecked((int)0x80000001));
+            staged.RegistryEntries.Add(laCap);
 
             var (appliedServices, failedServices, svcBackups) = ApplyServiceTargetsCore(
                 servicesToWrite,
@@ -1148,13 +1259,18 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
                 message,
                 BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "OsServicesFastStartupModule.Apply") with { BackupFilePath = partialSaved };
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 
@@ -1222,9 +1338,9 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
                     $"Hızlı Başlatma, NTFS LastAccess ve servisler {winLabel} varsayılanlarına döndürüldü.",
                     $"Fast Startup, NTFS LastAccess, and services restored to {winLabel} defaults."));
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "OsServicesFastStartupModule.Revert");
         }
         catch (Exception ex)
         {

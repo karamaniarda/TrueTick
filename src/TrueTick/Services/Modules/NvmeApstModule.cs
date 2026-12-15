@@ -89,47 +89,63 @@ public sealed class NvmeApstModule : IOptimizationModule
         };
 
         int written = 0;
-        if (idle.HasValue)
+        try
         {
-            staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+            if (idle.HasValue && ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeIdleTimeout, 0))
             {
-                SchemeGuid = scheme, SubGroupGuid = PowerNative.SubDisk.ToString("D"),
-                SettingGuid = PowerNative.DiskNvmeIdleTimeout.ToString("D"), Label = "NVMe Idle Timeout (AC)",
-                AcValueIndex = idle.Value, SourceModuleId = Id
-            });
-            if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeIdleTimeout, 0)) written++;
-        }
-        if (pri.HasValue)
-        {
-            staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubDisk.ToString("D"),
+                    SettingGuid = PowerNative.DiskNvmeIdleTimeout.ToString("D"), Label = "NVMe Idle Timeout (AC)",
+                    AcValueIndex = idle.Value, SourceModuleId = Id
+                });
+                written++;
+            }
+            if (pri.HasValue && ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmePrimaryLatency, 0))
             {
-                SchemeGuid = scheme, SubGroupGuid = PowerNative.SubDisk.ToString("D"),
-                SettingGuid = PowerNative.DiskNvmePrimaryLatency.ToString("D"), Label = "NVMe Primary Latency (AC)",
-                AcValueIndex = pri.Value, SourceModuleId = Id
-            });
-            if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmePrimaryLatency, 0)) written++;
-        }
-        if (sec.HasValue)
-        {
-            staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubDisk.ToString("D"),
+                    SettingGuid = PowerNative.DiskNvmePrimaryLatency.ToString("D"), Label = "NVMe Primary Latency (AC)",
+                    AcValueIndex = pri.Value, SourceModuleId = Id
+                });
+                written++;
+            }
+            if (sec.HasValue && ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeSecondaryLatency, 0))
             {
-                SchemeGuid = scheme, SubGroupGuid = PowerNative.SubDisk.ToString("D"),
-                SettingGuid = PowerNative.DiskNvmeSecondaryLatency.ToString("D"), Label = "NVMe Secondary Latency (AC)",
-                AcValueIndex = sec.Value, SourceModuleId = Id
-            });
-            if (ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeSecondaryLatency, 0)) written++;
-        }
+                staged.PowerCfgEntries.Add(new PowerCfgBackupEntry
+                {
+                    SchemeGuid = scheme, SubGroupGuid = PowerNative.SubDisk.ToString("D"),
+                    SettingGuid = PowerNative.DiskNvmeSecondaryLatency.ToString("D"), Label = "NVMe Secondary Latency (AC)",
+                    AcValueIndex = sec.Value, SourceModuleId = Id
+                });
+                written++;
+            }
 
-        if (written == 0)
-            return new OperationResult(false, ModuleHelpers.T("NVMe APST güç parametreleri yazılamadı (desteklenmiyor veya erişim reddedildi).", "Could not write NVMe APST power parameters (unsupported or access denied)."));
+            if (written == 0)
+                return new OperationResult(false, ModuleHelpers.T("NVMe APST güç parametreleri yazılamadı (desteklenmiyor veya erişim reddedildi).", "Could not write NVMe APST power parameters (unsupported or access denied)."));
 
-        ModuleHelpers.ReactivatePowerScheme(scheme);
-        ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
-        proofLines?.Add($"NVMe APST (AC): {idle?.ToString() ?? "?"}/{pri?.ToString() ?? "?"}/{sec?.ToString() ?? "?"} ms -> 0/0/0 ms");
-        return new OperationResult(
-            true,
-            ModuleHelpers.T("NVMe APST priz (AC) gecikme değerleri 0 ms olarak ayarlandı.", "NVMe APST AC latency values set to 0 ms."),
-            BackupFilePath: savedPath);
+            ModuleHelpers.ReactivatePowerScheme(scheme);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
+            proofLines?.Add($"NVMe APST (AC): {idle?.ToString() ?? "?"}/{pri?.ToString() ?? "?"}/{sec?.ToString() ?? "?"} ms -> 0/0/0 ms");
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("NVMe APST priz (AC) gecikme değerleri 0 ms olarak ayarlandı.", "NVMe APST AC latency values set to 0 ms."),
+                BackupFilePath: savedPath);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "NvmeApstModule.Apply") with { BackupFilePath = partialSaved };
+        }
+        catch (Exception ex)
+        {
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"NVMe APST hatası: {ex.Message}", $"NVMe APST error: {ex.Message}"),
+                BackupFilePath: partialSaved);
+        }
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
@@ -137,18 +153,29 @@ public sealed class NvmeApstModule : IOptimizationModule
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin) is { } res) return res;
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
-        string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
-        if (string.IsNullOrWhiteSpace(scheme))
-            return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
+        try
+        {
+            string? scheme = ModuleHelpers.ResolveActivePowerScheme(hw);
+            if (string.IsNullOrWhiteSpace(scheme))
+                return new OperationResult(false, ModuleHelpers.T("Aktif güç planı GUID'i okunamadı.", "Could not read active power scheme GUID."));
 
-        // True clean Windows 11 defaults: Idle=200ms, Primary=15ms, Secondary=100ms
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeIdleTimeout, 200);
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmePrimaryLatency, 15);
-        ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeSecondaryLatency, 100);
-        ModuleHelpers.ReactivatePowerScheme(scheme);
+            // True clean Windows 11 defaults: Idle=200ms, Primary=15ms, Secondary=100ms
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeIdleTimeout, 200);
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmePrimaryLatency, 15);
+            ModuleHelpers.WritePowerAc(scheme, PowerNative.SubDisk, PowerNative.DiskNvmeSecondaryLatency, 100);
+            ModuleHelpers.ReactivatePowerScheme(scheme);
 
-        return new OperationResult(
-            true,
-            ModuleHelpers.T("NVMe APST ayarları temiz Windows 11 varsayılanlarına (200/15/100 ms) döndürüldü.", "NVMe APST settings restored to clean Windows 11 defaults (200/15/100 ms)."));
+            return new OperationResult(
+                true,
+                ModuleHelpers.T("NVMe APST ayarları temiz Windows 11 varsayılanlarına (200/15/100 ms) döndürüldü.", "NVMe APST settings restored to clean Windows 11 defaults (200/15/100 ms)."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "NvmeApstModule.Revert");
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
+        }
     }
 }

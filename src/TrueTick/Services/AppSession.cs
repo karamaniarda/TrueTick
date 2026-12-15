@@ -107,6 +107,7 @@ public sealed class AppSession
     public IReadOnlyCollection<string> PendingRebootModuleIds => _pendingRebootModuleIds;
     public string? BusyModuleId { get; private set; }
     public bool IsBusyRevert { get; private set; }
+    public bool IsOperationBusy => BusyModuleId is not null || IsScanning || IsHealthBusy;
     public string? RecentlyAppliedModuleId { get; private set; }
     public bool RecentlyAppliedBulk { get; private set; }
 
@@ -665,7 +666,7 @@ public sealed class AppSession
     {
         if (Hardware is not null)
         {
-            var refreshedMods = Engine.InspectAll(Hardware);
+            var refreshedMods = Engine.InspectAll(Hardware, useCachedMaintenanceScan: true);
             var map = new Dictionary<string, OptimizationModuleStatus>(refreshedMods.Count, StringComparer.OrdinalIgnoreCase);
             foreach (var m in refreshedMods)
                 map[m.Id] = m;

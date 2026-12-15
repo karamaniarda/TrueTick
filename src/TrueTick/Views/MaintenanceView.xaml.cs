@@ -103,7 +103,7 @@ public partial class MaintenanceView : UserControl
     {
         if (_session is null) return;
 
-        bool busy = _session.BusyModuleId is not null;
+        bool busy = _session.IsOperationBusy;
         BtnRefreshStartup.IsEnabled = !_session.IsScanningStartup && !busy;
         TxtRefreshStartupLabel.Text = _session.IsScanningStartup
             ? Strings.StartupScanningButton
@@ -203,8 +203,7 @@ public partial class MaintenanceView : UserControl
     {
         if (_session is null) return;
 
-        bool healthBusy = _session.IsHealthBusy;
-        bool anyBusy = healthBusy || _session.BusyModuleId is not null;
+        bool anyBusy = _session.IsOperationBusy;
 
         BtnHealthQuickCheck.IsEnabled = !anyBusy;
         BtnHealthDeepVerify.IsEnabled = !anyBusy;
@@ -299,7 +298,7 @@ public partial class MaintenanceView : UserControl
     {
         if (_session is null) return;
 
-        BtnRefreshMsi.IsEnabled = !_session.IsScanningMsi && _session.BusyModuleId is null;
+        BtnRefreshMsi.IsEnabled = !_session.IsScanningMsi && !_session.IsOperationBusy;
         var devices = _session.MsiDiagnostics;
 
         if (devices.Count == 0)

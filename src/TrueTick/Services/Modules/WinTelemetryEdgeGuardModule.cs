@@ -93,24 +93,23 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
         {
             ModuleId = Id,
             ModuleTitle = Title,
-            RequiresAdmin = true,
-            RegistryEntries = new List<RegistryBackupEntry>
-            {
-                BackupManager.CaptureRegistryValue("HKLM", DeliveryOptKey, "DODownloadMode", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", EdgePolicyKey, "StartupBoostEnabled", false, Id),
-                BackupManager.CaptureRegistryValue("HKLM", EdgePolicyKey, "BackgroundModeEnabled", false, Id)
-            }
+            RequiresAdmin = true
         };
-        if (shouldWriteTelemetry)
-            staged.RegistryEntries.Insert(0, BackupManager.CaptureRegistryValue("HKLM", DataCollectionKey, "AllowTelemetry", false, Id));
 
         try
         {
+            void WriteAndStageDword(string subKey, string name, int value)
+            {
+                var cap = BackupManager.CaptureRegistryValue("HKLM", subKey, name, false, Id);
+                ModuleHelpers.WriteRegDword("HKLM", subKey, name, value);
+                staged.RegistryEntries.Add(cap);
+            }
+
             if (shouldWriteTelemetry)
-                ModuleHelpers.WriteRegDword("HKLM", DataCollectionKey, "AllowTelemetry", effectiveTelemetry);
-            ModuleHelpers.WriteRegDword("HKLM", DeliveryOptKey, "DODownloadMode", 0);
-            ModuleHelpers.WriteRegDword("HKLM", EdgePolicyKey, "StartupBoostEnabled", 0);
-            ModuleHelpers.WriteRegDword("HKLM", EdgePolicyKey, "BackgroundModeEnabled", 0);
+                WriteAndStageDword(DataCollectionKey, "AllowTelemetry", effectiveTelemetry);
+            WriteAndStageDword(DeliveryOptKey, "DODownloadMode", 0);
+            WriteAndStageDword(EdgePolicyKey, "StartupBoostEnabled", 0);
+            WriteAndStageDword(EdgePolicyKey, "BackgroundModeEnabled", 0);
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
             string telemetryProof = shouldWriteTelemetry
@@ -124,13 +123,18 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
                 ModuleHelpers.T("Windows telemetri, P2P teslimat ve Edge arka plan freni uygulandı.", "Windows telemetry, P2P delivery, and Edge background brake applied."),
                 BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "WinTelemetryEdgeGuardModule.Apply") with { BackupFilePath = partialSaved };
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Uygulama hatası: {ex.Message}", $"Apply error: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 
@@ -149,6 +153,10 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
             return new OperationResult(
                 true,
                 ModuleHelpers.T($"Telemetri, P2P ve Edge politika kayıtları temizlendi ({winLabel} varsayılanı).", $"Telemetry, P2P, and Edge policy entries removed ({winLabel} default)."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "WinTelemetryEdgeGuardModule.Revert");
         }
         catch (Exception ex)
         {

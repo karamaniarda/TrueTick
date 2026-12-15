@@ -11,7 +11,7 @@ TrueTick is a native Windows 11 (`x64`) desktop and CLI tool that inspects your 
 
 It is not a magic FPS booster. If a setting does not fit your hardware or is already healthy, TrueTick tells you it is not needed and leaves it alone. Every module shows its plain summary, honest tradeoff, and exact `Current → Target` Registry, Service, or PowerCfg path before anything changes.
 
-**[Download TrueTick.exe (`v1.2.3`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.3/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.3) · [Full Changelog (`v1.2.3`)](CHANGELOG.md)
+**[Download TrueTick.exe (`v1.2.4`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.4/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.4) · [Full Changelog (`v1.2.4`)](CHANGELOG.md)
 
 ![TrueTick Module Detail — plain summary, honest tradeoff, and exact Current to Target path before applying](docs/screenshots/detail.png)
 
@@ -75,7 +75,7 @@ Reads system state directly via `powrprof.dll`, `gdi32.dll` (`D3DKMTQueryAdapter
 2. `mouse_raw_precision` — Disables Enhance Pointer Precision (`0/0/0`) and applies live via `SystemParametersInfoW(SPI_SETMOUSE)` (including on backup restore); notes that modern games mostly use Raw Input (`WM_INPUT`).
 3. `nvme_apst_latency` — Sets AC NVMe Idle/Primary/Secondary latency tolerance to `0 ms` via `powrprof.dll`.
 4. `usb_power_guard` — Disables AC USB Selective Suspend and USB 3 Link Power Management (`d4e98f31-...`).
-5. `hybrid_cpu_epp` — Hybrid CPUs: `PERFEPP=60%`, `PERFEPP1=20%`, Class 1 P-Core only `LATENCYHINTEPP1=0%` & `LATENCYHINTPERF1=100%` + `ActiveOverlayAcPowerScheme` Balanced alignment (manual on 3+ tier CPUs).
+5. `hybrid_cpu_epp` — Hybrid CPUs: `PERFEPP=60%`, `PERFEPP1=20%`, Class 1 P-Core only `LATENCYHINTEPP1=0%` & `LATENCYHINTPERF1=100%` + best-effort AC-only `powrprof.dll!PowerSetActiveOverlayScheme` Balanced alignment without direct `PowerSchemes` registry writes or false drift on locked/battery systems (manual on 3+ tier CPUs).
 6. `gpu_presentation_hygiene` — Verifies live WDDM 2.7 HAGS status (no false positive when already active by default), sets `HwSchMode=2` when needed (required for NVIDIA DLSS Frame Generation; auto-recommended only on dGPU `>= 6 GB VRAM`, left manual if user explicitly disabled `HwSchMode=1`, reboot required), keeps global FSO enabled (`GameDVR_FSEBehaviorMode=0` and `GameDVR_HonorUserFSEBehaviorMode=0`), and disables AMD `EnableUlps=0` (real AMD dGPU or laptop AMD GPU only); leaves NVIDIA ShadowPlay / Instant Replay (`DwmDvrEnabledV1`) untouched.
 7. `game_mode_dvr` — `AutoGameModeEnabled=1`, `AppCaptureEnabled=0`, `GameDVR_Enabled=0` (HKCU only; auto-excluded on Dual-CCD Ryzen `7900X3D`/`7950X3D`/`9900X3D`/`9950X3D`).
 8. `hybrid_gpu_routing` — Token-preserving `GpuPreference=1;` (preserves `AutoHDREnable`/`SwapEffectUpgradeEnable`), Self-Healing cleanup of dead `Discord\app-*` & `Opera GX\*` paths, and Spotify `prefs` hardware acceleration repair when Spotify is closed (left manual on desktops and laptops whose primary display is wired directly to the dGPU).
@@ -94,7 +94,7 @@ Reads system state directly via `powrprof.dll`, `gdi32.dll` (`D3DKMTQueryAdapter
 
 ### Maintenance (2 Modules — Never Auto-Applied)
 19. `broken_tweak_repair` — Cleans obsolete `IoPageLockLimit=1`, repairs `<100` mouse/keyboard queue sizes, restores `NetworkThrottlingIndex=0xFFFFFFFF` to Windows default `10`, and repairs stale `GameDVR_DXGIHonorFSEWindowsCompatible=1` with backups.
-20. `safe_temp_cleanup` — Permanently deletes unlocked files in `%LOCALAPPDATA%\Temp` and `%LOCALAPPDATA%\CrashDumps` (non-reversible maintenance tool) while strictly excluding `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, active NVIDIA capture/Highlights temp folders, reparse points (symlinks/junctions), and locked files.
+20. `safe_temp_cleanup` — Permanently deletes unlocked files in `%LOCALAPPDATA%\Temp` and `%LOCALAPPDATA%\CrashDumps` (non-reversible maintenance tool) using root-pruned directory traversal (bounded `1200 ms` / `25,000`-file inspection budget + verification cache, uncapped cleanup) while strictly excluding `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, active NVIDIA capture/Highlights temp folders, reparse points (symlinks/junctions), and locked files.
 
 </details>
 
@@ -119,12 +119,12 @@ Export and import privacy-clean `.truetick.json` profiles (module IDs and option
 Requirements: Windows 11 (`x64`) and the `.NET 10 SDK`.
 
 ```powershell
-# Build solution (0 errors, 0 warnings) and run all 99 deterministic tests
+# Build solution (0 errors, 0 warnings) and run all 104 deterministic tests
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
 # Publish a self-contained single-file binary (compressed profile)
-dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.3_Portable
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.4_Portable
 ```
 
 ---

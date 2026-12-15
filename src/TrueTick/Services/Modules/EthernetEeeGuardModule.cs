@@ -146,8 +146,9 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
         {
             foreach (string p in present)
             {
-                staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", subKey, p, false, Id));
+                var captured = BackupManager.CaptureRegistryValue("HKLM", subKey, p, false, Id);
                 ModuleHelpers.WriteRegString("HKLM", subKey, p, "0");
+                staged.RegistryEntries.Add(captured);
             }
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
@@ -159,13 +160,18 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
                     $"Ethernet EEE power saving disabled ({present.Count} parameter(s))."),
                 BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "EthernetEeeGuardModule.Apply") with { BackupFilePath = partialSaved };
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"Ethernet ayarı uygulanamadı: {ex.Message}", $"Could not apply Ethernet setting: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Ethernet ayarı uygulanamadı: {ex.Message}", $"Could not apply Ethernet setting: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 
@@ -177,14 +183,25 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
         if (string.IsNullOrWhiteSpace(hw.Network.ClassSubKey))
             return new OperationResult(false, ModuleHelpers.T("Aktif Ethernet bağdaştırıcısı bulunamadı.", "No active Ethernet adapter found."));
 
-        string subKey = $@"{NetClassBaseKey}\{hw.Network.ClassSubKey}";
-        foreach (string p in FindPresentEeeParams(subKey))
-            ModuleHelpers.WriteRegString("HKLM", subKey, p, "1");
+        try
+        {
+            string subKey = $@"{NetClassBaseKey}\{hw.Network.ClassSubKey}";
+            foreach (string p in FindPresentEeeParams(subKey))
+                ModuleHelpers.WriteRegString("HKLM", subKey, p, "1");
 
-        return new OperationResult(
-            true,
-            ModuleHelpers.T(
-                "Ethernet EEE parametreleri varsayılan (1) değerine döndürüldü.",
-                "Ethernet EEE parameters restored to default (1)."));
+            return new OperationResult(
+                true,
+                ModuleHelpers.T(
+                    "Ethernet EEE parametreleri varsayılan (1) değerine döndürüldü.",
+                    "Ethernet EEE parameters restored to default (1)."));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "EthernetEeeGuardModule.Revert");
+        }
+        catch (Exception ex)
+        {
+            return new OperationResult(false, ModuleHelpers.T($"Geri alma hatası: {ex.Message}", $"Revert error: {ex.Message}"));
+        }
     }
 }

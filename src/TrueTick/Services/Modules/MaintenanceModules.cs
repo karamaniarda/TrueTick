@@ -96,32 +96,37 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
         {
             if (ioLock == 1)
             {
-                staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", MemMgmtKey, "IoPageLockLimit", false, Id));
+                var cap = BackupManager.CaptureRegistryValue("HKLM", MemMgmtKey, "IoPageLockLimit", false, Id);
                 ModuleHelpers.DeleteRegValue("HKLM", MemMgmtKey, "IoPageLockLimit");
+                staged.RegistryEntries.Add(cap);
                 fixedCount++;
             }
             if (mouQ.HasValue && mouQ.Value < 100)
             {
-                staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", MouClassKey, "MouseDataQueueSize", false, Id));
+                var cap = BackupManager.CaptureRegistryValue("HKLM", MouClassKey, "MouseDataQueueSize", false, Id);
                 ModuleHelpers.WriteRegDword("HKLM", MouClassKey, "MouseDataQueueSize", 100);
+                staged.RegistryEntries.Add(cap);
                 fixedCount++;
             }
             if (kbdQ.HasValue && kbdQ.Value < 100)
             {
-                staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", KbdClassKey, "KeyboardDataQueueSize", false, Id));
+                var cap = BackupManager.CaptureRegistryValue("HKLM", KbdClassKey, "KeyboardDataQueueSize", false, Id);
                 ModuleHelpers.WriteRegDword("HKLM", KbdClassKey, "KeyboardDataQueueSize", 100);
+                staged.RegistryEntries.Add(cap);
                 fixedCount++;
             }
             if (fseBroken == 1)
             {
-                staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_DXGIHonorFSEWindowsCompatible", false, Id));
+                var cap = BackupManager.CaptureRegistryValue("HKCU", GameConfigStoreKey, "GameDVR_DXGIHonorFSEWindowsCompatible", false, Id);
                 ModuleHelpers.WriteRegDword("HKCU", GameConfigStoreKey, "GameDVR_DXGIHonorFSEWindowsCompatible", 0);
+                staged.RegistryEntries.Add(cap);
                 fixedCount++;
             }
             if (netThrottle.HasValue && netThrottle.Value == unchecked((int)0xFFFFFFFF))
             {
-                staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKLM", SystemProfileKey, "NetworkThrottlingIndex", false, Id));
+                var cap = BackupManager.CaptureRegistryValue("HKLM", SystemProfileKey, "NetworkThrottlingIndex", false, Id);
                 ModuleHelpers.WriteRegDword("HKLM", SystemProfileKey, "NetworkThrottlingIndex", 10);
+                staged.RegistryEntries.Add(cap);
                 fixedCount++;
             }
 
@@ -139,13 +144,18 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
                     $"{fixedCount} broken legacy tweak(s) backed up and repaired."),
                 BackupFilePath: savedPath);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new OperationResult(false, Strings.BackupAccessDeniedAdmin, RequiresElevation: true);
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex, "BrokenTweakRepairModule.Apply") with { BackupFilePath = partialSaved };
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"Onarım hatası: {ex.Message}", $"Repair error: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"Onarım hatası: {ex.Message}", $"Repair error: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 
@@ -194,9 +204,27 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         "ShadowPlay"
     };
 
+    internal const int DefaultInspectMaxFileBudget = 25_000;
+    internal const int DefaultInspectMaxTimeBudgetMs = 1_200;
+
+    internal sealed record FolderMeasurement(
+        int FileCount,
+        long TotalBytes,
+        int LockedCount,
+        bool IsTruncated,
+        int VisitedDirectories = 0
+    );
+
     internal static EnumerationOptions CreateSafeEnumerationOptions() => new()
     {
         RecurseSubdirectories = true,
+        IgnoreInaccessible = true,
+        AttributesToSkip = FileAttributes.ReparsePoint
+    };
+
+    private static EnumerationOptions CreateSingleLevelSafeEnumerationOptions() => new()
+    {
+        RecurseSubdirectories = false,
         IgnoreInaccessible = true,
         AttributesToSkip = FileAttributes.ReparsePoint
     };
@@ -270,10 +298,20 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
     private static readonly object LockedFilesSync = new();
     private static readonly HashSet<string> SessionLockedFiles = new(StringComparer.OrdinalIgnoreCase);
 
+    private static readonly object InspectionCacheSync = new();
+    private static (string TempDir, string CrashDir, FolderMeasurement TempMeas, FolderMeasurement CrashMeas)? _cachedInspection;
+
+    public static void InvalidateInspectionCache()
+    {
+        lock (InspectionCacheSync)
+            _cachedInspection = null;
+    }
+
     internal static void ClearSessionLockedFilesForTest()
     {
         lock (LockedFilesSync)
             SessionLockedFiles.Clear();
+        InvalidateInspectionCache();
     }
 
     internal static void RecordSessionLockedFile(string fullPath)
@@ -304,50 +342,218 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
 
     internal static (int FileCount, long TotalBytes, int LockedCount) MeasureFolder(string folder)
     {
-        if (!Directory.Exists(folder) || IsReparsePointPath(folder)) return (0, 0, 0);
+        var res = MeasureFolderWithBudget(folder, maxFiles: int.MaxValue, maxElapsedMs: int.MaxValue);
+        return (res.FileCount, res.TotalBytes, res.LockedCount);
+    }
+
+    internal static FolderMeasurement MeasureFolderWithBudget(
+        string folder,
+        int maxFiles = DefaultInspectMaxFileBudget,
+        int maxElapsedMs = DefaultInspectMaxTimeBudgetMs,
+        string? activeBaseDirectory = null)
+    {
+        string baseDir = activeBaseDirectory ?? AppContext.BaseDirectory;
+        if (string.IsNullOrWhiteSpace(folder)
+            || !Directory.Exists(folder)
+            || IsReparsePointPath(folder)
+            || !IsSafeToCleanPath(folder, baseDir))
+        {
+            return new FolderMeasurement(0, 0, 0, IsTruncated: false, VisitedDirectories: 0);
+        }
+
         int count = 0;
         long bytes = 0;
         int lockedCount = 0;
+        bool isTruncated = false;
+        int visitedDirs = 0;
+
         try
         {
-            var enumOpts = CreateSafeEnumerationOptions();
-            foreach (string file in Directory.EnumerateFiles(folder, "*", enumOpts))
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var singleLevelOpts = CreateSingleLevelSafeEnumerationOptions();
+            var stack = new Stack<DirectoryInfo>();
+            stack.Push(new DirectoryInfo(folder));
+
+            while (stack.Count > 0)
             {
-                if (IsReparsePointPath(file) || !IsSafeToCleanPath(file)) continue;
-                if (IsMarkedSessionLocked(file))
+                if (count >= maxFiles || sw.ElapsedMilliseconds >= maxElapsedMs)
                 {
-                    lockedCount++;
-                    continue;
+                    isTruncated = true;
+                    break;
                 }
+
+                var dirInfo = stack.Pop();
+                visitedDirs++;
+
+                IEnumerable<FileSystemInfo> entries;
                 try
                 {
-                    var fi = new FileInfo(file);
-                    count++;
-                    bytes += fi.Length;
+                    entries = dirInfo.EnumerateFileSystemInfos("*", singleLevelOpts);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                int step = 0;
+                try
+                {
+                    foreach (var fsi in entries)
+                    {
+                        if ((++step & 63) == 0 && (count >= maxFiles || sw.ElapsedMilliseconds >= maxElapsedMs))
+                        {
+                            isTruncated = true;
+                            break;
+                        }
+
+                        FileAttributes attrs;
+                        try { attrs = fsi.Attributes; }
+                        catch { continue; }
+
+                        if (IsReparsePointAttributes(attrs))
+                            continue;
+
+                        string fullPath = fsi.FullName;
+                        if (!IsSafeToCleanPath(fullPath, baseDir))
+                            continue; // Dışlanan klasör ve dosyaları dizin kökünde budar (alt ağaca hiç inmez)
+
+                        if ((attrs & FileAttributes.Directory) != 0)
+                        {
+                            if (fsi is DirectoryInfo subDir)
+                                stack.Push(subDir);
+                        }
+                        else if (fsi is FileInfo fi)
+                        {
+                            if (IsMarkedSessionLocked(fullPath))
+                            {
+                                lockedCount++;
+                                continue;
+                            }
+
+                            try
+                            {
+                                count++;
+                                bytes += fi.Length;
+                                if (count >= maxFiles)
+                                {
+                                    isTruncated = true;
+                                    break;
+                                }
+                            }
+                            catch { }
+                        }
+                    }
                 }
                 catch { }
+
+                if (isTruncated)
+                    break;
             }
         }
         catch { }
-        return (count, bytes, lockedCount);
+
+        return new FolderMeasurement(count, bytes, lockedCount, isTruncated, visitedDirs);
     }
 
-    public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
+    private static string FormatTrFileCount(int count, bool truncated)
+    {
+        string formatted = count >= 1000
+            ? count.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))
+            : count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return truncated ? $"{formatted}+" : formatted;
+    }
+
+    public OptimizationModuleStatus Inspect(HardwareSnapshot hw) =>
+        Inspect(hw, useCache: false);
+
+    internal OptimizationModuleStatus Inspect(HardwareSnapshot hw, bool useCache)
     {
         var (tempDir, crashDir) = GetTargetFolders();
-        var (tCount, tBytes, tLocked) = MeasureFolder(tempDir);
-        var (cCount, cBytes, cLocked) = MeasureFolder(crashDir);
+        return InspectFoldersCore(
+            tempDir,
+            crashDir,
+            useCache: useCache,
+            maxFiles: DefaultInspectMaxFileBudget,
+            maxElapsedMs: DefaultInspectMaxTimeBudgetMs);
+    }
+
+    internal OptimizationModuleStatus InspectFoldersCore(
+        string tempDir,
+        string crashDir,
+        bool useCache,
+        int maxFiles = DefaultInspectMaxFileBudget,
+        int maxElapsedMs = DefaultInspectMaxTimeBudgetMs,
+        string? activeBaseDirectory = null)
+    {
+        FolderMeasurement tMeas;
+        FolderMeasurement cMeas;
+
+        bool hitCache = false;
+        if (useCache)
+        {
+            lock (InspectionCacheSync)
+            {
+                if (_cachedInspection is { } cached
+                    && string.Equals(cached.TempDir, tempDir, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(cached.CrashDir, crashDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    tMeas = cached.TempMeas;
+                    cMeas = cached.CrashMeas;
+                    hitCache = true;
+                }
+                else
+                {
+                    tMeas = default!;
+                    cMeas = default!;
+                }
+            }
+        }
+        else
+        {
+            tMeas = default!;
+            cMeas = default!;
+        }
+
+        if (!hitCache)
+        {
+            tMeas = MeasureFolderWithBudget(tempDir, maxFiles, maxElapsedMs, activeBaseDirectory);
+            cMeas = MeasureFolderWithBudget(crashDir, maxFiles, maxElapsedMs, activeBaseDirectory);
+            lock (InspectionCacheSync)
+            {
+                _cachedInspection = (tempDir, crashDir, tMeas, cMeas);
+            }
+        }
+
+        return BuildStatusFromMeasurements(tMeas, cMeas);
+    }
+
+    internal OptimizationModuleStatus BuildStatusFromMeasurements(FolderMeasurement tMeas, FolderMeasurement cMeas)
+    {
+        int tCount = tMeas.FileCount;
+        long tBytes = tMeas.TotalBytes;
+        int tLocked = tMeas.LockedCount;
+        int cCount = cMeas.FileCount;
+        long cBytes = cMeas.TotalBytes;
+        int cLocked = cMeas.LockedCount;
+
+        bool anyTruncated = tMeas.IsTruncated || cMeas.IsTruncated;
         double totalMb = Math.Round((tBytes + cBytes) / (1024.0 * 1024.0), 1);
         int totalLocked = tLocked + cLocked;
 
-        bool hasCleanable = (tCount + cCount) > 0 && totalMb >= 5.0;
+        bool hasCleanable = anyTruncated || ((tCount + cCount) > 0 && totalMb >= 5.0);
+
+        string tCountLabel = FormatTrFileCount(tCount, tMeas.IsTruncated);
+        string cCountLabel = FormatTrFileCount(cCount, cMeas.IsTruncated);
+        string tMbPrefix = tMeas.IsTruncated ? "≥ " : string.Empty;
+        string cMbPrefix = cMeas.IsTruncated ? "≥ " : string.Empty;
+        string totalMbPrefix = anyTruncated ? "≥ " : string.Empty;
 
         string tempDetail = tLocked > 0
-            ? $"{tCount} dosya ({tBytes / (1024.0 * 1024.0):0.#} MB) • {tLocked} kilitli atlandı"
-            : $"{tCount} dosya ({tBytes / (1024.0 * 1024.0):0.#} MB)";
+            ? $"{tCountLabel} dosya ({tMbPrefix}{tBytes / (1024.0 * 1024.0):0.#} MB) • {tLocked} kilitli atlandı"
+            : $"{tCountLabel} dosya ({tMbPrefix}{tBytes / (1024.0 * 1024.0):0.#} MB)";
         string crashDetail = cLocked > 0
-            ? $"{cCount} dosya ({cBytes / (1024.0 * 1024.0):0.#} MB) • {cLocked} kilitli atlandı"
-            : $"{cCount} dosya ({cBytes / (1024.0 * 1024.0):0.#} MB)";
+            ? $"{cCountLabel} dosya ({cMbPrefix}{cBytes / (1024.0 * 1024.0):0.#} MB) • {cLocked} kilitli atlandı"
+            : $"{cCountLabel} dosya ({cMbPrefix}{cBytes / (1024.0 * 1024.0):0.#} MB)";
 
         var rows = new List<SettingDiffRow>
         {
@@ -359,10 +565,14 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
             ? $"Geçici klasörler temiz ({totalMb:0.#} MB; {totalLocked} kilitli dosya atlandı)."
             : $"Geçici klasörler temiz ({totalMb:0.#} MB).";
 
+        string improvableSummary = anyTruncated
+            ? $"Oyun önbelleklerine dokunmadan {FormatTrFileCount(tCount + cCount, true)} geçici dosya ({totalMbPrefix}{totalMb:0.#} MB) temizlenir."
+            : $"Oyun önbelleklerine dokunmadan {totalMb:0.#} MB geçici dosya temizlenir.";
+
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
             ShortSummary: hasCleanable
-                ? $"Oyun önbelleklerine dokunmadan {totalMb:0.#} MB geçici dosya temizlenir."
+                ? improvableSummary
                 : cleanSummary,
             EngineeringNote: "Yalnızca %LOCALAPPDATA%\\Temp ve %LOCALAPPDATA%\\CrashDumps içindeki kilitli olmayan dosyaları temizler. NVIDIA\\DXCache, AMD\\DxCache, D3DSCache shader önbellekleri ile NVIDIA geçici kayıt klasörleri (Highlights/ShadowPlay/NvContainer/NvApp) KESİNLİKLE hariç tutulur; symlink/junction noktaları atlanır.",
             State: hasCleanable ? ModuleState.Improvable : ModuleState.Optimal,
@@ -380,36 +590,85 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         var (tempDir, crashDir) = GetTargetFolders();
         int deletedFiles = 0;
         long freedBytes = 0;
+        string baseDir = AppContext.BaseDirectory;
 
         void CleanFolder(string root)
         {
-            if (!Directory.Exists(root) || IsReparsePointPath(root)) return;
+            if (string.IsNullOrWhiteSpace(root)
+                || !Directory.Exists(root)
+                || IsReparsePointPath(root)
+                || !IsSafeToCleanPath(root, baseDir))
+            {
+                return;
+            }
+
             try
             {
-                var enumOpts = CreateSafeEnumerationOptions();
-                foreach (string file in Directory.EnumerateFiles(root, "*", enumOpts))
+                var singleLevelOpts = CreateSingleLevelSafeEnumerationOptions();
+                var stack = new Stack<DirectoryInfo>();
+                var candidateSubDirs = new List<string>();
+                stack.Push(new DirectoryInfo(root));
+
+                while (stack.Count > 0)
                 {
-                    if (IsReparsePointPath(file) || !IsSafeToCleanPath(file)) continue;
+                    var dirInfo = stack.Pop();
+                    IEnumerable<FileSystemInfo> entries;
                     try
                     {
-                        if (IsReparsePointPath(file)) continue;
-                        long len = new FileInfo(file).Length;
-                        File.Delete(file);
-                        UnmarkSessionLockedFile(file);
-                        deletedFiles++;
-                        freedBytes += len;
+                        entries = dirInfo.EnumerateFileSystemInfos("*", singleLevelOpts);
                     }
                     catch
                     {
-                        // Locked / in-use files are skipped and tracked for this session so the card calms to Optimal
-                        RecordSessionLockedFile(file);
+                        continue;
                     }
+
+                    try
+                    {
+                        foreach (var fsi in entries)
+                        {
+                            FileAttributes attrs;
+                            try { attrs = fsi.Attributes; }
+                            catch { continue; }
+
+                            if (IsReparsePointAttributes(attrs))
+                                continue;
+
+                            string fullPath = fsi.FullName;
+                            if (!IsSafeToCleanPath(fullPath, baseDir))
+                                continue; // Dışlanan klasörleri kökünde buda; Apply bütçe sınırı olmadan tüm güvenli ağacı temizler
+
+                            if ((attrs & FileAttributes.Directory) != 0)
+                            {
+                                if (fsi is DirectoryInfo subDir)
+                                {
+                                    stack.Push(subDir);
+                                    candidateSubDirs.Add(fullPath);
+                                }
+                            }
+                            else if (fsi is FileInfo fi)
+                            {
+                                try
+                                {
+                                    long len = fi.Length;
+                                    File.Delete(fullPath);
+                                    UnmarkSessionLockedFile(fullPath);
+                                    deletedFiles++;
+                                    freedBytes += len;
+                                }
+                                catch
+                                {
+                                    // Locked / in-use files are skipped and tracked for this session so the card calms to Optimal
+                                    RecordSessionLockedFile(fullPath);
+                                }
+                            }
+                        }
+                    }
+                    catch { }
                 }
 
-                foreach (string dir in Directory.EnumerateDirectories(root, "*", enumOpts)
-                    .OrderByDescending(d => d.Length))
+                for (int i = candidateSubDirs.Count - 1; i >= 0; i--)
                 {
-                    if (IsReparsePointPath(dir) || !IsSafeToCleanPath(dir)) continue;
+                    string dir = candidateSubDirs[i];
                     try
                     {
                         if (IsReparsePointPath(dir)) continue;
@@ -422,8 +681,15 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
             catch { }
         }
 
-        CleanFolder(tempDir);
-        CleanFolder(crashDir);
+        try
+        {
+            CleanFolder(tempDir);
+            CleanFolder(crashDir);
+        }
+        finally
+        {
+            InvalidateInspectionCache();
+        }
 
         double freedMb = Math.Round(freedBytes / (1024.0 * 1024.0), 1);
         proofLines?.Add(ModuleHelpers.T(

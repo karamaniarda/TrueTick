@@ -158,7 +158,7 @@ internal static class ViewPresentationHelper
         var borderWarn = resolveBrush("StatusWarnBorder");
         var accentBrush = resolveBrush("AccentBrush");
         var manualStripeBrush = resolveBrush("ManualStripeBrush");
-        bool anyBusy = session.BusyModuleId is not null;
+        bool anyBusy = session.IsOperationBusy;
 
         return mods.Select(m =>
         {

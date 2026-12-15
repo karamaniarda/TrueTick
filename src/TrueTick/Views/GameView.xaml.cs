@@ -77,7 +77,7 @@ public partial class GameView : UserControl
         if (_session is null)
             return;
 
-        bool busy = _session.BusyModuleId is not null;
+        bool busy = _session.IsOperationBusy;
         BtnCheckReadiness.IsEnabled = !_session.IsCheckingReadiness && !busy && _session.Hardware is not null;
         TxtCheckReadinessLabel.Text = _session.IsCheckingReadiness
             ? Strings.GameReadinessCheckingButton

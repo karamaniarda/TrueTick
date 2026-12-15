@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Text.Json;
@@ -129,6 +129,11 @@ internal static class Program
         RunTest("97. Faz 2 EN ilk izlenim: Cleanle, çift (On Battery), InvariantCulture nokta, Read-Only, Guard/Limiter, çoğul, güç planı GUID, schtasks, NativeAudio ve NetRsc NotNeeded", Test97_Phase2EnFirstImpressionAndLiveLocalization);
         RunTest("98. Faz 2 Emre D3CD4: NotApplicable [Manuel]/[Manual] soneki engeli ve masaüstü DDR5 4800 MT/s EXPO [Info] kuralı", Test98_Phase2D3cd4NotApplicableTagAndDdr5ExpoInfo);
         RunTest("99. Faz 2 XAML kırılma ve hizalama doğrulaması (OverviewView, GameView, OptimizationsView, MainWindow, MaintenanceView, BackupsView)", Test99_Phase2XamlWrappingAndOverflowGuards);
+        RunTest("100. Toplu uygulama/onarım/profil hata izolasyonu ve kısmi paket yedeği korunumu (P0-2)", Test100_BundleFaultIsolationAndPartialBackupIntegrity);
+        RunTest("101. Yönetici oturumunda UnauthorizedAccess sahte UAC engeli ve girdi bazlı yedek geri yükleme izolasyonu (P0-3)", Test101_AdminUnauthorizedNoFalseUacAndPerEntryRestoreIsolation);
+        RunTest("102. HybridCpuEpp pilde katman güvenliği, PowerSchemes yazmama ve kilitli katmanda sahte [DRIFT] engeli (P0-1/P1-1)", Test102_HybridCpuEppBatteryOverlaySafetyNoPowerSchemesWriteAndNoFalseDrift);
+        RunTest("103. SafeTempCleanup dizin kökü dışlama budaması, doğrulama önbelleği ve 25.000+/25,000+ tavan bütçesi (P0-5)", Test103_SafeTempCleanupRootDirectoryPruningCacheAndBudgetCap);
+        RunTest("104. AppSession.IsOperationBusy birleşik UI kilidi ve StartupAuditor görev-korumalı hızlı yenileme (P0-4/P1-3)", Test104_AppSessionIsOperationBusyAndStartupTaskPreservingRefresh);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -597,13 +602,21 @@ internal static class Program
             "Zaten dengeli iken hizalama hedefi null olmalıydı.");
 
         var hw = CreateMockHardware(isHetero: true, efficiencyClassCount: 2);
-        var lockedStatus = HybridCpuEppModule.EvaluateStatus(hw, epp0: 60, epp1: 20, latEpp1: 0, latPerf1: 100,
+        var improvableLocked = HybridCpuEppModule.EvaluateStatus(hw, epp0: 50, epp1: 50, latEpp1: 0, latPerf1: 100,
             overlayAc: PowerNative.OverlayBestPowerEfficiencyGuid);
-        Assert(lockedStatus.State == ModuleState.Improvable, "Overlay verimlilik kilidindeyken HybridCpuEpp Improvable olmalıydı.");
+        Assert(improvableLocked.State == ModuleState.Improvable,
+            "EPP parametreleri hizalanmamışken HybridCpuEpp Improvable olmalıydı.");
+
+        var eppAlignedOverlayLocked = HybridCpuEppModule.EvaluateStatus(hw, epp0: 60, epp1: 20, latEpp1: 0, latPerf1: 100,
+            overlayAc: PowerNative.OverlayBestPowerEfficiencyGuid);
+        Assert(eppAlignedOverlayLocked.State == ModuleState.Optimal
+            && !string.IsNullOrWhiteSpace(eppAlignedOverlayLocked.ConflictWarning),
+            "4 powrprof AC parametresi tam iken kilitli overlay sonsuz Improvable/[DRIFT] üretmemeli, ConflictWarning göstermeliydi.");
 
         var alignedStatus = HybridCpuEppModule.EvaluateStatus(hw, epp0: 60, epp1: 20, latEpp1: 0, latPerf1: 100,
             overlayAc: PowerNative.OverlayBalancedGuid);
-        Assert(alignedStatus.State == ModuleState.Optimal, "Overlay dengeli ve EPP/LatencyHint tam iken Optimal olmalıydı.");
+        Assert(alignedStatus.State == ModuleState.Optimal && alignedStatus.ConflictWarning is null,
+            "Overlay dengeli ve EPP/LatencyHint tam iken Optimal ve uyarısız olmalıydı.");
     }
 
     private static void Test12_X3DGameDvrAndHagsVramGuard()
@@ -2636,8 +2649,8 @@ internal static class Program
         Assert(!TrueTick.MainWindow.ShouldPromptPendingRebootOnClose(pendingReboot: false, alreadyAcknowledged: false),
             "Bekleyen yeniden başlatma yoksa hatırlatma çıkmamalıydı.");
 
-        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.2.3
-        Assert(AppInfo.Version == "1.2.3", $"Sürüm 1.2.3 olmalıydı; gerçek={AppInfo.Version}");
+        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.2.4
+        Assert(AppInfo.Version == "1.2.4", $"Sürüm 1.2.4 olmalıydı; gerçek={AppInfo.Version}");
         string? dir = AppContext.BaseDirectory;
         string? srcDir = null;
         for (int i = 0; i < 10 && dir is not null; i++)
@@ -3350,10 +3363,10 @@ internal static class Program
         Assert(AppInfo.FormatShortDisplayVersion("2.0.0") == "v2.0",
             $"2.0.0 -> v2.0 olmalıydı; gerçek={AppInfo.FormatShortDisplayVersion("2.0.0")}");
 
-        // Teknik sürüm 1.2.3 korunmalı, kısa sürüm üst bar için v1.2.3 olmalı (1.2.0 -> v1.2 kuralı yukarıda doğrulandı)
-        Assert(AppInfo.Version == "1.2.3", $"AppInfo.Version 1.2.3 olmalıydı; gerçek={AppInfo.Version}");
-        Assert(AppInfo.DisplayVersion == "v1.2.3", $"AppInfo.DisplayVersion v1.2.3 olmalıydı; gerçek={AppInfo.DisplayVersion}");
-        Assert(AppInfo.ShortDisplayVersion == "v1.2.3", $"AppInfo.ShortDisplayVersion v1.2.3 olmalıydı; gerçek={AppInfo.ShortDisplayVersion}");
+        // Teknik sürüm 1.2.4 korunmalı, kısa sürüm üst bar için v1.2.4 olmalı (1.2.0 -> v1.2 kuralı yukarıda doğrulandı)
+        Assert(AppInfo.Version == "1.2.4", $"AppInfo.Version 1.2.4 olmalıydı; gerçek={AppInfo.Version}");
+        Assert(AppInfo.DisplayVersion == "v1.2.4", $"AppInfo.DisplayVersion v1.2.4 olmalıydı; gerçek={AppInfo.DisplayVersion}");
+        Assert(AppInfo.ShortDisplayVersion == "v1.2.4", $"AppInfo.ShortDisplayVersion v1.2.4 olmalıydı; gerçek={AppInfo.ShortDisplayVersion}");
     }
 
     private static void Test62_WindowsUpdateFalsePositiveGuard()
@@ -5064,7 +5077,7 @@ internal static class Program
             $"Best Performance senaryosunda CautionHybridCpuBestPerfOverlay dönmeliydi; gerçek={advBestPerf.CautionNote}");
 
         var stEffLock = HybridCpuEppModule.EvaluateStatus(
-            hwBase, epp0: 60, epp1: 20, overlayAc: PowerNative.OverlayBestPowerEfficiencyGuid);
+            hwBase, epp0: 33, epp1: 33, overlayAc: PowerNative.OverlayBestPowerEfficiencyGuid);
         var advEffLock = AdvisorEngine.ClassifyModule(stEffLock, hwBase with { ActiveOverlayAcPowerScheme = PowerNative.OverlayBestPowerEfficiencyGuid });
         Assert(advEffLock.CautionNote == Strings.CautionHybridCpuEfficiencyLock,
             $"Efficiency lock senaryosunda CautionHybridCpuEfficiencyLock dönmeliydi; gerçek={advEffLock.CautionNote}");
@@ -5621,6 +5634,548 @@ internal static class Program
         Assert(prioBlock.Contains("<ColumnDefinition Width=\"Auto\"/>", StringComparison.Ordinal)
             && prioBlock.Contains("<ColumnDefinition Width=\"*\"/>", StringComparison.Ordinal),
             "OverviewView LstPriorityActions 2 sütunlu Grid (Auto + *) kullanmalıydı.");
+    }
+
+    private sealed class MockFaultIsolationModule : IOptimizationModule
+    {
+        private readonly Func<OptimizationBackup?, List<string>?, OperationResult> _onApply;
+
+        public MockFaultIsolationModule(
+            string id,
+            string title,
+            Func<OptimizationBackup?, List<string>?, OperationResult> onApply,
+            bool requiresAdmin = false)
+        {
+            Id = id;
+            Title = title;
+            RequiresAdmin = requiresAdmin;
+            _onApply = onApply;
+        }
+
+        public string Id { get; }
+        public string Title { get; }
+        public string Category => "Sistem";
+        public ModuleTier Tier => ModuleTier.Recommended;
+        public bool RequiresAdmin { get; }
+        public string IconGlyph => "\uE945";
+        public int ApplyCallCount { get; private set; }
+
+        public OptimizationModuleStatus Inspect(HardwareSnapshot hw) =>
+            new(
+                Id: Id,
+                Title: Title,
+                Category: Category,
+                ShortSummary: "Mock özet",
+                EngineeringNote: "Mock not",
+                State: ModuleState.Improvable,
+                StateLabel: StateLabels.Iyilestirilebilir,
+                RequiresAdmin: RequiresAdmin,
+                DiffRows: Array.Empty<SettingDiffRow>(),
+                AffectedItems: Array.Empty<string>(),
+                AutoRecommended: true,
+                Tier: Tier);
+
+        public OperationResult Apply(
+            HardwareSnapshot hw,
+            BackupManager backupManager,
+            bool isAdmin,
+            OptimizationBackup? bundleBackup = null,
+            List<string>? proofLines = null)
+        {
+            ApplyCallCount++;
+            return _onApply(bundleBackup, proofLines);
+        }
+
+        public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin) =>
+            throw new InvalidOperationException("Simulated Revert exception");
+    }
+
+    private static void Test100_BundleFaultIsolationAndPartialBackupIntegrity()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test100_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var bm = new BackupManager(tempDir);
+            var hw = CreateMockHardware(isHetero: true, efficiencyClassCount: 2);
+
+            static void AppendMockBackupEntry(OptimizationBackup? bundle, string moduleId, string valueName)
+            {
+                bundle?.RegistryEntries.Add(new RegistryBackupEntry
+                {
+                    Hive = "HKCU",
+                    SubKey = @"Software\TrueTickMock",
+                    ValueName = valueName,
+                    Existed = true,
+                    Kind = "DWord",
+                    DWordValue = 1,
+                    SourceModuleId = moduleId
+                });
+            }
+
+            var mod1 = new MockFaultIsolationModule("win_game_prio_net", "Mod 1", (bundle, proof) =>
+            {
+                AppendMockBackupEntry(bundle, "win_game_prio_net", "Key1");
+                proof?.Add("Mod1 OK");
+                return new OperationResult(true, "Mod1 uygulandı");
+            });
+
+            var mod2Throws = new MockFaultIsolationModule("hybrid_cpu_epp", "Mod 2 Patlayan", (bundle, _) =>
+            {
+                AppendMockBackupEntry(bundle, "hybrid_cpu_epp", "PartialBeforeThrow");
+                throw new UnauthorizedAccessException("Simulated PowerSchemes ACL denied");
+            });
+
+            var mod3 = new MockFaultIsolationModule("game_mode_dvr", "Mod 3", (bundle, proof) =>
+            {
+                AppendMockBackupEntry(bundle, "game_mode_dvr", "Key3");
+                proof?.Add("Mod3 OK");
+                return new OperationResult(true, "Mod3 uygulandı");
+            });
+
+            var engine = new OptimizationEngine(bm, new IOptimizationModule[] { mod1, mod2Throws, mod3 }, ElevationContext.StandardUser() with { IsAdministrator = true });
+
+            // 1. ApplyRecommended: ortadaki modül exception atsa bile 3. modül çalışmalı ve 1+2(kısmi)+3 yedekleri diske yazılmalı
+            var recRes = engine.ApplyRecommended(hw);
+            Assert(!recRes.Success, "Bir modül hata verdiğinde ApplyRecommended kısmi uyarı için Success=false dönmeliydi.");
+            Assert(mod1.ApplyCallCount == 1 && mod2Throws.ApplyCallCount == 1 && mod3.ApplyCallCount == 1,
+                $"Ortadaki exception sonraki modülleri kesmemeliydi; çağrılar={mod1.ApplyCallCount}/{mod2Throws.ApplyCallCount}/{mod3.ApplyCallCount}");
+            Assert(!string.IsNullOrWhiteSpace(recRes.BackupFilePath) && File.Exists(recRes.BackupFilePath),
+                "Kısmi başarıda bundleBackup mutlaka diske kaydedilmeliydi.");
+
+            var savedBundle = JsonSerializer.Deserialize<OptimizationBackup>(File.ReadAllText(recRes.BackupFilePath!));
+            Assert(savedBundle is not null && savedBundle.RegistryEntries.Count == 3,
+                $"Kaydedilen paket yedeği mod1, mod2 kısmi ve mod3 kayıtlarını içermeliydi; gerçek={savedBundle?.RegistryEntries.Count}");
+
+            // 2. RepairDriftedModules: ortadaki exception onarımı yarıda kesmemeli ve yedeği kaydetmeli
+            var driftedStatuses = new[]
+            {
+                mod1.Inspect(hw) with { HasBackup = true, IsDrifted = true },
+                mod2Throws.Inspect(hw) with { HasBackup = true, IsDrifted = true },
+                mod3.Inspect(hw) with { HasBackup = true, IsDrifted = true }
+            };
+            var driftRes = engine.RepairDriftedModules(hw, driftedStatuses);
+            Assert(driftRes.Success && mod3.ApplyCallCount == 2 && !string.IsNullOrWhiteSpace(driftRes.BackupFilePath) && File.Exists(driftRes.BackupFilePath!),
+                $"RepairDriftedModules ortadaki hataya rağmen mod3'ü onarmalı ve yedeği diske yazmalıydı; msg={driftRes.Message}");
+
+            // 3. ApplyProfile + tekil Apply/Revert yakalanmamış exception fırlatmamalı
+            var profile = ProfileManager.CreateFromModules(new[] { "win_game_prio_net", "hybrid_cpu_epp", "game_mode_dvr" }, "TestFaultProfile");
+            var profRes = engine.ApplyProfile(profile, hw);
+            Assert(mod3.ApplyCallCount == 3 && !string.IsNullOrWhiteSpace(profRes.BackupFilePath) && File.Exists(profRes.BackupFilePath!),
+                "ApplyProfile ortadaki hataya rağmen sonraki modülü çalıştırmalı ve yedeği kaydetmeliydi.");
+
+            var singleThrowApply = engine.Apply("hybrid_cpu_epp", hw);
+            Assert(!singleThrowApply.Success, "Tekil Apply exception'ı yakalayıp OperationResult(false) döndürmeliydi.");
+
+            var singleThrowRevert = engine.Revert("win_game_prio_net", hw);
+            Assert(!singleThrowRevert.Success, "Tekil Revert exception'ı yakalayıp OperationResult(false) döndürmeliydi.");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test101_AdminUnauthorizedNoFalseUacAndPerEntryRestoreIsolation()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test101_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var bm = new BackupManager(tempDir);
+
+            // 1. isAdmin == true iken UnauthorizedAccessException -> RequiresElevation == false (TR & EN temiz)
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            var adminDeniedTr = ModuleHelpers.FromUnauthorizedAccess(isAdmin: true, new UnauthorizedAccessException("ACL denied"));
+            Assert(!adminDeniedTr.Success && !adminDeniedTr.RequiresElevation,
+                "isAdmin=true iken UnauthorizedAccessException asla RequiresElevation=true döndürmemeliydi.");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            var adminDeniedEn = ModuleHelpers.FromUnauthorizedAccess(isAdmin: true, new UnauthorizedAccessException("ACL denied"));
+            Assert(!adminDeniedEn.Success && !adminDeniedEn.RequiresElevation
+                && adminDeniedEn.Message.Contains("Protected Windows registry key", StringComparison.Ordinal),
+                $"EN modda korumalı anahtar mesajı dönmeliydi; gerçek='{adminDeniedEn.Message}'");
+
+            var stdDenied = ModuleHelpers.FromUnauthorizedAccess(isAdmin: false, new UnauthorizedAccessException("Need UAC"));
+            Assert(!stdDenied.Success && stdDenied.RequiresElevation,
+                "isAdmin=false iken RequiresElevation=true korunmalıydı.");
+
+            // 2. BackupManager.RestoreBackup girdi bazlı hata izolasyonu:
+            // 1. kayıt ACL hatası fırlatsa bile 2. kayıt, servis ve JSON dosyası yine geri yüklenmeli ve isAdmin=true iken RequiresElevation=false dönmeli!
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            string jsonTarget = Path.Combine(tempDir, "spotify_prefs_mock.txt");
+            File.WriteAllText(jsonTarget, "ui.hardware_acceleration=true");
+
+            var mixedBackup = new OptimizationBackup
+            {
+                ModuleId = "recommended_bundle",
+                ModuleTitle = "Önerilenler Paketi (2 modül)",
+                RequiresAdmin = true,
+                RegistryEntries = new List<RegistryBackupEntry>
+                {
+                    new()
+                    {
+                        Hive = "HKLM",
+                        SubKey = PowerNative.PowerSchemesSubKey,
+                        ValueName = PowerNative.ActiveOverlayAcValueName,
+                        Existed = true,
+                        Kind = "String",
+                        StringValue = PowerNative.OverlayBestPowerEfficiencyGuid,
+                        SourceModuleId = OptimizationEngine.ModHybridCpuEpp
+                    },
+                    new()
+                    {
+                        Hive = "HKCU",
+                        SubKey = @"Control Panel\Mouse",
+                        ValueName = "MouseSpeed",
+                        Existed = true,
+                        Kind = "String",
+                        StringValue = "1",
+                        SourceModuleId = OptimizationEngine.ModMouseRawPrecision
+                    }
+                },
+                ServiceEntries = new List<ServiceStartTypeBackupEntry>
+                {
+                    new() { ServiceName = "MockSvc", Existed = true, OriginalStartType = 2, SourceModuleId = OptimizationEngine.ModOsServicesFastStartup }
+                },
+                JsonFileEntries = new List<JsonFileBackupEntry>
+                {
+                    new() { FilePath = jsonTarget, Existed = true, OriginalContent = "ui.hardware_acceleration=false", SourceModuleId = OptimizationEngine.ModHybridGpuRouting }
+                }
+            };
+            bm.SaveBackup(mixedBackup);
+
+            var restoredRegNames = new List<string>();
+            bool mouseSynced = false;
+            bool serviceRestored = false;
+
+            var restoreRes = bm.RestoreBackupForTest(
+                mixedBackup,
+                isAdmin: true,
+                isCrossAccountElevation: false,
+                serviceExistsOverride: _ => true,
+                setServiceStartTypeOverride: (_, _) =>
+                {
+                    serviceRestored = true;
+                    return (true, string.Empty);
+                },
+                syncMouseOverride: () => mouseSynced = true,
+                writeRegistryEntryOverride: entry =>
+                {
+                    if (string.Equals(entry.ValueName, PowerNative.ActiveOverlayAcValueName, StringComparison.OrdinalIgnoreCase))
+                        throw new UnauthorizedAccessException("PowerSchemes SYSTEM-only key");
+                    restoredRegNames.Add(entry.ValueName);
+                });
+
+            Assert(!restoreRes.Success && !restoreRes.RequiresElevation,
+                $"Kısmi kilitli geri yüklemede isAdmin=true iken Success=false ve RequiresElevation=false dönmeliydi; msg={restoreRes.Message}");
+            Assert(restoredRegNames.Count == 1 && restoredRegNames[0] == "MouseSpeed" && mouseSynced,
+                "İlk kayıt patlasa bile ikinci kayıt (MouseSpeed) ve SPI_SETMOUSE senkronu çalışmalıydı.");
+            Assert(serviceRestored, "İlk kayıt patlasa bile servis geri yüklemesi kesilmemeliydi.");
+            Assert(File.ReadAllText(jsonTarget) == "ui.hardware_acceleration=false",
+                "İlk kayıt patlasa bile JSON/yapılandırma dosyası geri yüklenmeliydi.");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test102_HybridCpuEppBatteryOverlaySafetyNoPowerSchemesWriteAndNoFalseDrift()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test102_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var bm = new BackupManager(tempDir);
+            var mod = new HybridCpuEppModule();
+
+            // P1-1: Desteklenmeyen güç GUID hata kodları (2 ve 4312)
+            Assert(PowerNative.IsUnsupportedPowerSettingError(PowerNative.ErrorFileNotFound)
+                && PowerNative.IsUnsupportedPowerSettingError(PowerNative.ErrorObjectNotFound)
+                && !PowerNative.IsUnsupportedPowerSettingError(0),
+                "ERROR_FILE_NOT_FOUND (2) ve ERROR_OBJECT_NOT_FOUND (4312) desteklenmeyen GUID hatası olarak tanınmalıydı.");
+
+            // LBF39 senaryosu: Hibrit 2-tier laptop, PİLDE (IsOnBattery=true) ve ActiveOverlayAcPowerScheme verimlilik kilidinde
+            var batteryHw = CreateMockHardware(isHetero: true, efficiencyClassCount: 2) with
+            {
+                IsLaptop = true,
+                IsOnBattery = true,
+                DeviceTypeLabel = "Dizüstü (Pilde)",
+                ActiveOverlayAcPowerScheme = PowerNative.OverlayBestPowerEfficiencyGuid
+            };
+
+            var writtenSettings = new Dictionary<Guid, int>();
+            int overlaySetCallCount = 0;
+            bool schemeReactivated = false;
+            var bundle = new OptimizationBackup { ModuleId = "recommended_bundle", ModuleTitle = "Bundle" };
+            var proof = new List<string>();
+
+            var applyBatteryRes = mod.ApplyCore(
+                batteryHw,
+                bm,
+                isAdmin: true,
+                bundleBackup: bundle,
+                proofLines: proof,
+                resolveScheme: _ => PowerNative.SchemeBalancedGuid,
+                readPowerAc: (_, _, setting) =>
+                {
+                    if (setting == PowerNative.PerfEpp) return 50;
+                    if (setting == PowerNative.PerfEpp1) return 50;
+                    if (setting == PowerNative.LatencyHintEpp1) return 50;
+                    if (setting == PowerNative.LatencyHintPerf1) return 0;
+                    return null;
+                },
+                writePowerAc: (_, _, setting, val) =>
+                {
+                    writtenSettings[setting] = val;
+                    return true;
+                },
+                reactivateScheme: _ => schemeReactivated = true,
+                readOverlayAc: () => PowerNative.OverlayBestPowerEfficiencyGuid,
+                trySetOverlayScheme: _ =>
+                {
+                    overlaySetCallCount++;
+                    return true;
+                });
+
+            Assert(applyBatteryRes.Success && schemeReactivated,
+                $"Pilde HybridCpuEpp.ApplyCore başarılı olmalıydı; msg={applyBatteryRes.Message}");
+            Assert(overlaySetCallCount == 0,
+                "Pilde çalışırken DC pil katmanını bozmamak için PowerSetActiveOverlayScheme ASLA çağrılmamalıydı.");
+            Assert(bundle.RegistryEntries.Count == 0 && bundle.PowerCfgEntries.Count == 4,
+                $"PowerSchemes RegistryEntries yedeği/yazımı kesinlikle olmamalı, yalnız 4 PowerCfg kaydı olmalıydı; reg={bundle.RegistryEntries.Count}, pwr={bundle.PowerCfgEntries.Count}");
+            Assert(writtenSettings[PowerNative.PerfEpp] == 60
+                && writtenSettings[PowerNative.PerfEpp1] == 20
+                && writtenSettings[PowerNative.LatencyHintEpp1] == 0
+                && writtenSettings[PowerNative.LatencyHintPerf1] == 100,
+                "4 AC EPP/LatencyHint değeri eksiksiz yazılmalıydı.");
+
+            bm.SaveBackup(bundle);
+
+            // Uygulama sonrası ActiveOverlayAcPowerScheme hâlâ 961cc777 kilitli kalsa bile optimal=true ve sahte [DRIFT]=false olmalı!
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            var postStatusTr = HybridCpuEppModule.EvaluateStatus(
+                batteryHw,
+                epp0: 60,
+                epp1: 20,
+                latEpp1: 0,
+                latPerf1: 100,
+                overlayAc: PowerNative.OverlayBestPowerEfficiencyGuid);
+            Assert(postStatusTr.State == ModuleState.Optimal,
+                "4 powrprof AC ayarı tam iken kilitli overlay yüzünden modül Improvable kalmamalıydı.");
+            Assert(!OptimizationEngine.EvaluateModuleDrift(postStatusTr, hasBackup: true, bm),
+                "Kilitli overlay altında sahte [DRIFT] üretilmemeliydi.");
+            Assert(!string.IsNullOrWhiteSpace(postStatusTr.ConflictWarning)
+                && postStatusTr.ConflictWarning.Contains("Dengeli", StringComparison.Ordinal),
+                $"TR ConflictWarning kullanıcıyı prizde Dengeli seçmeye yönlendirmeliydi; gerçek='{postStatusTr.ConflictWarning}'");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            var postStatusEn = ModuleLocalization.LocalizeModuleStatus(postStatusTr);
+            Assert(!string.IsNullOrWhiteSpace(postStatusEn.ConflictWarning)
+                && postStatusEn.ConflictWarning.Contains("Balanced", StringComparison.Ordinal)
+                && !postStatusEn.ConflictWarning.Contains("Dengeli", StringComparison.Ordinal),
+                $"EN ConflictWarning temiz İngilizce olmalıydı; gerçek='{postStatusEn.ConflictWarning}'");
+
+            // Prizde (!IsOnBattery) ise TrySetActiveOverlayScheme(Guid.Empty) en-iyi-çaba çağrılmalı
+            var acHw = batteryHw with { IsOnBattery = false, DeviceTypeLabel = "Dizüstü (Prizde)" };
+            Guid? passedGuid = null;
+            var applyAcLockedRes = mod.ApplyCore(
+                acHw,
+                bm,
+                isAdmin: true,
+                bundleBackup: null,
+                proofLines: null,
+                resolveScheme: _ => PowerNative.SchemeBalancedGuid,
+                readPowerAc: (_, _, _) => 50,
+                writePowerAc: (_, _, _, _) => true,
+                reactivateScheme: _ => { },
+                readOverlayAc: () => PowerNative.OverlayBestPowerEfficiencyGuid,
+                trySetOverlayScheme: g =>
+                {
+                    passedGuid = g;
+                    return false; // OEM/sistem tarafından kilitli senaryo
+                });
+            Assert(applyAcLockedRes.Success && passedGuid == Guid.Empty,
+                "Prizdeyken TrySetActiveOverlayScheme(Guid.Empty) çağrılmalı ve başarısız olsa bile EPP yazımı korunmalıydı.");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test103_SafeTempCleanupRootDirectoryPruningCacheAndBudgetCap()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string rootDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test103_{Guid.NewGuid():N}");
+        string fakeTemp = Path.Combine(rootDir, "Temp");
+        string fakeCrash = Path.Combine(rootDir, "CrashDumps");
+        string fakeBaseDir = @"C:\Program Files\TrueTick\";
+        try
+        {
+            SafeTempCleanupModule.ClearSessionLockedFilesForTest();
+            Directory.CreateDirectory(fakeTemp);
+            Directory.CreateDirectory(fakeCrash);
+
+            // Dışlanan alt klasörler (köklerinde budanmalı, alt ağaçlarına hiç inilmemeli)
+            string excludedDotNetNested = Path.Combine(fakeTemp, ".net", "bundle_abc", "deep");
+            string excludedShadowPlayNested = Path.Combine(fakeTemp, "ShadowPlay", "clips", "sub");
+            string excludedDxCacheNested = Path.Combine(fakeTemp, "NVIDIA", "DXCache", "shaders");
+            Directory.CreateDirectory(excludedDotNetNested);
+            Directory.CreateDirectory(excludedShadowPlayNested);
+            Directory.CreateDirectory(excludedDxCacheNested);
+            File.WriteAllBytes(Path.Combine(excludedDotNetNested, "hostfxr.dll"), new byte[2048]);
+            File.WriteAllBytes(Path.Combine(excludedShadowPlayNested, "clip.mp4"), new byte[2048]);
+            File.WriteAllBytes(Path.Combine(excludedDxCacheNested, "shader.bin"), new byte[2048]);
+
+            // Temizlenebilir alt klasör (12 dosya)
+            string cleanSub = Path.Combine(fakeTemp, "app_logs");
+            Directory.CreateDirectory(cleanSub);
+            for (int i = 0; i < 12; i++)
+                File.WriteAllBytes(Path.Combine(cleanSub, $"log_{i}.tmp"), new byte[1024]);
+
+            // 1. Dizin kökü budama doğrulaması: yalnız fakeTemp + cleanSub ziyaret edilmeli (VisitedDirectories == 2)
+            var fullMeas = SafeTempCleanupModule.MeasureFolderWithBudget(
+                fakeTemp,
+                maxFiles: 1000,
+                maxElapsedMs: 5000,
+                activeBaseDirectory: fakeBaseDir);
+            Assert(fullMeas.FileCount == 12 && !fullMeas.IsTruncated && fullMeas.VisitedDirectories == 2,
+                $"Dışlanan klasörler kökünde budanmalıydı (beklenen 12 dosya, 2 dizin); gerçek={fullMeas}");
+
+            // 2. Tavan bütçesi (maxFiles: 5) -> 5 dosyada durmalı, IsTruncated=true ve <5 MB olsa bile Improvable olmalı
+            var cappedMeas = SafeTempCleanupModule.MeasureFolderWithBudget(
+                fakeTemp,
+                maxFiles: 5,
+                maxElapsedMs: 5000,
+                activeBaseDirectory: fakeBaseDir);
+            Assert(cappedMeas.FileCount == 5 && cappedMeas.IsTruncated,
+                $"Dosya bütçesi aşıldığında IsTruncated=true olmalıydı; gerçek={cappedMeas}");
+
+            var mod = new SafeTempCleanupModule();
+            var cappedStatus = mod.InspectFoldersCore(fakeTemp, fakeCrash, useCache: false, maxFiles: 5, maxElapsedMs: 5000, activeBaseDirectory: fakeBaseDir);
+            Assert(cappedStatus.State == ModuleState.Improvable,
+                "Tavan bütçesi aşılan (truncated) Temp taraması küçük boyutta bile Improvable olmalıydı.");
+
+            // 25.000+ (TR) / 25,000+ (EN) biçimlendirme doğrulaması
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            var status25kTr = mod.BuildStatusFromMeasurements(
+                new SafeTempCleanupModule.FolderMeasurement(25_000, 150L * 1024 * 1024, 0, IsTruncated: true),
+                new SafeTempCleanupModule.FolderMeasurement(0, 0, 0, IsTruncated: false));
+            Assert(status25kTr.State == ModuleState.Improvable
+                && status25kTr.DiffRows[0].CurrentValue.Contains("25.000+ dosya", StringComparison.Ordinal)
+                && status25kTr.ShortSummary.Contains("25.000+", StringComparison.Ordinal),
+                $"TR 25.000+ gösterimi hatalı: row='{status25kTr.DiffRows[0].CurrentValue}', summary='{status25kTr.ShortSummary}'");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            var status25kEn = ModuleLocalization.LocalizeModuleStatus(status25kTr);
+            Assert(status25kEn.DiffRows[0].CurrentValue.Contains("25,000+ files", StringComparison.Ordinal)
+                && status25kEn.ShortSummary.Contains("25,000+", StringComparison.Ordinal),
+                $"EN 25,000+ gösterimi hatalı: row='{status25kEn.DiffRows[0].CurrentValue}', summary='{status25kEn.ShortSummary}'");
+
+            // 3. Doğrulama önbelleği ve InvalidateInspectionCache doğrulaması
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            SafeTempCleanupModule.InvalidateInspectionCache();
+            var firstFull = mod.InspectFoldersCore(fakeTemp, fakeCrash, useCache: false, maxFiles: 1000, maxElapsedMs: 5000, activeBaseDirectory: fakeBaseDir);
+            Assert(firstFull.DiffRows[0].CurrentValue.StartsWith("12 dosya", StringComparison.Ordinal),
+                $"İlk tam ölçüm 12 dosya olmalıydı; gerçek='{firstFull.DiffRows[0].CurrentValue}'");
+
+            // Yeni dosya eklendikten sonra useCache=true önbellekten dönmeli
+            File.WriteAllBytes(Path.Combine(cleanSub, "extra_after_cache.tmp"), new byte[1024]);
+            var cachedRead = mod.InspectFoldersCore(fakeTemp, fakeCrash, useCache: true, maxFiles: 1000, maxElapsedMs: 5000, activeBaseDirectory: fakeBaseDir);
+            Assert(cachedRead.DiffRows[0].CurrentValue.StartsWith("12 dosya", StringComparison.Ordinal),
+                $"Doğrulama turu (useCache=true) önbellekteki 12 dosya değerini döndürmeliydi; gerçek='{cachedRead.DiffRows[0].CurrentValue}'");
+
+            // InvalidateInspectionCache sonrası useCache=true bile diski yeniden ölçüp 13 dosyayı görmeli
+            SafeTempCleanupModule.InvalidateInspectionCache();
+            var invalidatedRead = mod.InspectFoldersCore(fakeTemp, fakeCrash, useCache: true, maxFiles: 1000, maxElapsedMs: 5000, activeBaseDirectory: fakeBaseDir);
+            Assert(invalidatedRead.DiffRows[0].CurrentValue.StartsWith("13 dosya", StringComparison.Ordinal),
+                $"InvalidateInspectionCache sonrası güncel 13 dosya okunmalıydı; gerçek='{invalidatedRead.DiffRows[0].CurrentValue}'");
+        }
+        finally
+        {
+            SafeTempCleanupModule.ClearSessionLockedFilesForTest();
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(rootDir)) Directory.Delete(rootDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test104_AppSessionIsOperationBusyAndStartupTaskPreservingRefresh()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test104_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var bm = new BackupManager(tempDir);
+            var session = new AppSession(bm, new OptimizationEngine(bm, ElevationContext.StandardUser()));
+
+            // 1. IsOperationBusy birleşik kilit doğrulaması (BusyModuleId || IsScanning || IsHealthBusy)
+            Assert(!session.IsOperationBusy, "Başlangıçta IsOperationBusy=false olmalıydı.");
+
+            session.SetScanning(true);
+            Assert(session.IsOperationBusy, "Tarama sürerken IsOperationBusy=true olmalıydı.");
+            session.SetScanning(false);
+            Assert(!session.IsOperationBusy, "Tarama bitince IsOperationBusy=false olmalıydı.");
+
+            // RunExclusiveMutationAsync simülasyonu: mutasyon + doğrulama taraması bitene kadar BusyModuleId dolu kalır
+            session.SetBusy(OptimizationEngine.ModMouseRawPrecision);
+            Assert(session.IsOperationBusy, "Mutasyon sırasında IsOperationBusy=true olmalıydı.");
+            session.SetScanning(true);
+            Assert(session.IsOperationBusy, "Doğrulama taraması sürerken IsOperationBusy=true kalmalıydı.");
+            session.SetScanning(false);
+            Assert(session.IsOperationBusy, "SetBusy(null) çağrılana kadar IsOperationBusy=true kalmalıydı.");
+            session.SetBusy(null);
+            Assert(!session.IsOperationBusy, "SetBusy(null) sonrası IsOperationBusy=false olmalıydı.");
+
+            session.SetHealthProgress(new SystemHealthProgress(
+                SystemHealthOperationMode.QuickCheck, "Çalışıyor", 10, CanCancel: false, TimeSpan.Zero, Array.Empty<SystemHealthLogEntry>()));
+            Assert(session.IsHealthBusy && session.IsOperationBusy,
+                "Sistem Sağlığı çalışırken IsOperationBusy=true olmalıydı.");
+            session.SetHealthResult(new SystemHealthResult(
+                SystemHealthOperationMode.QuickCheck, SystemHealthVerdict.Healthy, "OK", "OK", false));
+            Assert(!session.IsHealthBusy && !session.IsOperationBusy,
+                "Sistem Sağlığı tamamlanınca IsOperationBusy=false olmalıydı.");
+
+            // 2. StartupAuditorService görev-korumalı hızlı yenileme (schtasks.exe /v tekrar çalışmaz)
+            var existingTasks = new[]
+            {
+                new ReadOnlyScheduledTaskItem("UpdaterTask", @"\Vendor\UpdaterTask", "Ready", "Vendor", "updater.exe")
+            };
+            var prevAudit = new StartupAuditSnapshot(
+                ScannedAt: DateTime.Now.AddMinutes(-2),
+                StartupEntries: new[]
+                {
+                    new StartupEntry("HkcuRun:Discord", "Discord", "Discord.exe", StartupEntrySource.HkcuRun, "HKCU",
+                        StartupAuditorService.HkcuApprovedRunKey, "Discord", IsEnabled: true, StartupCriticality.Normal, null)
+                },
+                ScheduledTasks: existingTasks,
+                ScheduledTasksStatus: ScheduledTasksReadStatus.Ok,
+                ScheduledTasksErrorDetail: null);
+
+            var fastRefreshed = StartupAuditorService.ScanStartupEntriesPreservingTasks(
+                prevAudit,
+                readEntriesOverride: () => new[]
+                {
+                    new StartupEntry("HkcuRun:Discord", "Discord", "Discord.exe", StartupEntrySource.HkcuRun, "HKCU",
+                        StartupAuditorService.HkcuApprovedRunKey, "Discord", IsEnabled: false, StartupCriticality.Normal, null)
+                });
+
+            Assert(fastRefreshed.StartupEntries.Count == 1 && !fastRefreshed.StartupEntries[0].IsEnabled,
+                "Hızlı yenileme güncel StartupEntries durumunu döndürmeliydi.");
+            Assert(ReferenceEquals(fastRefreshed.ScheduledTasks, prevAudit.ScheduledTasks)
+                && fastRefreshed.ScheduledTasks.Count == 1
+                && fastRefreshed.ScheduledTasks[0].TaskName == "UpdaterTask",
+                "Hızlı yenileme mevcut salt-okunur ScheduledTasks listesini schtasks.exe çalıştırmadan korumalıydı.");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
     }
 
     private static HardwareSnapshot CreateMockHardware(bool isHetero, int efficiencyClassCount)

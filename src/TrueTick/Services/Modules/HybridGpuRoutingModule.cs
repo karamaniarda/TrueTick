@@ -308,8 +308,9 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
                 string merged = UserGpuPreferencesHelper.SetGpuPreference(existingRaw, 1);
                 if (!string.Equals(existingRaw, merged, StringComparison.Ordinal))
                 {
-                    staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", UserGpuPrefsSubKey, t.RegistryValueName, false, Id));
+                    var captured = BackupManager.CaptureRegistryValue("HKCU", UserGpuPrefsSubKey, t.RegistryValueName, false, Id);
                     ModuleHelpers.WriteRegString("HKCU", UserGpuPrefsSubKey, t.RegistryValueName, merged);
+                    staged.RegistryEntries.Add(captured);
                     updatedApps++;
                 }
             }
@@ -317,18 +318,20 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
             // Self-Healing cleanup of non-existent Discord\app-* and Opera GX\* entries
             foreach (string stale in staleEntries)
             {
-                staged.RegistryEntries.Add(BackupManager.CaptureRegistryValue("HKCU", UserGpuPrefsSubKey, stale, false, Id));
+                var captured = BackupManager.CaptureRegistryValue("HKCU", UserGpuPrefsSubKey, stale, false, Id);
                 ModuleHelpers.DeleteRegValue("HKCU", UserGpuPrefsSubKey, stale);
+                staged.RegistryEntries.Add(captured);
                 cleanedStale++;
             }
 
             // Spotify hardware acceleration repair ONLY when Spotify is NOT running
             if (spotifyNeedsRepair && !spotifyRunning && !string.IsNullOrWhiteSpace(spotifyPrefs))
             {
-                staged.JsonFileEntries.Add(BackupManager.CaptureJsonFile(spotifyPrefs, Id));
+                var capturedJson = BackupManager.CaptureJsonFile(spotifyPrefs, Id);
                 string content = File.ReadAllText(spotifyPrefs);
                 string replaced = content.Replace("ui.hardware_acceleration=false", "ui.hardware_acceleration=true", StringComparison.OrdinalIgnoreCase);
                 BackupManager.WriteFileAtomic(spotifyPrefs, replaced);
+                staged.JsonFileEntries.Add(capturedJson);
                 fixedSpotify = true;
             }
 
@@ -357,7 +360,11 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
         }
         catch (Exception ex)
         {
-            return new OperationResult(false, ModuleHelpers.T($"GPU yönlendirme hatası: {ex.Message}", $"GPU routing error: {ex.Message}"));
+            ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? partialSaved);
+            return new OperationResult(
+                false,
+                ModuleHelpers.T($"GPU yönlendirme hatası: {ex.Message}", $"GPU routing error: {ex.Message}"),
+                BackupFilePath: partialSaved);
         }
     }
 

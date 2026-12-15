@@ -51,7 +51,7 @@ public partial class OverviewView : UserControl
         if (_session is null)
             return;
 
-        BtnRescan.IsEnabled = !_session.IsScanning;
+        BtnRescan.IsEnabled = !_session.IsOperationBusy;
         TxtRescanLabel.Text = _session.IsScanning ? Strings.OverviewScanningButton : Strings.OverviewScanButton;
 
         var hw = _session.Hardware;

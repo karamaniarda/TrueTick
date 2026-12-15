@@ -11,7 +11,7 @@ TrueTick, Windows 11 (`x64`) sistemlerde donanım topolojisini Win32 API'leriyle
 
 Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya sisteminiz zaten sağlıklıysa bunu açıkça *"Gerekmez"* olarak işaretler ve dokunmaz. Her modül uygulamadan önce düz özetini, dürüst yan etkisini (`Tradeoff`) ve kesin `Mevcut → Hedef` Kayıt Defteri, Servis veya PowerCfg yolunu gösterir.
 
-**[TrueTick.exe İndir (`v1.2.3`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.3/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.3) · [Değişiklik Günlüğü (`v1.2.3`)](CHANGELOG.tr.md)
+**[TrueTick.exe İndir (`v1.2.4`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.4/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.4) · [Değişiklik Günlüğü (`v1.2.4`)](CHANGELOG.tr.md)
 
 ![TrueTick Modül Detayı — uygulamadan önce düz özet, yan etki ve kesin Mevcut-Hedef teknik yolu](docs/screenshots/detail.png)
 
@@ -75,7 +75,7 @@ Sistem durumunu doğrudan `powrprof.dll`, `gdi32.dll` (`D3DKMTQueryAdapterInfo`)
 2. `mouse_raw_precision` — İşaretçi hassasiyetini artır ayarını (`0/0/0`) kapatır ve `SystemParametersInfoW(SPI_SETMOUSE)` ile anında uygular (yedek geri yükleme dahil); modern oyunların çoğunun Raw Input (`WM_INPUT`) kullandığını açıkça belirtir.
 3. `nvme_apst_latency` — AC NVMe Idle/Primary/Secondary gecikme toleransını `powrprof.dll` ile `0 ms` yapar.
 4. `usb_power_guard` — AC USB Seçmeli Askıya Alma ve USB 3 Bağlantı Güç Yönetimini (`d4e98f31-...`) kapatır.
-5. `hybrid_cpu_epp` — Hibrit CPU'lar: `PERFEPP=%60`, `PERFEPP1=%20`, yalnızca Class 1 P-Core `LATENCYHINTEPP1=%0` ve `LATENCYHINTPERF1=%100` + `ActiveOverlayAcPowerScheme` Dengeli hizalaması (3+ katmanlı CPU'larda manuel).
+5. `hybrid_cpu_epp` — Hibrit CPU'lar: `PERFEPP=%60`, `PERFEPP1=%20`, yalnızca Class 1 P-Core `LATENCYHINTEPP1=%0` ve `LATENCYHINTPERF1=%100` + doğrudan `PowerSchemes` registry yazımı olmadan yalnızca prizde en-iyi-çaba `powrprof.dll!PowerSetActiveOverlayScheme` Dengeli hizalaması ve kilitli/pildeki sistemlerde sahte drift koruması (3+ katmanlı CPU'larda manuel).
 6. `gpu_presentation_hygiene` — Canlı WDDM 2.7 HAGS durumunu doğrular (varsayılan açık RTX sistemlerde yanlış pozitif üretmez), gerektiğinde `HwSchMode=2` uygular (NVIDIA DLSS Frame Generation için gereklidir; yalnızca `>= 6 GB VRAM` dGPU'da otomatik önerilir, kullanıcı `HwSchMode=1` ile açıkça kapattıysa manuel bırakılır, yeniden başlatma gerekir), genel FSO etkin (`GameDVR_FSEBehaviorMode=0` ve `GameDVR_HonorUserFSEBehaviorMode=0`) ve gerçek AMD dGPU/laptop GPU'da `EnableUlps=0`; NVIDIA ShadowPlay / Instant Replay (`DwmDvrEnabledV1`) tercihine dokunulmaz.
 7. `game_mode_dvr` — `AutoGameModeEnabled=1`, `AppCaptureEnabled=0`, `GameDVR_Enabled=0` (yalnızca HKCU; Dual-CCD Ryzen `7900X3D`/`7950X3D`/`9900X3D`/`9950X3D` işlemcilerde otomatik hariç).
 8. `hybrid_gpu_routing` — Jeton-korumalı `GpuPreference=1;` (`AutoHDREnable`/`SwapEffectUpgradeEnable` korunur), ölü `Discord\app-*` ve `Opera GX\*` yollarının otomatik temizliği ve Spotify kapalıyken `prefs` donanım hızlandırma onarımı (masaüstülerde ve birincil ekranı doğrudan dGPU'ya bağlı laptoplarda manuel bırakılır).
@@ -94,7 +94,7 @@ Sistem durumunu doğrudan `powrprof.dll`, `gdi32.dll` (`D3DKMTQueryAdapterInfo`)
 
 ### Bakım (2 Modül — Asla Otomatik Uygulanmaz)
 19. `broken_tweak_repair` — Eski/etkisiz `IoPageLockLimit=1` kaydını temizler, `<100` fare/klavye kuyruk boyutlarını, `NetworkThrottlingIndex=0xFFFFFFFF → 10` ve eski `GameDVR_DXGIHonorFSEWindowsCompatible=1` kayıtlarını yedekli onarır.
-20. `safe_temp_cleanup` — `%LOCALAPPDATA%\Temp` ve `%LOCALAPPDATA%\CrashDumps` içindeki kilitli olmayan dosyaları kalıcı siler (geri alınmayan bakım aracı); `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, aktif NVIDIA geçici kayıt/Highlights klasörleri, symlink/junction (`ReparsePoint`) noktaları ve kilitli dosyaları kesinlikle hariç tutar.
+20. `safe_temp_cleanup` — `%LOCALAPPDATA%\Temp` ve `%LOCALAPPDATA%\CrashDumps` içindeki kilitli olmayan dosyaları dizin kökünde budamalı taramayla (`1200 ms` / `25.000` dosya tavanlı hızlı önizleme + doğrulama önbelleği, sınırsız temizlik) kalıcı siler (geri alınmayan bakım aracı); `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, aktif NVIDIA geçici kayıt/Highlights klasörleri, symlink/junction (`ReparsePoint`) noktaları ve kilitli dosyaları kesinlikle hariç tutar.
 
 </details>
 
@@ -119,11 +119,11 @@ Arayüzden gizlilik temiz `.truetick.json` profilleri dışa/içe aktarabilir (y
 Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
 
 ```powershell
-# Çözümü derle (0 hata, 0 uyarı) ve 99 deterministik testi çalıştır
+# Çözümü derle (0 hata, 0 uyarı) ve 104 deterministik testi çalıştır
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
-dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.3_Portable
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.4_Portable
 ```
 
 ---

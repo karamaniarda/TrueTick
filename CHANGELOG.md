@@ -5,6 +5,19 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.2.4] - 2026-12-15
+
+### Fixed
+* **`HybridCpuEppModule` `PowerSchemes` ACL Failure & Battery Overlay Safety (`P0-1`):** Removed direct `HKLM\...\Power\User\PowerSchemes` registry writes and `RegistryEntries` backups (which fail with `Access Denied` even for Administrators due to `SYSTEM`-owned `ReadKey` ACLs). Added native `powrprof.dll!PowerSetActiveOverlayScheme` alignment called best-effort strictly on AC power (`!IsOnBattery`) so battery DC overlays are never modified, and bound `optimal` evaluation to the four `powrprof` AC parameters so locked overlays surface an honest `ConflictWarning` instead of an infinite `Improvable` / `[DRIFT]` loop.
+* **Bundle Fault Isolation & Partial-Mutation Backup Integrity (`P0-2`, `P1-2`):** Isolated every module call inside `ApplyRecommended`, `RepairDriftedModules`, `ApplyProfile`, `Apply`, and `Revert` with per-module `try/catch` blocks and `finally`-guaranteed `SaveBackup`, ensuring an exception in one module never aborts subsequent modules or drops backups for earlier mutations. Multi-key modules stage backups immediately per mutated entry and preserve partial standalone/bundle backups on mid-way errors, with full `try/catch` protection across fallback `Revert` paths.
+* **False Admin UAC Loop & Per-Entry Restore Isolation (`P0-3`):** Added `ModuleHelpers.FromUnauthorizedAccess(isAdmin, ex)` (`RequiresElevation: !isAdmin`) across all modules, `StartupAuditorService`, and `BackupManager` so ACL/UCPD/GPO blocks inside an already-elevated Administrator session report an honest policy/ACL error instead of opening a false *"Restart as Administrator"* UAC prompt. `BackupManager.RestoreBackupCore` now isolates each registry and JSON file entry in its own `try/catch` so a single locked entry never aborts remaining `powercfg`, service, or file restores.
+* **UI Busy-Lock Synchronization (`P0-4`):** Added `AppSession.IsOperationBusy` (`BusyModuleId != null || IsScanning || IsHealthBusy`), gated all module/rescan/action buttons uniformly, and moved `_session.SetBusy(null)` after post-mutation verification inside `RunExclusiveMutationAsync` (`try/finally` next to `_opLock.Release()`) so action buttons no longer re-enable prematurely while verification holds `_opLock`.
+
+### Changed
+* **Fast Directory-Pruned `SafeTempCleanupModule` & Verification Cache (`P0-5`):** Replaced recursive `Directory.EnumerateFiles` with an explicit stack-based `DirectoryInfo.EnumerateFileSystemInfos()` walk that prunes `ReparsePoint` and excluded shader/capture/runtime directories at their root, added a safe `1200 ms` / `25,000`-file inspection budget (`25,000+` display while `Apply` cleans uncapped), and added an in-memory verification cache invalidated only on startup, manual `Scan System`, and `safe_temp_cleanup.Apply` (eliminating 17–23s post-mutation verification stalls on 100k+ file `Temp` folders).
+* **Native Power Error Short-Circuit & Fast Startup Toggle Refresh (`P1-1`, `P1-3`):** `ModuleHelpers.ReadPowerAc` and `ReadPowerCfgAcIndex` now check `PowerReadACValueIndex` Win32 error codes (`ERROR_FILE_NOT_FOUND = 2`, `ERROR_OBJECT_NOT_FOUND = 4312`) to skip spawning `powercfg.exe` on unsupported GUIDs, and toggling a startup item in `StartupAuditorService` refreshes registry/folder entries while preserving the read-only `ScheduledTasks` snapshot without re-running `schtasks.exe /v`.
+* **Test Suite:** Expanded from `99` to `104` isolated deterministic tests (`104/104 PASS`).
+
 ## [1.2.3] - 2026-12-15
 
 ### Added
