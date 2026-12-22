@@ -14,6 +14,8 @@ public sealed record PriorityActionView(
     string IconGlyph,
     Brush IconColor,
     Brush LeftStripeBrush,
+    Brush CardBackgroundBrush,
+    Brush CardBorderBrush,
     string Title,
     string Detail,
     string ActionLabel,
@@ -173,7 +175,8 @@ public sealed record HealthStepperRowView(
     string EstimateLabel,
     string StateGlyph,
     Brush IndicatorBrush,
-    Brush TitleForeground
+    Brush TitleForeground,
+    Brush CardBackgroundBrush
 );
 
 internal static class ViewPresentationHelper

@@ -218,7 +218,7 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
             rows.Add(new SettingDiffRow(
                 "Eski Discord/Opera GX Kayıtları",
                 $"{staleEntries.Count} ölü kayıt",
-                "Self-Healing Temizlik",
+                "Otomatik Temizlik",
                 $@"HKCU\{UserGpuPrefsSubKey}"));
         }
 

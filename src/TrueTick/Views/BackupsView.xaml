@@ -5,13 +5,35 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="1.05*" MinHeight="150"/>
+            <RowDefinition Height="1.1*" MinHeight="170"/>
             <RowDefinition Height="10"/>
-            <RowDefinition Height="1*" MinHeight="150"/>
+            <RowDefinition Height="1*" MinHeight="170"/>
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border x:Name="BadgeRestoreDone"
+                        Visibility="Collapsed"
+                        Background="{StaticResource InfoBoxEmeraldBrush}"
+                        BorderBrush="{StaticResource AccentSubtleBorder}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="9,4"
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Viewbox Width="11" Height="11" Margin="0,0,5,0" VerticalAlignment="Center">
+                            <Canvas Width="12" Height="12">
+                                <Path x:Name="PathRestoreDoneCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}"/>
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="{Binding [BackupsRestoredDoneBadge], Source={x:Static svc:Loc.Current}}"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource EmeraldAccent}"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
                 <Button x:Name="BtnRestoreSelected"
                         Content="{Binding [BackupsRestoreSelected], Source={x:Static svc:Loc.Current}}"
                         Style="{StaticResource AccentButtonStyle}"
@@ -23,13 +45,13 @@
                         Click="BtnRestoreAll_Click"/>
             </StackPanel>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{Binding [BackupsTitle], Source={x:Static svc:Loc.Current}}" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                <TextBlock Text="{Binding [BackupsTitle], Source={x:Static svc:Loc.Current}}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                 <TextBox x:Name="TxtBackupsPath" Style="{StaticResource SelectableTextStyle}" Text="{Binding [BackupsDefaultPathLabel], Source={x:Static svc:Loc.Current}, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="NoWrap" Margin="0,2,0,0"/>
             </StackPanel>
         </DockPanel>
 
-        <!-- Üst Bölme: Sanallaştırılmış Yedek Listesi (Seçili satırda 2 px sol şerit) -->
-        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="10,8">
+        <!-- Üst Bölme: Sanallaştırılmış Yedek Listesi (Sakin Mavi Işık + Seçili Mavi Geçiş) -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Background="{StaticResource CardSurfaceBackupsBrush}" Padding="10,8">
             <Grid>
                 <TextBlock x:Name="TxtBackupsEmpty"
                            Text="{Binding [BackupsEmpty], Source={x:Static svc:Loc.Current}}"
@@ -82,12 +104,12 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="ItemBd" Property="Background" Value="{StaticResource BgRailActive}"/>
-                                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="{StaticResource BorderStrong}"/>
+                                                <Setter TargetName="ItemBd" Property="Background" Value="{StaticResource SelectedBackupRowBrush}"/>
+                                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="{StaticResource TechAccentBorder}"/>
                                                 <Setter TargetName="SelectStripe" Property="Background" Value="{StaticResource TabBrushBackups}"/>
                                             </Trigger>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="ItemBd" Property="Background" Value="{StaticResource BgHover}"/>
+                                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="{StaticResource BorderHover}"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -151,14 +173,20 @@
             <GridSplitter.Template>
                 <ControlTemplate TargetType="GridSplitter">
                     <Grid Background="Transparent">
-                        <Border Width="36" Height="3" CornerRadius="1.5" Background="{StaticResource BorderStrong}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="GripHandle" Width="36" Height="3" CornerRadius="1.5" Background="{StaticResource BorderStrong}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="GripHandle" Property="Background" Value="{StaticResource TabBrushBackups}"/>
+                            <Setter TargetName="GripHandle" Property="Width" Value="52"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </GridSplitter.Template>
         </GridSplitter>
 
-        <!-- Alt Bölme: SourceModuleId Gruplu Fark Önizlemesi + Paket İçi Tek Modül Geri Alma -->
-        <Border x:Name="PanelBackupDiff" Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="12,10">
+        <!-- Alt Bölme: SourceModuleId Gruplu Fark Önizlemesi + Paket İçi Tek Modül Geri Alma (Sakin Mavi Işık) -->
+        <Border x:Name="PanelBackupDiff" Grid.Row="3" Style="{StaticResource CardBorderStyle}" Background="{StaticResource CardSurfaceBackupsBrush}" Padding="12,10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>

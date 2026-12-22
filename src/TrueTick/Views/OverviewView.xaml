@@ -17,7 +17,14 @@
                         Margin="0,0,6,0"
                         Click="BtnCopyReport_Click">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Grid Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock x:Name="TxtCopyReportIcon" Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Viewbox x:Name="ViewboxCopyCheck" Width="12" Height="12" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="12" Height="12">
+                                    <Path x:Name="PathCopyCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}" StrokeDashOffset="10"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Grid>
                         <TextBlock x:Name="TxtCopyReportLabel" Text="{Binding [OverviewCopyReport], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
@@ -27,16 +34,31 @@
                         Margin="0,0,6,0"
                         Click="BtnExportReport_Click">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBlock Text="{Binding [OverviewExportReport], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
+                        <Grid Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock x:Name="TxtExportReportIcon" Text="&#xE74E;" FontFamily="{StaticResource IconFont}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Viewbox x:Name="ViewboxExportCheck" Width="12" Height="12" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="12" Height="12">
+                                    <Path x:Name="PathExportCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}" StrokeDashOffset="10"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Grid>
+                        <TextBlock x:Name="TxtExportReportLabel" Text="{Binding [OverviewExportReport], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="BtnRescan"
+                        MinWidth="134"
                         Style="{StaticResource StandardButtonStyle}"
                         ToolTip="{Binding [OverviewScanToolTip], Source={x:Static svc:Loc.Current}}"
                         Click="BtnRescan_Click">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Grid Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock x:Name="TxtRescanIcon" Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Viewbox x:Name="ViewboxRescanCheck" Width="12" Height="12" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="12" Height="12">
+                                    <Path x:Name="PathRescanCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}" StrokeDashOffset="10"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Grid>
                         <TextBlock x:Name="TxtRescanLabel" Text="{Binding [OverviewScanButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
@@ -44,6 +66,7 @@
 
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="{Binding [OverviewTitle], Source={x:Static svc:Loc.Current}}"
+                           FontFamily="{StaticResource DisplayFont}"
                            FontSize="20"
                            FontWeight="SemiBold"
                            Foreground="{StaticResource TextPrimary}"/>
@@ -55,312 +78,457 @@
             </StackPanel>
         </DockPanel>
 
-        <!-- İki Sütunlu Workbench (1.2* Sol Donanım Listesi | 1* Sağ Temel Ayarlar + Öncelikli Adımlar) -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.2*"/>
-                    <ColumnDefinition Width="12"/>
-                    <ColumnDefinition Width="1*"/>
-                </Grid.ColumnDefinitions>
+        <!-- 2+1 Kilitli Izgara (Üst: 1.18* Donanım | 1* Temel Ayarlar + Öncelikli Eylemler; Alt: 4x1 Sistem Durumu Şeridi) -->
+        <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.18*"/>
+                <ColumnDefinition Width="1*"/>
+            </Grid.ColumnDefinitions>
 
-                <!-- SOL SÜTUN: Tek 6 Satırlı Donanım Kartı -->
-                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" VerticalAlignment="Top">
-                    <StackPanel>
-                        <TextBlock Text="{Binding [OverviewHardwareCardTitle], Source={x:Static svc:Loc.Current}}"
-                                   FontSize="15"
-                                   FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimary}"
-                                   Margin="0,0,0,10"/>
+            <!-- SOL ÜST: 6 Orantılı Satırlı Donanım Kartı (VerticalAlignment=Stretch, alt çizgi sağla milimetrik eşit) -->
+            <Border Grid.Row="0"
+                    Grid.Column="0"
+                    Margin="0,0,6,0"
+                    Style="{StaticResource CardBorderStyle}"
+                    Background="{StaticResource CardSurfaceOverviewBrush}"
+                    VerticalAlignment="Stretch">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="{Binding [OverviewHardwareCardTitle], Source={x:Static svc:Loc.Current}}"
+                               FontFamily="{StaticResource DisplayFont}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimary}"
+                               Margin="0,0,0,8"/>
+
+                    <Grid Grid.Row="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
 
                         <!-- 1. İşlemci -->
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource BgSurfaceSubtle}" VerticalAlignment="Top" Margin="0,1,11,0">
-                                <TextBlock Text="&#xE950;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1">
-                                <DockPanel>
-                                    <TextBlock x:Name="TxtCpuCoreBadge" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                    <TextBlock Text="{Binding [OverviewCardCpu], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <TextBlock x:Name="TxtCpuName" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-                                <TextBlock x:Name="TxtCpuCoresLine" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <Border Height="1" Background="{StaticResource BorderSubtle}" Margin="0,0,0,10"/>
+                        <Border Grid.Row="0" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,2,0,4">
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,11,0">
+                                    <TextBlock Text="&#xE950;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <DockPanel>
+                                        <TextBlock x:Name="TxtCpuCoreBadge" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource AppFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                        <TextBlock Text="{Binding [OverviewCardCpu], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtCpuName" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                    <TextBlock x:Name="TxtCpuCoresLine" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
                         <!-- 2. Ekran Kartı (Çift GPU alt satırları destekli) -->
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource BgSurfaceSubtle}" VerticalAlignment="Top" Margin="0,1,11,0">
-                                <TextBlock Text="&#xE7F8;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1">
-                                <DockPanel>
-                                    <TextBlock x:Name="TxtGpuTopologyBadge" DockPanel.Dock="Right" Text="—" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                    <TextBlock Text="{Binding [OverviewCardGpu], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <ItemsControl x:Name="LstGpuDevices" Margin="0,2,0,0">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <DockPanel Margin="0,1,0,1">
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding DriverMeta}" ToolTip="{Binding DriverMeta}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                            </DockPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Grid>
+                        <Border Grid.Row="1" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,4,0,4">
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,11,0">
+                                    <TextBlock Text="&#xE7F8;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <DockPanel>
+                                        <TextBlock x:Name="TxtGpuTopologyBadge" DockPanel.Dock="Right" Text="—" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                        <TextBlock Text="{Binding [OverviewCardGpu], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ItemsControl x:Name="LstGpuDevices" Margin="0,2,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,1,0,1">
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding DriverMeta}" ToolTip="{Binding DriverMeta}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
-                        <Border Height="1" Background="{StaticResource BorderSubtle}" Margin="0,0,0,10"/>
+                        <!-- 3. Bellek (RAM) — Sol: hız/slot (AppFont SemiBold) | Sağ: kullanılan/toplam (MonoFont) -->
+                        <Border Grid.Row="2" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,4,0,4">
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,11,0">
+                                    <TextBlock Text="&#xEEA0;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <DockPanel>
+                                        <TextBlock x:Name="TxtRamTotal" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource AppFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                        <TextBlock Text="{Binding [OverviewCardRam], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,2,0,0">
+                                        <TextBlock x:Name="TxtRamUsage" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="TxtRamSpeedSlots" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ProgressBar x:Name="PbRamUsage" Style="{StaticResource FluentProgressBarStyle}" Minimum="0" Maximum="100" Value="0" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
-                        <!-- 3. Bellek (RAM) -->
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource BgSurfaceSubtle}" VerticalAlignment="Top" Margin="0,1,11,0">
-                                <TextBlock Text="&#xEEA0;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1">
-                                <DockPanel>
-                                    <TextBlock x:Name="TxtRamTotal" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                    <TextBlock Text="{Binding [OverviewCardRam], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <DockPanel Margin="0,2,0,0">
-                                    <TextBlock x:Name="TxtRamSpeedSlots" DockPanel.Dock="Right" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="TxtRamUsage" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <ProgressBar x:Name="PbRamUsage" Style="{StaticResource FluentProgressBarStyle}" Minimum="0" Maximum="100" Value="0" Margin="0,6,0,0"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <Border Height="1" Background="{StaticResource BorderSubtle}" Margin="0,0,0,10"/>
-
-                        <!-- 4. Depolama (C:) -->
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource BgSurfaceSubtle}" VerticalAlignment="Top" Margin="0,1,11,0">
-                                <TextBlock Text="&#xEDA2;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1">
-                                <DockPanel>
-                                    <TextBlock x:Name="TxtDiskInterface" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                    <TextBlock Text="{Binding [OverviewCardStorage], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <DockPanel Margin="0,2,0,0">
-                                    <TextBlock x:Name="TxtDiskSpace" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="TxtDiskModel" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <ProgressBar x:Name="PbDiskUsage" Style="{StaticResource FluentProgressBarStyle}" Minimum="0" Maximum="100" Value="0" Margin="0,6,0,0"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <Border Height="1" Background="{StaticResource BorderSubtle}" Margin="0,0,0,10"/>
+                        <!-- 4. Depolama (C:) — Sol: model (AppFont SemiBold) | Sağ: boş/toplam (MonoFont) -->
+                        <Border Grid.Row="3" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,4,0,4">
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,11,0">
+                                    <TextBlock Text="&#xEDA2;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <DockPanel>
+                                        <TextBlock x:Name="TxtDiskInterface" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                        <TextBlock Text="{Binding [OverviewCardStorage], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,2,0,0">
+                                        <TextBlock x:Name="TxtDiskSpace" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="TxtDiskModel" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ProgressBar x:Name="PbDiskUsage" Style="{StaticResource FluentProgressBarStyle}" Minimum="0" Maximum="100" Value="0" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
                         <!-- 5. Sistem ve Güç (+ Laptop Pil Sağlığı) -->
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource BgSurfaceSubtle}" VerticalAlignment="Top" Margin="0,1,11,0">
-                                <TextBlock Text="&#xE770;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1">
-                                <DockPanel>
-                                    <TextBlock x:Name="TxtUptime" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                    <TextBlock Text="{Binding [OverviewCardSystemPower], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <TextBlock x:Name="TxtOsVersion" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-                                <TextBlock x:Name="TxtDeviceAndPower" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
-                                <TextBlock x:Name="TxtBatteryHealth" Text="" Visibility="Collapsed" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource EmeraldAccent}" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <Border Height="1" Background="{StaticResource BorderSubtle}" Margin="0,0,0,10"/>
+                        <Border Grid.Row="4" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,4,0,4">
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,11,0">
+                                    <TextBlock Text="&#xE770;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <DockPanel>
+                                        <TextBlock x:Name="TxtUptime" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource AppFont}" FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                        <TextBlock Text="{Binding [OverviewCardSystemPower], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtOsVersion" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                    <TextBlock x:Name="TxtDeviceAndPower" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                    <TextBlock x:Name="TxtBatteryHealth" Text="" Visibility="Collapsed" FontFamily="{StaticResource AppFont}" FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource EmeraldAccent}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
                         <!-- 6. Ağ, Ekran ve Başlangıç -->
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource BgSurfaceSubtle}" VerticalAlignment="Top" Margin="0,1,11,0">
-                                <TextBlock Text="&#xE704;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1">
-                                <DockPanel>
-                                    <TextBlock x:Name="TxtStartupLine" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                    <TextBlock Text="{Binding [OverviewCardNetDisplayStartup], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <TextBlock x:Name="TxtNetworkLine" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-                                <TextBlock x:Name="TxtDisplaysInline" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TechAccentFg}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
-                            </StackPanel>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- SAĞ SÜTUN: Temel Ayarlar (10 Çentik + Tek Ana CTA) + Öncelikli Adımlar (Maks. 3) -->
-                <StackPanel Grid.Column="2" VerticalAlignment="Top">
-                    <!-- Temel Ayarlar Durum Kartı -->
-                    <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                        <StackPanel>
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock x:Name="TxtOverviewBaseline"
-                                           DockPanel.Dock="Right"
-                                           Text="0 / 10"
-                                           FontFamily="{StaticResource MonoFont}"
-                                           FontSize="15"
-                                           FontWeight="SemiBold"
-                                           Foreground="{StaticResource EmeraldAccent}"
-                                           VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding [OverviewCoreTweaksTitle], Source={x:Static svc:Loc.Current}}"
-                                           FontSize="15"
-                                           FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextPrimary}"
-                                           VerticalAlignment="Center"/>
-                            </DockPanel>
-
-                            <!-- 10 Çentikli Dinamik Tick Çubuğu (35 ms Kademeli Dolum) -->
-                            <UniformGrid x:Name="TickBarGrid" Columns="10" Height="8" Margin="0,0,0,10">
-                                <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
-                                <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
-                                <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
-                                <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
-                                <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
-                                <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
-                                <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
-                                <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
-                                <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
-                                <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0"/>
-                            </UniformGrid>
-
-                            <TextBlock x:Name="TxtBriefingHeadline"
-                                       Text="{Binding [OverviewScanningHeadline], Source={x:Static svc:Loc.Current}}"
-                                       FontSize="13"
-                                       FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextPrimary}"
-                                       TextWrapping="Wrap"/>
-                            <TextBlock x:Name="TxtBriefingSummary"
-                                       Text=""
-                                       FontSize="11.5"
-                                       Foreground="{StaticResource TextSecondary}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,3,0,12"/>
-
-                            <!-- Sayfadaki TEK Dolu Ana CTA (#11825A) -->
-                            <Button x:Name="BtnOverviewApplyRecommended"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    HorizontalAlignment="Stretch"
-                                    Padding="12,8"
-                                    Click="BtnApplyRecommended_Click">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                    <TextBlock x:Name="TxtOverviewApplyRecLabel"
-                                               Text="{Binding [ApplyRecommendedButton], Source={x:Static svc:Loc.Current}}"
-                                               VerticalAlignment="Center"/>
+                        <Border Grid.Row="5" Padding="0,4,0,0">
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,11,0">
+                                    <TextBlock Text="&#xE704;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <DockPanel>
+                                        <TextBlock x:Name="TxtStartupLine" DockPanel.Dock="Right" Text="—" FontFamily="{StaticResource AppFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                        <TextBlock Text="{Binding [OverviewCardNetDisplayStartup], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtNetworkLine" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                    <TextBlock x:Name="TxtDisplaysInline" Text="—" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TechAccentFg}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
                                 </StackPanel>
-                            </Button>
-                        </StackPanel>
-                    </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Border>
 
-                    <!-- Öncelikli Adımlar (Maks. 3) -->
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel>
-                            <TextBlock Text="{Binding [OverviewPriorityActionsTitle], Source={x:Static svc:Loc.Current}}"
+            <!-- SAĞ ÜST: Temel Ayarlar (Auto) + Öncelikli Eylemler (*) -->
+            <Grid Grid.Row="0" Grid.Column="1" Margin="6,0,0,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Temel Ayarlar Durum Kartı (%20 Zümrüt Saten Geniş Yayılım) -->
+                <Border Grid.Row="0"
+                        Style="{StaticResource CardBorderStyle}"
+                        Background="{StaticResource CardSurfaceOverviewBrush}"
+                        Margin="0,0,0,10">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock x:Name="TxtOverviewBaseline"
+                                       DockPanel.Dock="Right"
+                                       Text="0 / 10"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource EmeraldAccent}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding [OverviewCoreTweaksTitle], Source={x:Static svc:Loc.Current}}"
+                                       FontFamily="{StaticResource DisplayFont}"
                                        FontSize="15"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource TextPrimary}"
-                                       Margin="0,0,0,10"/>
+                                       VerticalAlignment="Center"/>
+                        </DockPanel>
+
+                        <!-- 10 Çentikli Dinamik Tick Çubuğu (35 ms Kademeli Dolum) -->
+                        <UniformGrid x:Name="TickBarGrid" Columns="10" Height="8" Margin="0,0,0,10">
+                            <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
+                            <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
+                            <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
+                            <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
+                            <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
+                            <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
+                            <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
+                            <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
+                            <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0,0,3,0"/>
+                            <Border CornerRadius="2" Background="{StaticResource BorderSubtle}" Margin="0"/>
+                        </UniformGrid>
+
+                        <TextBlock x:Name="TxtBriefingHeadline"
+                                   Text="{Binding [OverviewScanningHeadline], Source={x:Static svc:Loc.Current}}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimary}"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock x:Name="TxtBriefingSummary"
+                                   Text=""
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3,0,10"/>
+
+                        <!-- Sayfadaki TEK Dolu Ana CTA (#11825A — Uygulanabilir varken veya meşgulken görünür) -->
+                        <Button x:Name="BtnOverviewApplyRecommended"
+                                Style="{StaticResource AccentButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                Padding="12,8"
+                                Click="BtnApplyRecommended_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock x:Name="TxtOverviewApplyRecLabel"
+                                           Text="{Binding [ApplyRecommendedButton], Source={x:Static svc:Loc.Current}}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Seçenek A: Gömülü Onay Yuvası (Tüm Öneriler Aktif ve meşgul değilken) -->
+                        <Border x:Name="BorderAllRecommendedActive"
+                                Style="{StaticResource RecessedApprovalStyle}"
+                                Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Viewbox Width="13" Height="13" VerticalAlignment="Center" Margin="0,0,7,0">
+                                    <Canvas Width="12" Height="12">
+                                        <Path x:Name="PathAllRecommendedCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock x:Name="TxtAllRecommendedActive"
+                                           Text="{Binding [AllRecommendedActiveButton], Source={x:Static svc:Loc.Current}}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource RecessedApprovalFg}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Öncelikli Eylemler (Tek Katman Işık: Nötr Kapsayıcı + Işıklı İç Kutular + 2B Alt Durum Notu) -->
+                <Border Grid.Row="1"
+                        Style="{StaticResource CardBorderStyle}"
+                        Background="{StaticResource CardSurfaceNeutralBrush}"
+                        VerticalAlignment="Stretch">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0"
+                                   Text="{Binding [OverviewPriorityActionsTitle], Source={x:Static svc:Loc.Current}}"
+                                   FontFamily="{StaticResource DisplayFont}"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimary}"
+                                   Margin="0,0,0,8"/>
+
+                        <Grid Grid.Row="1">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
 
                             <Border x:Name="BorderNoFindings"
-                                    Background="{StaticResource BgSurfaceSubtle}"
+                                    Grid.Row="0"
+                                    Grid.RowSpan="2"
+                                    Background="{StaticResource InfoBoxEmeraldBrush}"
                                     BorderBrush="{StaticResource AccentSubtleBorder}"
                                     BorderThickness="1"
                                     CornerRadius="6"
-                                    Padding="11,9"
+                                    Padding="12,11"
+                                    VerticalAlignment="Center"
                                     Visibility="Visible">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center" Margin="0,0,9,0"/>
                                     <TextBlock Text="{Binding [OverviewNoFindings], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
 
-                            <ItemsControl x:Name="LstPriorityActions" Visibility="Collapsed">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="{StaticResource BgSurfaceSubtle}"
-                                                BorderBrush="{StaticResource BorderSubtle}"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
-                                                ClipToBounds="True"
-                                                Margin="0,0,0,7">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="2"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Border Grid.Column="0" Background="{Binding LeftStripeBrush}"/>
-                                                <DockPanel Grid.Column="1" Margin="10,8,10,8">
-                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                                        <Button Content="{Binding ActionLabel}"
-                                                                Tag="{Binding ActionKey}"
-                                                                Visibility="{Binding AccentActionVisibility}"
-                                                                Style="{StaticResource StandardButtonStyle}"
-                                                                BorderBrush="{StaticResource AccentSubtleBorder}"
-                                                                Foreground="{StaticResource EmeraldAccent}"
-                                                                Padding="9,4"
-                                                                FontSize="11.5"
-                                                                Click="BtnFindingAction_Click"/>
-                                                        <Button Content="{Binding ActionLabel}"
-                                                                Tag="{Binding ActionKey}"
-                                                                Visibility="{Binding StandardActionVisibility}"
-                                                                Style="{StaticResource StandardButtonStyle}"
-                                                                Padding="9,4"
-                                                                FontSize="11.5"
-                                                                Click="BtnFindingAction_Click"/>
-                                                    </StackPanel>
-                                                    <Grid VerticalAlignment="Center">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0"
-                                                                   Text="{Binding IconGlyph}"
-                                                                   FontFamily="{StaticResource IconFont}"
-                                                                   FontSize="13"
-                                                                   Foreground="{Binding IconColor}"
-                                                                   VerticalAlignment="Top"
-                                                                   Margin="0,2,9,0"/>
-                                                        <StackPanel Grid.Column="1">
-                                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                                            <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl x:Name="LstPriorityActions" Visibility="Collapsed">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{Binding CardBackgroundBrush}"
+                                                    BorderBrush="{Binding CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    ClipToBounds="True"
+                                                    Margin="0,0,0,7">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="2"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" Background="{Binding LeftStripeBrush}" Opacity="0.58"/>
+                                                    <DockPanel Grid.Column="1" Margin="10,8,10,8">
+                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                            <Button Content="{Binding ActionLabel}"
+                                                                    Tag="{Binding ActionKey}"
+                                                                    Visibility="{Binding AccentActionVisibility}"
+                                                                    Style="{StaticResource StandardButtonStyle}"
+                                                                    BorderBrush="{StaticResource AccentSubtleBorder}"
+                                                                    Foreground="{StaticResource EmeraldAccent}"
+                                                                    Padding="10,5"
+                                                                    FontSize="11.5"
+                                                                    VerticalAlignment="Center"
+                                                                    Click="BtnFindingAction_Click"/>
+                                                            <Button Content="{Binding ActionLabel}"
+                                                                    Tag="{Binding ActionKey}"
+                                                                    Visibility="{Binding StandardActionVisibility}"
+                                                                    Style="{StaticResource StandardButtonStyle}"
+                                                                    Padding="10,5"
+                                                                    FontSize="11.5"
+                                                                    VerticalAlignment="Center"
+                                                                    Click="BtnFindingAction_Click"/>
                                                         </StackPanel>
-                                                    </Grid>
-                                                </DockPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
+                                                        <Grid VerticalAlignment="Center">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0"
+                                                                       Text="{Binding IconGlyph}"
+                                                                       FontFamily="{StaticResource IconFont}"
+                                                                       FontSize="13"
+                                                                       Foreground="{Binding IconColor}"
+                                                                       VerticalAlignment="Top"
+                                                                       Margin="0,2,9,0"/>
+                                                            <StackPanel Grid.Column="1">
+                                                                <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                                                <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </DockPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <!-- 2B: 1 veya 2 öncelikli eylem varken alt boşluğun dibinde sakin tek satır durum notu -->
+                            <Border x:Name="BorderOtherFindingsClean"
+                                    Grid.Row="1"
+                                    Visibility="Collapsed"
+                                    BorderBrush="{StaticResource BorderSubtle}"
+                                    BorderThickness="0,1,0,0"
+                                    Padding="2,7,2,0"
+                                    Margin="0,4,0,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="11.5" Foreground="{StaticResource EmeraldAccent}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                    <TextBlock Text="{Binding [OverviewNoOtherWarnings], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </Border>
             </Grid>
-        </ScrollViewer>
+
+            <!-- ALT ŞERİT: Tam Genişlik 4x1 Sistem Durumu Kartı (Tek Katman Işık: Nötr Kapsayıcı) -->
+            <Button x:Name="BtnSystemStatusCard"
+                    Grid.Row="1"
+                    Grid.Column="0"
+                    Grid.ColumnSpan="2"
+                    Margin="0,10,0,0"
+                    Style="{StaticResource ClickableCardButtonStyle}"
+                    Background="{StaticResource CardSurfaceNeutralBrush}"
+                    Click="BtnSystemStatusCard_Click">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,7">
+                        <TextBlock DockPanel.Dock="Right"
+                                   Text="{Binding [OverviewOpenDiagnosticsLink], Source={x:Static svc:Loc.Current}}"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TechAccentFg}"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding [OverviewSystemStatusTitle], Source={x:Static svc:Loc.Current}}"
+                                   FontFamily="{StaticResource DisplayFont}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimary}"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <UniformGrid Columns="4" Rows="1" Margin="0,0,-8,0">
+                        <Border Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,8,0">
+                            <DockPanel>
+                                <TextBlock x:Name="TxtStatusReBarVal" DockPanel.Dock="Right" Text="—" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="ReBAR" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                        <Border Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,8,0">
+                            <DockPanel>
+                                <TextBlock x:Name="TxtStatusHvciVal" DockPanel.Dock="Right" Text="—" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="HVCI" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                        <Border Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,8,0">
+                            <DockPanel>
+                                <TextBlock x:Name="TxtStatusTrimVal" DockPanel.Dock="Right" Text="—" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="TRIM" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                        <Border Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,8,0">
+                            <DockPanel>
+                                <TextBlock x:Name="TxtStatusHpetVal" DockPanel.Dock="Right" Text="—" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="HPET" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                    </UniformGrid>
+                </StackPanel>
+            </Button>
+        </Grid>
     </Grid>
 </UserControl>

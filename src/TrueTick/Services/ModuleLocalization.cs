@@ -752,7 +752,7 @@ public static class ModuleLocalization
             .Replace("Ayarlı Değil", "Not Set", StringComparison.Ordinal)
             .Replace("1 ölü kayıt", "1 stale entry", StringComparison.Ordinal)
             .Replace("ölü kayıt", "stale entries", StringComparison.Ordinal)
-            .Replace("Self-Healing Temizlik", "Self-Healing Cleanup", StringComparison.Ordinal)
+            .Replace("Otomatik Temizlik", "Automatic Cleanup", StringComparison.Ordinal)
             .Replace("Spotify kapatılınca true", "true when Spotify closes", StringComparison.Ordinal)
             .Replace("WARP CPU yükü", "WARP CPU load", StringComparison.Ordinal)
             .Replace("Kurulu değil", "Not installed", StringComparison.Ordinal)

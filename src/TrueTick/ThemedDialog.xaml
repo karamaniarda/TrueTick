@@ -29,7 +29,7 @@
                         Margin="0,2,10,2"/>
                 <TextBlock x:Name="TxtTitle"
                            Grid.Column="1"
-                           FontFamily="{StaticResource AppFont}"
+                           FontFamily="{StaticResource DisplayFont}"
                            FontSize="15"
                            FontWeight="SemiBold"
                            Foreground="{StaticResource TextPrimary}"

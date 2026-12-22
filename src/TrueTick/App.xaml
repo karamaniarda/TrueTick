@@ -1,84 +1,305 @@
 <Application x:Class="TrueTick.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="po"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <!-- Nötr Grafit Koyu Tema (v1.3.0 — Sabit hex yalnızca burada tanımlanır) -->
-        <SolidColorBrush x:Key="BgRail" Color="#1B1D22"/>
-        <SolidColorBrush x:Key="BgBar" Color="#1B1D22"/>
-        <SolidColorBrush x:Key="BgBase" Color="#22252B"/>
-        <SolidColorBrush x:Key="BgSurface" Color="#2B2F37"/>
-        <SolidColorBrush x:Key="BgSurfaceSubtle" Color="#262A32"/>
-        <SolidColorBrush x:Key="BgHover" Color="#333842"/>
-        <SolidColorBrush x:Key="BgPressed" Color="#3B414D"/>
-        <SolidColorBrush x:Key="BgRailActive" Color="#282C35"/>
-        <SolidColorBrush x:Key="BgSegmentActive" Color="#333842"/>
+        <!-- Saf Nötr Grafit Koyu Tema (v1.3.0 Faz 2.5 — R≈G≈B, sıfır mavi ton, sabit hex yalnızca burada) -->
+        <SolidColorBrush x:Key="BgRail" Color="#1F2023" po:Freeze="True"/>
+        <SolidColorBrush x:Key="BgBar" Color="#1F2023" po:Freeze="True"/>
+        <SolidColorBrush x:Key="BgBase" Color="#252629" po:Freeze="True"/>
+        <SolidColorBrush x:Key="BgSurface" Color="#2C2D31" po:Freeze="True"/>
+        <SolidColorBrush x:Key="BgSurfaceSubtle" Color="#26272B" po:Freeze="True"/>
+        <SolidColorBrush x:Key="BgHover" Color="#34363B" po:Freeze="True"/>
+        <SolidColorBrush x:Key="BgPressed" Color="#3C3E45" po:Freeze="True"/>
+        <SolidColorBrush x:Key="BgRailActive" Color="#292B30" po:Freeze="True"/>
+        <SolidColorBrush x:Key="BgSegmentActive" Color="#35373D" po:Freeze="True"/>
 
-        <SolidColorBrush x:Key="BorderSubtle" Color="#323741"/>
-        <SolidColorBrush x:Key="BorderStrong" Color="#404654"/>
-        <SolidColorBrush x:Key="BorderHover" Color="#4E5566"/>
-        <LinearGradientBrush x:Key="CardBorderGradient" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#404654" Offset="0.0"/>
-            <GradientStop Color="#323741" Offset="1.0"/>
+        <SolidColorBrush x:Key="BorderSubtle" Color="#313338" po:Freeze="True"/>
+        <SolidColorBrush x:Key="BorderStrong" Color="#3F4148" po:Freeze="True"/>
+        <SolidColorBrush x:Key="BorderHover" Color="#555863" po:Freeze="True"/>
+        <SolidColorBrush x:Key="WindowNeutralBorder" Color="#34363C" po:Freeze="True"/>
+        <SolidColorBrush x:Key="IconWellBg" Color="#232428" po:Freeze="True"/>
+        <SolidColorBrush x:Key="IconWellBorder" Color="#34363C" po:Freeze="True"/>
+        <!-- 3 Duraklı Üst 1 px Cam Parıltılı Kart Kenarlığı -->
+        <LinearGradientBrush x:Key="CardBorderGradient" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
+            <GradientStop Color="#4C4E54" Offset="0.0"/>
+            <GradientStop Color="#3A3C42" Offset="0.07"/>
+            <GradientStop Color="#313338" Offset="1.0"/>
         </LinearGradientBrush>
 
         <!-- Tek Dolu Ana CTA (Zümrüt) & Semantik Vurgu -->
-        <SolidColorBrush x:Key="AccentBrush" Color="#11825A"/>
-        <SolidColorBrush x:Key="AccentHoverBrush" Color="#149668"/>
-        <SolidColorBrush x:Key="AccentPressedBrush" Color="#0E6E4C"/>
-        <SolidColorBrush x:Key="AccentFgBrush" Color="#F8FAFC"/>
-        <SolidColorBrush x:Key="AccentSubtleBg" Color="#1A2E27"/>
-        <SolidColorBrush x:Key="AccentSubtleBorder" Color="#2A5244"/>
-        <SolidColorBrush x:Key="AccentHoverBorder" Color="#24B883"/>
-        <SolidColorBrush x:Key="EmeraldAccent" Color="#34D399"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#11825A" po:Freeze="True"/>
+        <SolidColorBrush x:Key="AccentHoverBrush" Color="#149668" po:Freeze="True"/>
+        <SolidColorBrush x:Key="AccentPressedBrush" Color="#0E6E4C" po:Freeze="True"/>
+        <SolidColorBrush x:Key="AccentFgBrush" Color="#F8FAFC" po:Freeze="True"/>
+        <SolidColorBrush x:Key="AccentSubtleBg" Color="#1C2E28" po:Freeze="True"/>
+        <SolidColorBrush x:Key="AccentSubtleBorder" Color="#2A5244" po:Freeze="True"/>
+        <SolidColorBrush x:Key="AccentHoverBorder" Color="#24B883" po:Freeze="True"/>
+        <SolidColorBrush x:Key="EmeraldAccent" Color="#34D399" po:Freeze="True"/>
+
+        <!-- Gömülü Onay Yuvası (Seçenek A — Tüm Öneriler Aktif) -->
+        <SolidColorBrush x:Key="RecessedApprovalSolidBg" Color="#212226" po:Freeze="True"/>
+        <LinearGradientBrush x:Key="RecessedApprovalBg" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
+            <GradientStop Color="#1E1F23" Offset="0.0"/>
+            <GradientStop Color="#212226" Offset="0.35"/>
+            <GradientStop Color="#24252A" Offset="1.0"/>
+        </LinearGradientBrush>
+        <SolidColorBrush x:Key="RecessedApprovalBorder" Color="#2A4E41" po:Freeze="True"/>
+        <SolidColorBrush x:Key="RecessedApprovalFg" Color="#34D399" po:Freeze="True"/>
 
         <!-- Teknik Vurgu (Buz Mavisi) -->
-        <SolidColorBrush x:Key="TechAccentFg" Color="#7CC0F2"/>
-        <SolidColorBrush x:Key="TechAccentBg" Color="#1E2C3A"/>
-        <SolidColorBrush x:Key="TechAccentBorder" Color="#2F4A64"/>
+        <SolidColorBrush x:Key="TechAccentFg" Color="#7CC0F2" po:Freeze="True"/>
+        <SolidColorBrush x:Key="TechAccentBg" Color="#212B35" po:Freeze="True"/>
+        <SolidColorBrush x:Key="TechAccentBorder" Color="#324B63" po:Freeze="True"/>
 
-        <!-- 5 Renkli Kayan Damla & Aktif Sekme İkon Renkleri -->
+        <!-- 5 Renkli Akışkan Damla, Aktif Sekme İkonu & T-Birleşimi Renkleri -->
         <Color x:Key="TabColorOverview">#34D399</Color>
         <Color x:Key="TabColorOptimizations">#8F85F8</Color>
         <Color x:Key="TabColorDiagnostics">#F2C94C</Color>
         <Color x:Key="TabColorMaintenance">#DF6482</Color>
         <Color x:Key="TabColorBackups">#5DA9F6</Color>
-        <Color x:Key="RailIconInactiveColor">#9BA7B9</Color>
+        <Color x:Key="RailIconInactiveColor">#9FA3AC</Color>
 
-        <SolidColorBrush x:Key="TabBrushOverview" Color="{StaticResource TabColorOverview}"/>
-        <SolidColorBrush x:Key="TabBrushOptimizations" Color="{StaticResource TabColorOptimizations}"/>
-        <SolidColorBrush x:Key="TabBrushDiagnostics" Color="{StaticResource TabColorDiagnostics}"/>
-        <SolidColorBrush x:Key="TabBrushMaintenance" Color="{StaticResource TabColorMaintenance}"/>
-        <SolidColorBrush x:Key="TabBrushBackups" Color="{StaticResource TabColorBackups}"/>
+        <SolidColorBrush x:Key="TabBrushOverview" Color="{StaticResource TabColorOverview}" po:Freeze="True"/>
+        <SolidColorBrush x:Key="TabBrushOptimizations" Color="{StaticResource TabColorOptimizations}" po:Freeze="True"/>
+        <SolidColorBrush x:Key="TabBrushDiagnostics" Color="{StaticResource TabColorDiagnostics}" po:Freeze="True"/>
+        <SolidColorBrush x:Key="TabBrushMaintenance" Color="{StaticResource TabColorMaintenance}" po:Freeze="True"/>
+        <SolidColorBrush x:Key="TabBrushBackups" Color="{StaticResource TabColorBackups}" po:Freeze="True"/>
 
-        <!-- Metin Kademeleri -->
-        <SolidColorBrush x:Key="TextPrimary" Color="#F8FAFC"/>
-        <SolidColorBrush x:Key="TextSecondary" Color="#C5CCD8"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#9BA7B9"/>
+        <!-- Metin Kademeleri (Sol Rail Parlak Gümüş #D6D9E0 / Aktif #FFFFFF / Grup #9497A0) -->
+        <SolidColorBrush x:Key="TextPrimary" Color="#F5F6F8" po:Freeze="True"/>
+        <SolidColorBrush x:Key="TextSecondary" Color="#C8CBD2" po:Freeze="True"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#9497A0" po:Freeze="True"/>
+        <SolidColorBrush x:Key="RailTextDefault" Color="#D6D9E0" po:Freeze="True"/>
+        <SolidColorBrush x:Key="RailTextActive" Color="#FFFFFF" po:Freeze="True"/>
+        <SolidColorBrush x:Key="RailGroupHeaderFg" Color="#9497A0" po:Freeze="True"/>
 
         <!-- Semantik Durum Renkleri -->
-        <SolidColorBrush x:Key="StatusOkFg" Color="#34D399"/>
-        <SolidColorBrush x:Key="StatusOkBg" Color="#1A2E27"/>
-        <SolidColorBrush x:Key="StatusWarnFg" Color="#F5A623"/>
-        <SolidColorBrush x:Key="StatusWarnBg" Color="#332919"/>
-        <SolidColorBrush x:Key="StatusWarnBorder" Color="#5E4822"/>
-        <SolidColorBrush x:Key="StatusWarnHoverBg" Color="#3F331E"/>
-        <SolidColorBrush x:Key="ManualStripeBrush" Color="#F5A623"/>
-        <SolidColorBrush x:Key="StatusErrFg" Color="#F87171"/>
-        <SolidColorBrush x:Key="StatusErrBg" Color="#331E22"/>
-        <SolidColorBrush x:Key="StatusNeutralFg" Color="#9BA7B9"/>
-        <SolidColorBrush x:Key="StatusNeutralBg" Color="#262A32"/>
+        <SolidColorBrush x:Key="StatusOkFg" Color="#34D399" po:Freeze="True"/>
+        <SolidColorBrush x:Key="StatusOkBg" Color="#1C2E28" po:Freeze="True"/>
+        <SolidColorBrush x:Key="StatusWarnFg" Color="#F5A623" po:Freeze="True"/>
+        <SolidColorBrush x:Key="StatusWarnBg" Color="#31291D" po:Freeze="True"/>
+        <SolidColorBrush x:Key="StatusWarnBorder" Color="#5C4826" po:Freeze="True"/>
+        <SolidColorBrush x:Key="StatusWarnHoverBg" Color="#3D3222" po:Freeze="True"/>
+        <SolidColorBrush x:Key="ManualStripeBrush" Color="#F5A623" po:Freeze="True"/>
+        <SolidColorBrush x:Key="StatusErrFg" Color="#F87171" po:Freeze="True"/>
+        <SolidColorBrush x:Key="StatusErrBg" Color="#322023" po:Freeze="True"/>
+        <SolidColorBrush x:Key="StatusNeutralFg" Color="#9497A0" po:Freeze="True"/>
+        <SolidColorBrush x:Key="StatusNeutralBg" Color="#26272B" po:Freeze="True"/>
 
-        <SolidColorBrush x:Key="DangerHoverBg" Color="#C42B1C"/>
-        <SolidColorBrush x:Key="DangerPressedBg" Color="#A32317"/>
-        <SolidColorBrush x:Key="DangerFg" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="DangerHoverBg" Color="#C42B1C" po:Freeze="True"/>
+        <SolidColorBrush x:Key="DangerPressedBg" Color="#A32317" po:Freeze="True"/>
+        <SolidColorBrush x:Key="DangerFg" Color="#FFFFFF" po:Freeze="True"/>
 
-        <SolidColorBrush x:Key="OverlayBackdrop" Color="#C4101217"/>
-        <SolidColorBrush x:Key="ToastBg" Color="#2B2F37"/>
-        <SolidColorBrush x:Key="ToastFg" Color="#F8FAFC"/>
-        <SolidColorBrush x:Key="ToastBorder" Color="#404654"/>
+        <SolidColorBrush x:Key="OverlayBackdrop" Color="#C4101114" po:Freeze="True"/>
+        <SolidColorBrush x:Key="ToastBg" Color="#2C2D31" po:Freeze="True"/>
+        <SolidColorBrush x:Key="ToastFg" Color="#F5F6F8" po:Freeze="True"/>
+        <SolidColorBrush x:Key="ToastBorder" Color="#45474F" po:Freeze="True"/>
 
-        <!-- Tipografi (5 kademe: 10 / 11.5 / 13 / 15 / 20) -->
+        <!-- Direct3D Donanım Hızlandırmalı Dondurulmuş LinearGradientBrush: Büyük Kartlar (%20 Kalibre Saten Derinlik, Sıfır Tile Rasterizasyonu) -->
+        <LinearGradientBrush x:Key="CardSurfaceNeutralBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#3B3C42" Offset="0.0"/>
+            <GradientStop Color="#323338" Offset="0.44"/>
+            <GradientStop Color="#2C2D31" Offset="0.90"/>
+            <GradientStop Color="#2C2D31" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="CardSurfaceOverviewBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#2E3F3B" Offset="0.0"/>
+            <GradientStop Color="#2D3534" Offset="0.44"/>
+            <GradientStop Color="#2C2D31" Offset="0.90"/>
+            <GradientStop Color="#2C2D31" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="CardSurfaceOptimizationsBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#38384A" Offset="0.0"/>
+            <GradientStop Color="#31313B" Offset="0.44"/>
+            <GradientStop Color="#2C2D31" Offset="0.90"/>
+            <GradientStop Color="#2C2D31" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="CardSurfaceDiagnosticsBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#474237" Offset="0.0"/>
+            <GradientStop Color="#373533" Offset="0.44"/>
+            <GradientStop Color="#2C2D31" Offset="0.90"/>
+            <GradientStop Color="#2C2D31" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <!-- Bakım Sekmesi Gül (#DF6482) Geniş Yayılım: #24DF6482 -> #10DF6482 -> #00DF6482 baz #2C2D31 üzerine (0.0 -> 0.88) -->
+        <LinearGradientBrush x:Key="CardSurfaceMaintenanceBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#4C3B43" Offset="0.0"/>
+            <GradientStop Color="#383137" Offset="0.46"/>
+            <GradientStop Color="#2C2D31" Offset="0.88"/>
+            <GradientStop Color="#2C2D31" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="CardSurfaceBackupsBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#384452" Offset="0.0"/>
+            <GradientStop Color="#313740" Offset="0.44"/>
+            <GradientStop Color="#2C2D31" Offset="0.90"/>
+            <GradientStop Color="#2C2D31" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <!-- Direct3D Tek Geçişli Çapraz Çift Işık Bilgi/Aksiyon Kutuları (0.0 sol-üst -> 0.44-0.62 nötr vadi #2B2C30 -> 1.0 sağ-alt yumuşak ışık) -->
+        <LinearGradientBrush x:Key="InfoBoxEmeraldBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#2F554B" Offset="0.0"/>
+            <GradientStop Color="#2D3C39" Offset="0.26"/>
+            <GradientStop Color="#2B2C30" Offset="0.45"/>
+            <GradientStop Color="#2B2C30" Offset="0.62"/>
+            <GradientStop Color="#2E453F" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="InfoBoxAmberBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#52442D" Offset="0.0"/>
+            <GradientStop Color="#3B352E" Offset="0.26"/>
+            <GradientStop Color="#2B2C30" Offset="0.45"/>
+            <GradientStop Color="#2B2C30" Offset="0.62"/>
+            <GradientStop Color="#42392E" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="InfoBoxBlueBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#35485C" Offset="0.0"/>
+            <GradientStop Color="#2F3843" Offset="0.26"/>
+            <GradientStop Color="#2B2C30" Offset="0.45"/>
+            <GradientStop Color="#2B2C30" Offset="0.62"/>
+            <GradientStop Color="#313E4D" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="InfoBoxIndigoBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#42405D" Offset="0.0"/>
+            <GradientStop Color="#343342" Offset="0.26"/>
+            <GradientStop Color="#2B2C30" Offset="0.45"/>
+            <GradientStop Color="#2B2C30" Offset="0.62"/>
+            <GradientStop Color="#38374A" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="InfoBoxRoseBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#4F3841" Offset="0.0"/>
+            <GradientStop Color="#3A3136" Offset="0.26"/>
+            <GradientStop Color="#2B2C30" Offset="0.45"/>
+            <GradientStop Color="#2B2C30" Offset="0.62"/>
+            <GradientStop Color="#41323A" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="InfoBoxRedBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#54393D" Offset="0.0"/>
+            <GradientStop Color="#3B3135" Offset="0.26"/>
+            <GradientStop Color="#2B2C30" Offset="0.45"/>
+            <GradientStop Color="#2B2C30" Offset="0.62"/>
+            <GradientStop Color="#443337" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="InfoBoxNeutralBrush" StartPoint="0,0" EndPoint="1,1" po:Freeze="True">
+            <GradientStop Color="#3B3C42" Offset="0.0"/>
+            <GradientStop Color="#313237" Offset="0.28"/>
+            <GradientStop Color="#2B2C30" Offset="0.46"/>
+            <GradientStop Color="#2B2C30" Offset="0.62"/>
+            <GradientStop Color="#35363C" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <!-- Seçili Yedek Satırı Mavi Saydam Geçiş (BackupsView — Tek Geçişli LinearGradientBrush) -->
+        <LinearGradientBrush x:Key="SelectedBackupRowBrush" StartPoint="0,0.5" EndPoint="1,0.5" po:Freeze="True">
+            <GradientStop Color="#334357" Offset="0.0"/>
+            <GradientStop Color="#2C323B" Offset="0.45"/>
+            <GradientStop Color="#292B30" Offset="1.0"/>
+        </LinearGradientBrush>
+
+        <!-- DPI-Güvenli Çizilerek Gelen Tik Yolu Stili (12x12 Viewbox içi) -->
+        <Style x:Key="AnimatedCheckmarkPathStyle" TargetType="Path">
+            <Setter Property="Data" Value="M 2,6.5 L 5,9.5 L 10,3.2"/>
+            <Setter Property="Stroke" Value="{StaticResource EmeraldAccent}"/>
+            <Setter Property="StrokeThickness" Value="1.75"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="StrokeDashArray" Value="10,10"/>
+            <Setter Property="StrokeDashOffset" Value="0"/>
+            <Setter Property="SnapsToDevicePixels" Value="False"/>
+        </Style>
+
+        <!-- Sanallaştırılmış Kart Satırı Durumsuz Hover Kenarlık Stili -->
+        <Style x:Key="HoverableRowBorderStyle" TargetType="Border">
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="ClipToBounds" Value="True"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource BorderHover}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Kompakt Tıklanabilir Durum Kartı Düğmesi (OverviewView Sistem Durumu — Tek Katman Işık: Nötr Kapsayıcı) -->
+        <Style x:Key="ClickableCardButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource CardSurfaceNeutralBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderGradient}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="UseLayoutRounding" Value="True"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}"
+                                UseLayoutRounding="True"
+                                SnapsToDevicePixels="True"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="0.985" Duration="0:0:0.08" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="0.985" Duration="0:0:0.08" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.14" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.14" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Tipografi (5 kademe: 10 / 11.5 / 13 / 15 / 20 — Native Segoe UI Variable Display + Text + sayısal Cascadia Mono) -->
+        <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
         <FontFamily x:Key="AppFont">Segoe UI Variable Text, Segoe UI</FontFamily>
         <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
@@ -121,13 +342,22 @@
             </DrawingImage.Drawing>
         </DrawingImage>
 
-        <!-- Kart Yüzeyi (WinUI 3 üstten aydınlık 1 px kenarlık, 8 px köşe) -->
+        <!-- Kart Yüzeyi (3 duraklı 1 px cam parıltılı kenarlık, %20 geniş saten LinearGradientBrush, 8 px köşe) -->
         <Style x:Key="CardBorderStyle" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource BgSurface}"/>
+            <Setter Property="Background" Value="{StaticResource CardSurfaceNeutralBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource CardBorderGradient}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Padding" Value="14,11"/>
+        </Style>
+
+        <!-- Gömülü Onay Yuvası Stili (Seçenek A — Tüm Öneriler Aktif) -->
+        <Style x:Key="RecessedApprovalStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource RecessedApprovalBg}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource RecessedApprovalBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="12,8"/>
         </Style>
 
         <!-- Seçilebilir Salt-Okunur Teknik Metin -->
@@ -189,36 +419,96 @@
             </Setter>
         </Style>
 
-        <!-- Sol Rail Navigasyon Düğmesi -->
+        <!-- Sol Rail Yardımcı Navigasyon Düğmesi (42 px, Simetrik 10,0,10,0 Padding, Parlak Gümüş #D6D9E0 Medium 500 -> Aktif #FFFFFF SemiBold 600) -->
         <Style x:Key="RailNavButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="Padding" Value="12,0,10,0"/>
+            <Setter Property="Foreground" Value="{StaticResource RailTextDefault}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="Padding" Value="10,0,10,0"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="UseLayoutRounding" Value="True"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
+                                Padding="{TemplateBinding Padding}"
+                                UseLayoutRounding="True"
+                                SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}"/>
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+                                <Setter Property="Foreground" Value="{StaticResource RailTextActive}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgPressed}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Sol Rail 5 Ana Sekme Konsol Düğmesi (Önbellekli Sekme Renkli Hover/Aktif Dolgusu — Gri Ezme Yok) -->
+        <Style x:Key="RailTabButtonStyle" TargetType="Button" BasedOn="{StaticResource RailNavButtonStyle}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}"
+                                UseLayoutRounding="True"
+                                SnapsToDevicePixels="True"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="0.975" Duration="0:0:0.07" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="0.975" Duration="0:0:0.07" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.12" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.12" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -308,17 +598,21 @@
             </Setter>
         </Style>
 
-        <!-- Tek Dolu Ana CTA Düğmesi (Zümrüt #11825A + Tek Seferlik Hover Işık Geçişi + 0.97 Ölçek) -->
+        <!-- Tek Dolu Ana CTA Düğmesi (Zümrüt #11825A + Hover Işık Geçişi + 0.950x Basma / 140 ms Bırakma) -->
         <Style x:Key="AccentButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
             <Setter Property="Foreground" Value="{StaticResource AccentFgBrush}"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="UseLayoutRounding" Value="True"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -329,8 +623,25 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
                                 ClipToBounds="True"
+                                UseLayoutRounding="True"
+                                SnapsToDevicePixels="True"
                                 RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
                             <Grid>
+                                <Border x:Name="HoverGlow"
+                                        CornerRadius="5"
+                                        IsHitTestVisible="False"
+                                        Opacity="0">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#2EFFFFFF" Offset="0.0"/>
+                                            <GradientStop Color="#0BFFFFFF" Offset="0.55"/>
+                                            <GradientStop Color="#00FFFFFF" Offset="1.0"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
                                 <Rectangle x:Name="HoverSheen"
                                            IsHitTestVisible="False"
                                            Opacity="0">
@@ -340,13 +651,13 @@
                                                 <TranslateTransform x:Name="SheenTransform" X="-1.2"/>
                                             </LinearGradientBrush.RelativeTransform>
                                             <GradientStop Color="#00FFFFFF" Offset="0.0"/>
-                                            <GradientStop Color="#2AFFFFFF" Offset="0.5"/>
+                                            <GradientStop Color="#2EFFFFFF" Offset="0.5"/>
                                             <GradientStop Color="#00FFFFFF" Offset="1.0"/>
                                         </LinearGradientBrush>
                                     </Rectangle.Fill>
                                 </Rectangle>
-                                <ContentPresenter HorizontalAlignment="Center"
-                                                  VerticalAlignment="Center"
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                                   Margin="{TemplateBinding Padding}"/>
                             </Grid>
                         </Border>
@@ -357,6 +668,14 @@
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="HoverGlow"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0.75" Duration="0:0:0.11"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
                                             <DoubleAnimation Storyboard.TargetName="HoverSheen"
                                                              Storyboard.TargetProperty="Opacity"
                                                              From="1" To="0" Duration="0:0:0.34"
@@ -372,14 +691,67 @@
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="HoverGlow"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0" Duration="0:0:0.14"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentPressedBrush}"/>
-                                <Setter TargetName="Bd" Property="RenderTransform">
-                                    <Setter.Value>
-                                        <ScaleTransform ScaleX="0.97" ScaleY="0.97"/>
-                                    </Setter.Value>
-                                </Setter>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="PressScale"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="0.950" Duration="0:0:0.08"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="0.950" Duration="0:0:0.08"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="PressScale"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="1.0" Duration="0:0:0.14"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="1.0" Duration="0:0:0.14"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgSurfaceSubtle}"/>
@@ -393,17 +765,21 @@
             </Setter>
         </Style>
 
-        <!-- İkincil Düğme -->
+        <!-- İkincil Düğme (0.950x Basma / 140 ms Bırakma + %75 Hover Parlaması) -->
         <Style x:Key="StandardButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource BgSurface}"/>
             <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
             <Setter Property="BorderBrush" Value="{StaticResource BorderStrong}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,5.5"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="UseLayoutRounding" Value="True"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -413,22 +789,110 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
-                                Padding="{TemplateBinding Padding}"
+                                ClipToBounds="True"
+                                UseLayoutRounding="True"
+                                SnapsToDevicePixels="True"
                                 RenderTransformOrigin="0.5,0.5">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
+                            <Grid>
+                                <Border x:Name="HoverGlow"
+                                        CornerRadius="5"
+                                        IsHitTestVisible="False"
+                                        Opacity="0">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#28FFFFFF" Offset="0.0"/>
+                                            <GradientStop Color="#0AFFFFFF" Offset="0.55"/>
+                                            <GradientStop Color="#00FFFFFF" Offset="1.0"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  Margin="{TemplateBinding Padding}"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}"/>
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderHover}"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="HoverGlow"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0.75" Duration="0:0:0.11"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="HoverGlow"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0" Duration="0:0:0.14"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgPressed}"/>
-                                <Setter TargetName="Bd" Property="RenderTransform">
-                                    <Setter.Value>
-                                        <ScaleTransform ScaleX="0.97" ScaleY="0.97"/>
-                                    </Setter.Value>
-                                </Setter>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="PressScale"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="0.950" Duration="0:0:0.08"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="0.950" Duration="0:0:0.08"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="PressScale"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="1.0" Duration="0:0:0.14"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="1.0" Duration="0:0:0.14"
+                                                             RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgSurfaceSubtle}"/>
@@ -442,32 +906,64 @@
             </Setter>
         </Style>
 
-        <!-- Nötr Segmented Control Düğmesi (Aktif nötr #333842 — yeşil değil) -->
+        <!-- Nötr Segmented Control Düğmesi (Kayan Hap Üzerinde Şeffaf Zemin + 0.950x Basma) -->
         <Style x:Key="SegmentButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="12,5"/>
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="UseLayoutRounding" Value="True"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
+                                Padding="{TemplateBinding Padding}"
+                                UseLayoutRounding="True"
+                                SnapsToDevicePixels="True"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgHover}"/>
                                 <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="0.950" Duration="0:0:0.08" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="0.950" Duration="0:0:0.08" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="120">
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.14" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.14" RepeatBehavior="1x">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

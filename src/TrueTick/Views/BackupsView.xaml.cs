@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using TrueTick.Services;
 
 namespace TrueTick.Views;
@@ -15,6 +16,7 @@ public partial class BackupsView : UserControl
     private CancellationTokenSource? _refreshCts;
     private CancellationTokenSource? _diffCts;
     private bool _suppressSelectionChanged;
+    private readonly DispatcherTimer _restoreBadgeTimer;
 
     public event Action<BackupRowView?>? RestoreSelectedRequested;
     public event Action? RestoreAllRequested;
@@ -24,6 +26,21 @@ public partial class BackupsView : UserControl
     {
         InitializeComponent();
         IsVisibleChanged += OnIsVisibleChanged;
+        _restoreBadgeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
+        _restoreBadgeTimer.Tick += (_, _) =>
+        {
+            _restoreBadgeTimer.Stop();
+            BadgeRestoreDone.Visibility = Visibility.Collapsed;
+        };
+    }
+
+    public void ShowRestoreSuccessFeedback()
+    {
+        BadgeRestoreDone.Visibility = Visibility.Visible;
+        UiMotionHelper.AnimateFadeIn(BadgeRestoreDone, 140);
+        UiMotionHelper.AnimateDrawCheckmark(PathRestoreDoneCheck);
+        _restoreBadgeTimer.Stop();
+        _restoreBadgeTimer.Start();
     }
 
     public void BindSession(AppSession session)
@@ -233,6 +250,7 @@ public partial class BackupsView : UserControl
 
                 LstBackupDiffGroups.ItemsSource = BuildGroupedDiffViews(diffs, _session, _session.IsOperationBusy, selected.IsRestored);
                 TxtBackupDiffHeader.Text = Strings.BackupsPreviewHeaderFormat(selected.ReadableModules, diffs.Count);
+                UiMotionHelper.AnimateFadeIn(LstBackupDiffGroups, 110);
             });
         }, ct);
     }

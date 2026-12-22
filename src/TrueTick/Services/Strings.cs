@@ -64,7 +64,11 @@ public static class Strings
     public static string RailGroupReports => T("RAPORLAR", "REPORTS");
     public static string RailSnapshotButton => T("Teknik Özet", "System Snapshot");
     public static string RailLogButtonFormat(int count) => T($"Günlük ({count})", $"Log ({count})");
-    public static string RailPortableFooterFormat(string shortVersion) => T($"{shortVersion} · Taşınabilir", $"{shortVersion} · Portable");
+    public static string RailBackupFolderButton => T("Yedek Klasörü", "Backup Folder");
+    public static string RailBackupFolderToolTip => T("Yedeklerin saklandığı klasörü Dosya Gezgini'nde aç", "Open the backups folder in File Explorer");
+    public static string LogBackupFolderOpenedFormat(string sanitizedPath) => T($"Yedek klasörü açıldı: {sanitizedPath}", $"Opened backups folder: {sanitizedPath}");
+    public static string BackupFolderOpenFailedToastFormat(string error) => T($"Yedek klasörü açılamadı: {error}", $"Could not open backups folder: {error}");
+    public static string RailPortableFooterFormat(string shortVersion) => $"{shortVersion} · Portable";
     public static string RailPendingRebootShort => T("Yeniden başlatma", "Reboot pending");
     public static string MaximizeToolTip => T("Ekranı Kapla", "Maximize");
     public static string RestoreDownToolTip => T("Önceki Boyut", "Restore Down");
@@ -1422,6 +1426,7 @@ public static class Strings
     public static string TempCleanupEmptyHint => T(
         "Temizlik kategorileri açılışta taranmaz. Güncel boyutları görmek için taramayı başlatın.",
         "Cleanup categories are not scanned at startup. Click Scan to inspect current sizes.");
+    public static string TempCleanupNotScannedLabel => T("Taranmadı", "Not scanned");
     public static string TempCleanupSizeMetaFormat(int files, double mb, bool truncated) => truncated
         ? T($"{files}+ dosya • ≥ {FormatDecimal(mb, "0.#")} MB", $"{files}+ files • ≥ {FormatDecimal(mb, "0.#")} MB")
         : T($"{files} dosya • {FormatDecimal(mb, "0.#")} MB", $"{files} files • {FormatDecimal(mb, "0.#")} MB");
@@ -1433,6 +1438,23 @@ public static class Strings
     // Yedekler: Paket İçi Tek Modül Geri Alma
     public static string BackupsRevertSingleModuleButton => T("Bu Modülü Geri Al", "Revert This Module");
     public static string BackupsGroupOtherLabel => T("Genel Kayıtlar", "General Entries");
+
+    // Faz 2.5B: Süreç -> Çizilerek Gelen Tik & Özet Sistem Durumu Kartı
+    public static string OverviewScanUpToDateButton => T("Güncel", "Up to date");
+    public static string OverviewRescanHoverButton => T("Yeniden Tara", "Rescan");
+    public static string ScanDonePlainLabel => T("Tarandı", "Scanned");
+    public static string OverviewNoOtherWarnings => T("Başka öncelikli uyarı yok", "No other priority warnings");
+    public static string OverviewCopiedPlainLabel => T("Kopyalandı", "Copied");
+    public static string OverviewSavedPlainLabel => T("Kaydedildi", "Saved");
+    public static string OverviewSystemStatusTitle => T("Sistem Durumu", "System Status");
+    public static string OverviewOpenDiagnosticsLink => T("Tanılama →", "Diagnostics →");
+    public static string OverviewStatusOn => T("Açık", "On");
+    public static string OverviewStatusOff => T("Kapalı", "Off");
+    public static string OverviewStatusDefault => T("Varsayılan", "Default");
+    public static string OverviewStatusForced => T("Zorlanmış", "Forced");
+    public static string OverviewStatusUnknown => T("Bilinmiyor", "Unknown");
+    public static string DiagTestDoneBadge => T("Tamamlandı", "Done");
+    public static string BackupsRestoredDoneBadge => T("Geri Yüklendi", "Restored");
 
     /// <summary>
     /// Birim testlerinin doğrulayacağı temel metin anahtarları sözlüğü.

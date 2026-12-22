@@ -108,6 +108,7 @@ public sealed class AppSession
     }
 
     public bool IsScanning { get; private set; }
+    public bool IsScanFresh { get; private set; }
     public bool PendingReboot { get; private set; }
     public IReadOnlyCollection<string> NetChangedModuleIds => _netChangedModuleIds;
     public IReadOnlyCollection<string> PendingRebootModuleIds => _pendingRebootModuleIds;
@@ -138,6 +139,7 @@ public sealed class AppSession
         UpdateNetPendingRebootFromSnapshot(Modules);
 
         Briefing = AdvisorEngine.BuildOverviewBriefing(Hardware, Modules, Elevation);
+        IsScanFresh = true;
 
         if (InitialRecommendations is null)
         {
@@ -739,8 +741,16 @@ public sealed class AppSession
         RaiseChanged();
     }
 
+    public void InvalidateScanFreshness()
+    {
+        if (!IsScanFresh) return;
+        IsScanFresh = false;
+        RaiseChanged();
+    }
+
     public void RefreshForLanguageChange()
     {
+        IsScanFresh = false;
         if (Hardware is not null)
         {
             var refreshedMods = Engine.InspectAll(Hardware, useCachedMaintenanceScan: true);

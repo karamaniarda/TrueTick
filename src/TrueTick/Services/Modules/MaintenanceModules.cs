@@ -187,7 +187,8 @@ public sealed record TempCleanupCategorySnapshot(
     int FileCount,
     long TotalBytes,
     int LockedCount,
-    bool IsTruncated
+    bool IsTruncated,
+    bool IsScanned = true
 )
 {
     public double TotalMb => Math.Round(TotalBytes / (1024.0 * 1024.0), 1);
@@ -554,6 +555,76 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         bool isCrossAccountElevation,
         CancellationToken cancellationToken = default)
         => Task.Run(() => ScanCategories(isAdmin, isCrossAccountElevation), cancellationToken);
+
+    /// <summary>
+    /// Sıfır disk taramasıyla 5 şeffaf temizlik kategorisinin taranmamış önizleme satırlarını döndürür.
+    /// </summary>
+    public static IReadOnlyList<TempCleanupCategorySnapshot> BuildUnscannedCategories(
+        bool isAdmin,
+        bool isCrossAccountElevation)
+    {
+        bool en = LocalizationService.IsEnglish;
+        string adminLockMsg = en ? "Administrator required" : "Yönetici gerekir";
+        string crossAccountLockMsg = Strings.CrossAccountHkcuLockReason;
+
+        return new List<TempCleanupCategorySnapshot>
+        {
+            new(
+                TempCleanupCategoryId.UserTemp,
+                en ? "User Temporary Files" : "Kullanıcı Geçici Dosyaları",
+                en ? "%LOCALAPPDATA%\\Temp and validated user %TEMP% (excludes shaders & active captures)" : "%LOCALAPPDATA%\\Temp ve doğrulanmış kullanıcı %TEMP% (shader ve kayıtlar korunur)",
+                DefaultChecked: !isCrossAccountElevation,
+                RequiresAdmin: false,
+                IsLockedByPrivilege: isCrossAccountElevation,
+                LockReason: isCrossAccountElevation ? crossAccountLockMsg : null,
+                WarningNote: null,
+                FileCount: 0, TotalBytes: 0, LockedCount: 0, IsTruncated: false, IsScanned: false),
+            new(
+                TempCleanupCategoryId.CrashDumps,
+                en ? "Application Crash Dumps" : "Uygulama Çökme Dökümleri",
+                @"%LOCALAPPDATA%\CrashDumps",
+                DefaultChecked: !isCrossAccountElevation,
+                RequiresAdmin: false,
+                IsLockedByPrivilege: isCrossAccountElevation,
+                LockReason: isCrossAccountElevation ? crossAccountLockMsg : null,
+                WarningNote: null,
+                FileCount: 0, TotalBytes: 0, LockedCount: 0, IsTruncated: false, IsScanned: false),
+            new(
+                TempCleanupCategoryId.WerReports,
+                en ? "Windows Error Reports (WER)" : "Windows Hata Raporları (WER)",
+                isAdmin
+                    ? (en ? "User WER and System WER archives" : "Kullanıcı WER ve Sistem ProgramData WER arşivleri")
+                    : (en ? "User WER archives (System WER requires Admin)" : "Kullanıcı WER arşivleri (Sistem WER için Yönetici gerekir)"),
+                DefaultChecked: !isCrossAccountElevation || isAdmin,
+                RequiresAdmin: false,
+                IsLockedByPrivilege: isCrossAccountElevation && !isAdmin,
+                LockReason: (isCrossAccountElevation && !isAdmin) ? crossAccountLockMsg : null,
+                WarningNote: null,
+                FileCount: 0, TotalBytes: 0, LockedCount: 0, IsTruncated: false, IsScanned: false),
+            new(
+                TempCleanupCategoryId.SystemTemp,
+                en ? "System Temporary Files" : "Sistem Geçici Dosyaları",
+                @"%WINDIR%\Temp",
+                DefaultChecked: isAdmin,
+                RequiresAdmin: true,
+                IsLockedByPrivilege: !isAdmin,
+                LockReason: !isAdmin ? adminLockMsg : null,
+                WarningNote: null,
+                FileCount: 0, TotalBytes: 0, LockedCount: 0, IsTruncated: false, IsScanned: false),
+            new(
+                TempCleanupCategoryId.KernelCrashDumps,
+                en ? "Kernel Crash Dumps (BSOD)" : "Çekirdek Çökme Dökümleri",
+                @"%WINDIR%\MEMORY.DMP • %WINDIR%\Minidump",
+                DefaultChecked: false,
+                RequiresAdmin: true,
+                IsLockedByPrivilege: !isAdmin,
+                LockReason: !isAdmin ? adminLockMsg : null,
+                WarningNote: en
+                    ? "Deleting removes BSOD crash dump evidence used by Event & Crash diagnostics."
+                    : "Silinirse Olay Günlüğü / Çökme Taraması için mavi ekran döküm kanıtı kaldırılır.",
+                FileCount: 0, TotalBytes: 0, LockedCount: 0, IsTruncated: false, IsScanned: false)
+        };
+    }
 
     public static IReadOnlyList<TempCleanupCategorySnapshot> ScanCategories(
         bool isAdmin,

@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
 using TrueTick.Services;
 
 namespace TrueTick.Views;
@@ -8,9 +10,14 @@ namespace TrueTick.Views;
 public partial class OptimizationsView : UserControl
 {
     private AppSession? _session;
+    private bool _needsRefresh = true;
+    private bool _hasRenderedOnce;
     private int _renderPending;
-    private int _activeSegment; // 0 = Core Tweaks, 1 = Optional, 2 = Per-Game DirectX
+    private int _activeSegment = -1; // 0 = Core Tweaks, 1 = Optional, 2 = Per-Game DirectX
     private bool _notNeededExpanded;
+    private readonly HashSet<string> _animatedAppliedIds = new(StringComparer.OrdinalIgnoreCase);
+    private bool _animatedBulkCheck;
+    private readonly ScanButtonFeedbackController _scanGamesController;
 
     public event Action<string>? ApplyModuleRequested;
     public event Action<string>? RevertModuleRequested;
@@ -30,7 +37,19 @@ public partial class OptimizationsView : UserControl
     public OptimizationsView()
     {
         InitializeComponent();
-        SelectSegment(0);
+        _scanGamesController = new ScanButtonFeedbackController(
+            BtnScanGames,
+            TxtScanGamesIcon,
+            ViewboxScanGamesCheck,
+            PathScanGamesCheck,
+            TxtScanGamesLabel,
+            () => Strings.GameLibraryScanButton,
+            () => Strings.GameLibraryScanningButton,
+            () => Strings.OverviewScanUpToDateButton,
+            () => Strings.OverviewRescanHoverButton);
+        IsVisibleChanged += OnIsVisibleChanged;
+        Loaded += (_, _) => PositionSegmentPill(animate: false);
+        SelectSegment(0, animate: false);
     }
 
     public void BindSession(AppSession session)
@@ -40,15 +59,38 @@ public partial class OptimizationsView : UserControl
 
         _session = session;
         _session.Changed += OnSessionChanged;
-        RenderFromSession();
+        _needsRefresh = true;
+        if (IsVisible)
+            RenderFromSession();
+    }
+
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsVisible || !_needsRefresh || _session is null)
+            return;
+
+        if (!_hasRenderedOnce)
+        {
+            RenderFromSession();
+        }
+        else
+        {
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+            {
+                if (IsVisible && _needsRefresh && _session is not null)
+                    RenderFromSession();
+            });
+        }
     }
 
     public void SelectTier(ModuleTier tier) =>
         SelectSegment(tier == ModuleTier.Optional ? 1 : 0);
 
-    public void SelectSegment(int segmentIndex)
+    public void SelectSegment(int segmentIndex, bool animate = true)
     {
-        _activeSegment = Math.Clamp(segmentIndex, 0, 2);
+        int clamped = Math.Clamp(segmentIndex, 0, 2);
+        bool changed = _activeSegment != clamped;
+        _activeSegment = clamped;
         _notNeededExpanded = false;
         UiMotionHelper.AnimateChevronRotation(TxtNotNeededChevron, expanded: false);
 
@@ -73,7 +115,35 @@ public partial class OptimizationsView : UserControl
             DirectXSegmentSelected?.Invoke();
 
         RenderActiveSegmentContent();
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionSegmentPill(animate: animate && changed));
+        if (animate && changed)
+            UiMotionHelper.AnimatePanelSlide(isDirectX ? PanelDirectXGames : PanelModulesList);
     }
+
+    private void PositionSegmentPill(bool animate)
+    {
+        if (!OptSegmentGrid.IsLoaded || _activeSegment < 0)
+            return;
+
+        Button activeBtn = _activeSegment switch
+        {
+            0 => BtnTierRecommended,
+            1 => BtnTierOptional,
+            _ => BtnTierDirectX
+        };
+        if (activeBtn.ActualWidth <= 0)
+            return;
+
+        try
+        {
+            double x = activeBtn.TransformToAncestor(OptSegmentGrid).Transform(new Point(0, 0)).X;
+            UiMotionHelper.AnimateSlidingPill(OptSegmentPill, x, activeBtn.ActualWidth, animate);
+        }
+        catch { }
+    }
+
+    private void OptSegmentGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        PositionSegmentPill(animate: false);
 
     private void OnSessionChanged(object? sender, EventArgs e)
     {
@@ -87,6 +157,11 @@ public partial class OptimizationsView : UserControl
             Interlocked.Exchange(ref _renderPending, 0);
             if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
                 return;
+            if (!IsVisible)
+            {
+                _needsRefresh = true;
+                return;
+            }
             RenderFromSession();
         });
     }
@@ -95,6 +170,13 @@ public partial class OptimizationsView : UserControl
     {
         if (_session is null)
             return;
+        if (!IsVisible)
+        {
+            _needsRefresh = true;
+            return;
+        }
+        _needsRefresh = false;
+        _hasRenderedOnce = true;
 
         var mods = _session.Modules;
         int recCount = mods.Count(m => m.Tier == ModuleTier.Recommended);
@@ -121,23 +203,43 @@ public partial class OptimizationsView : UserControl
         BtnApplyRecommended.ToolTip = OptimizationEngine.BuildRecommendedApplyToolTip(mods);
 
         if (string.Equals(_session.BusyModuleId, "__bulk__", StringComparison.Ordinal))
+        {
+            ViewboxApplyRecCheck.Visibility = Visibility.Collapsed;
+            TxtApplyRecIcon.Visibility = Visibility.Visible;
             TxtApplyRecLabel.Text = Strings.ApplyingButton;
+            _animatedBulkCheck = false;
+        }
         else if (_session.RecentlyAppliedBulk)
-            TxtApplyRecLabel.Text = Strings.AppliedCheckButton;
+        {
+            TxtApplyRecIcon.Visibility = Visibility.Collapsed;
+            ViewboxApplyRecCheck.Visibility = Visibility.Visible;
+            TxtApplyRecLabel.Text = Strings.AppliedCheckButton.TrimStart('✓', ' ');
+            if (!_animatedBulkCheck)
+            {
+                _animatedBulkCheck = true;
+                UiMotionHelper.AnimateDrawCheckmark(PathApplyRecCheck);
+            }
+        }
         else
+        {
+            ViewboxApplyRecCheck.Visibility = Visibility.Collapsed;
+            TxtApplyRecIcon.Visibility = Visibility.Visible;
+            _animatedBulkCheck = false;
             TxtApplyRecLabel.Text = autoImprovable > 0
                 ? Strings.ApplyRecommendedCountFormat(autoImprovable)
                 : Strings.AllRecommendedActiveButton;
+        }
+
+        if (string.IsNullOrWhiteSpace(_session.RecentlyAppliedModuleId))
+            _animatedAppliedIds.Clear();
 
         bool crossAccount = _session.Elevation.IsCrossAccountElevation;
-        BtnScanGames.IsEnabled = !_session.IsScanningGames && !busy;
-        TxtScanGamesLabel.Text = _session.IsScanningGames
-            ? Strings.GameLibraryScanningButton
-            : Strings.GameLibraryScanButton;
+        _scanGamesController.Sync(_session.IsScanningGames, busy);
         BtnAddGameFolder.IsEnabled = !_session.IsScanningGames && !busy && !crossAccount;
         BtnAddManualGame.IsEnabled = !_session.IsScanningGames && !busy && !crossAccount;
 
         RenderActiveSegmentContent();
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionSegmentPill(animate: false));
     }
 
     private void RenderActiveSegmentContent()
@@ -158,6 +260,14 @@ public partial class OptimizationsView : UserControl
             key => (Brush)FindResource(key));
 
         LstActiveTierModules.ItemsSource = primary;
+
+        // Sanallaştırma-güvenli tek seferlik tik çizimi: yalnız görünür hedef satırda (Loaded'da değil!)
+        if (!string.IsNullOrWhiteSpace(_session.RecentlyAppliedModuleId)
+            && _animatedAppliedIds.Add(_session.RecentlyAppliedModuleId))
+        {
+            string targetId = _session.RecentlyAppliedModuleId;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => AnimateVisibleModuleCheckmark(primary, targetId));
+        }
 
         if (notNeeded.Count > 0)
         {
@@ -180,7 +290,7 @@ public partial class OptimizationsView : UserControl
         var games = _session.InstalledGames;
         if (games.Count == 0)
         {
-            TxtGamesEmpty.Visibility = Visibility.Visible;
+            BorderGamesEmpty.Visibility = Visibility.Visible;
             LstInstalledGames.Visibility = Visibility.Collapsed;
             LstInstalledGames.ItemsSource = null;
             return;
@@ -250,15 +360,47 @@ public partial class OptimizationsView : UserControl
                 RemoveManualVisibility: g.Store == GameStoreSource.Manual ? Visibility.Visible : Visibility.Collapsed);
         }).ToList();
 
-        TxtGamesEmpty.Visibility = Visibility.Collapsed;
+        BorderGamesEmpty.Visibility = Visibility.Collapsed;
         LstInstalledGames.Visibility = Visibility.Visible;
         LstInstalledGames.ItemsSource = list;
     }
 
+    private void AnimateVisibleModuleCheckmark(IReadOnlyList<ModuleCardView> items, string moduleId)
+    {
+        var item = items.FirstOrDefault(x => string.Equals(x.Id, moduleId, StringComparison.OrdinalIgnoreCase));
+        if (item is null)
+            return;
+
+        if (LstActiveTierModules.ItemContainerGenerator.ContainerFromItem(item) is not DependencyObject container)
+            return;
+
+        var path = FindDescendantByName<Path>(container, "PathRowAppliedCheck");
+        if (path is not null)
+            UiMotionHelper.AnimateDrawCheckmark(path);
+    }
+
+    private static T? FindDescendantByName<T>(DependencyObject root, string name) where T : FrameworkElement
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed && string.Equals(typed.Name, name, StringComparison.Ordinal))
+                return typed;
+            var nested = FindDescendantByName<T>(child, name);
+            if (nested is not null)
+                return nested;
+        }
+        return null;
+    }
+
     private void UpdateNotNeededExpansionVisuals()
     {
+        bool wasHidden = LstNotNeededModules.Visibility != Visibility.Visible;
         LstNotNeededModules.Visibility = _notNeededExpanded ? Visibility.Visible : Visibility.Collapsed;
         UiMotionHelper.AnimateChevronRotation(TxtNotNeededChevron, _notNeededExpanded);
+        if (_notNeededExpanded && wasHidden)
+            UiMotionHelper.AnimatePanelSlide(LstNotNeededModules);
     }
 
     private void BtnToggleNotNeeded_Click(object sender, RoutedEventArgs e)
@@ -269,8 +411,6 @@ public partial class OptimizationsView : UserControl
 
     private void ApplySegmentStyle(Button btn, bool active)
     {
-        btn.Background = (Brush)FindResource(active ? "BgSegmentActive" : "BgRail");
-        btn.BorderBrush = active ? (Brush)FindResource("BorderStrong") : Brushes.Transparent;
         btn.Foreground = (Brush)FindResource(active ? "TextPrimary" : "TextSecondary");
     }
 
@@ -309,37 +449,66 @@ public partial class OptimizationsView : UserControl
             ModuleInfoRequested?.Invoke(moduleId);
     }
 
-    private void BtnScanGames_Click(object sender, RoutedEventArgs e) => ScanGamesRequested?.Invoke();
-    private void BtnAddGameFolder_Click(object sender, RoutedEventArgs e) => AddGameFolderRequested?.Invoke();
-    private void BtnAddManualGame_Click(object sender, RoutedEventArgs e) => AddManualGameRequested?.Invoke();
+    private void BtnScanGames_Click(object sender, RoutedEventArgs e)
+    {
+        _scanGamesController.NotifyManualStart();
+        ScanGamesRequested?.Invoke();
+    }
+
+    private void BtnAddGameFolder_Click(object sender, RoutedEventArgs e)
+    {
+        _scanGamesController.Invalidate();
+        AddGameFolderRequested?.Invoke();
+    }
+
+    private void BtnAddManualGame_Click(object sender, RoutedEventArgs e)
+    {
+        _scanGamesController.Invalidate();
+        AddManualGameRequested?.Invoke();
+    }
 
     private void BtnChangeExe_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.Tag is string id)
+        {
+            _scanGamesController.Invalidate();
             ChangeGameExeRequested?.Invoke(id);
+        }
     }
 
     private void BtnRemoveManualGame_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.Tag is string id)
+        {
+            _scanGamesController.Invalidate();
             RemoveManualGameRequested?.Invoke(id);
+        }
     }
 
     private void BtnToggleGameDgpu_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.Tag is string id)
+        {
+            _scanGamesController.Invalidate();
             ToggleGameDirectXFlagRequested?.Invoke(id, UserGpuPreferencesHelper.GpuPreferenceKey);
+        }
     }
 
     private void BtnToggleGameFlip_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.Tag is string id)
+        {
+            _scanGamesController.Invalidate();
             ToggleGameDirectXFlagRequested?.Invoke(id, UserGpuPreferencesHelper.SwapEffectUpgradeEnableKey);
+        }
     }
 
     private void BtnToggleGameAutoHdr_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.Tag is string id)
+        {
+            _scanGamesController.Invalidate();
             ToggleGameDirectXFlagRequested?.Invoke(id, UserGpuPreferencesHelper.AutoHdrEnableKey);
+        }
     }
 }

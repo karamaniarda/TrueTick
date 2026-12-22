@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using TrueTick.Services;
 using TrueTick.Services.Modules;
 
@@ -9,10 +10,15 @@ namespace TrueTick.Views;
 public partial class MaintenanceView : UserControl
 {
     private AppSession? _session;
+    private bool _needsRefresh = true;
+    private bool _hasRenderedOnce;
     private int _renderPending;
-    private int _activeSubTab; // 0 = Startup, 1 = Cleanup & Repair, 2 = System Health
+    private int _activeSubTab = -1; // 0 = Startup, 1 = Cleanup & Repair, 2 = System Health
     private readonly HashSet<TempCleanupCategoryId> _selectedTempCategories = new();
     private bool _tempSelectionsInitialized;
+    private bool _wasHealthBusy;
+    private readonly ScanButtonFeedbackController _refreshStartupController;
+    private readonly ScanButtonFeedbackController _scanTempController;
 
     public event Action<string>? ApplyModuleRequested;
     public event Action<string>? RevertModuleRequested;
@@ -31,7 +37,29 @@ public partial class MaintenanceView : UserControl
     public MaintenanceView()
     {
         InitializeComponent();
-        SelectSubTab(0);
+        _refreshStartupController = new ScanButtonFeedbackController(
+            BtnRefreshStartup,
+            TxtRefreshStartupIcon,
+            ViewboxRefreshStartupCheck,
+            PathRefreshStartupCheck,
+            TxtRefreshStartupLabel,
+            () => Strings.StartupRefreshButton,
+            () => Strings.StartupScanningButton,
+            () => Strings.OverviewScanUpToDateButton,
+            () => Strings.OverviewRescanHoverButton);
+        _scanTempController = new ScanButtonFeedbackController(
+            BtnScanTempCategories,
+            TxtScanTempIcon,
+            ViewboxScanTempCheck,
+            PathScanTempCheck,
+            TxtScanTempLabel,
+            () => Strings.TempCleanupScanButton,
+            () => Strings.TempCleanupScanningButton,
+            () => Strings.ScanDonePlainLabel,
+            () => Strings.OverviewRescanHoverButton);
+        IsVisibleChanged += OnIsVisibleChanged;
+        Loaded += (_, _) => PositionSegmentPill(animate: false);
+        SelectSubTab(0, animate: false);
     }
 
     public void BindSession(AppSession session)
@@ -41,12 +69,39 @@ public partial class MaintenanceView : UserControl
 
         _session = session;
         _session.Changed += OnSessionChanged;
-        RenderFromSession();
+        _needsRefresh = true;
+        if (IsVisible)
+            RenderFromSession();
     }
 
-    public void SelectSubTab(int index)
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        _activeSubTab = Math.Clamp(index, 0, 2);
+        if (!IsVisible)
+            return;
+
+        if (_needsRefresh && _session is not null)
+        {
+            if (!_hasRenderedOnce)
+            {
+                RenderFromSession();
+            }
+            else
+            {
+                _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+                {
+                    if (IsVisible && _needsRefresh && _session is not null)
+                        RenderFromSession();
+                });
+            }
+        }
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionSegmentPill(animate: false));
+    }
+
+    public void SelectSubTab(int index, bool animate = true)
+    {
+        int clamped = Math.Clamp(index, 0, 2);
+        bool changed = _activeSubTab != clamped;
+        _activeSubTab = clamped;
         PanelStartup.Visibility = _activeSubTab == 0 ? Visibility.Visible : Visibility.Collapsed;
         PanelCleanupRepair.Visibility = _activeSubTab == 1 ? Visibility.Visible : Visibility.Collapsed;
         PanelHealth.Visibility = _activeSubTab == 2 ? Visibility.Visible : Visibility.Collapsed;
@@ -57,12 +112,47 @@ public partial class MaintenanceView : UserControl
 
         if (_activeSubTab == 1)
             CleanupSegmentSelected?.Invoke();
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionSegmentPill(animate: animate && changed));
+        if (animate && changed)
+        {
+            UIElement activePanel = _activeSubTab switch
+            {
+                0 => PanelStartup,
+                1 => PanelCleanupRepair,
+                _ => PanelHealth
+            };
+            UiMotionHelper.AnimatePanelSlide(activePanel);
+        }
     }
+
+    private void PositionSegmentPill(bool animate)
+    {
+        if (!MaintSegmentGrid.IsLoaded || _activeSubTab < 0)
+            return;
+
+        Button activeBtn = _activeSubTab switch
+        {
+            0 => BtnSubTabStartup,
+            1 => BtnSubTabCleanup,
+            _ => BtnSubTabHealth
+        };
+        if (activeBtn.ActualWidth <= 0)
+            return;
+
+        try
+        {
+            double x = activeBtn.TransformToAncestor(MaintSegmentGrid).Transform(new Point(0, 0)).X;
+            UiMotionHelper.AnimateSlidingPill(MaintSegmentPill, x, activeBtn.ActualWidth, animate);
+        }
+        catch { }
+    }
+
+    private void MaintSegmentGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        PositionSegmentPill(animate: false);
 
     private void ApplySegmentStyle(Button btn, bool active)
     {
-        btn.Background = (Brush)FindResource(active ? "BgSegmentActive" : "BgRail");
-        btn.BorderBrush = active ? (Brush)FindResource("BorderStrong") : Brushes.Transparent;
         btn.Foreground = (Brush)FindResource(active ? "TextPrimary" : "TextSecondary");
     }
 
@@ -78,6 +168,11 @@ public partial class MaintenanceView : UserControl
             Interlocked.Exchange(ref _renderPending, 0);
             if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
                 return;
+            if (!IsVisible)
+            {
+                _needsRefresh = true;
+                return;
+            }
             RenderFromSession();
         });
     }
@@ -86,6 +181,13 @@ public partial class MaintenanceView : UserControl
     {
         if (_session is null)
             return;
+        if (!IsVisible)
+        {
+            _needsRefresh = true;
+            return;
+        }
+        _needsRefresh = false;
+        _hasRenderedOnce = true;
 
         RenderStartupSection();
         RenderCleanupAndRepairSection();
@@ -97,25 +199,22 @@ public partial class MaintenanceView : UserControl
         if (_session is null) return;
 
         bool busy = _session.IsOperationBusy;
-        BtnScanTempCategories.IsEnabled = !_session.IsScanningTempCleanup && !busy;
-        BtnScanTempCategories.Content = _session.IsScanningTempCleanup
-            ? Strings.TempCleanupScanningButton
-            : Strings.TempCleanupScanButton;
+        _scanTempController.Sync(_session.IsScanningTempCleanup, busy);
 
-        var cats = _session.TempCleanupCategories;
-        if (cats.Count == 0)
-        {
-            TxtTempCleanupHint.Visibility = Visibility.Visible;
-            LstTempCategories.Visibility = Visibility.Collapsed;
-            LstTempCategories.ItemsSource = null;
-            BtnCleanSelectedTemp.IsEnabled = false;
-        }
-        else
+        var scannedCats = _session.TempCleanupCategories;
+        bool hasScannedData = scannedCats.Count > 0;
+        var displayCats = hasScannedData
+            ? scannedCats
+            : SafeTempCleanupModule.BuildUnscannedCategories(
+                OptimizationEngine.IsAdministrator(),
+                _session.Elevation.IsCrossAccountElevation);
+
+        if (hasScannedData)
         {
             if (!_tempSelectionsInitialized)
             {
                 _selectedTempCategories.Clear();
-                foreach (var c in cats)
+                foreach (var c in displayCats)
                 {
                     if (c.DefaultChecked && !c.IsLockedByPrivilege)
                         _selectedTempCategories.Add(c.Id);
@@ -124,31 +223,43 @@ public partial class MaintenanceView : UserControl
             }
             else
             {
-                foreach (var c in cats.Where(c => c.IsLockedByPrivilege))
+                foreach (var c in displayCats.Where(c => c.IsLockedByPrivilege))
                     _selectedTempCategories.Remove(c.Id);
             }
+        }
 
-            var rows = cats.Select(c => new TempCleanupCategoryRowView(
+        var rows = displayCats.Select(c =>
+        {
+            string sizeMeta;
+            if (c.IsLockedByPrivilege)
+                sizeMeta = "—";
+            else if (!hasScannedData || !c.IsScanned)
+                sizeMeta = _session.IsScanningTempCleanup ? Strings.TempCleanupScanningButton : Strings.TempCleanupNotScannedLabel;
+            else
+                sizeMeta = Strings.TempCleanupSizeMetaFormat(c.FileCount, c.TotalMb, c.IsTruncated);
+
+            bool isChecked = hasScannedData && c.IsScanned && !c.IsLockedByPrivilege && _selectedTempCategories.Contains(c.Id);
+            bool isEnabled = hasScannedData && c.IsScanned && !c.IsLockedByPrivilege && !busy && !_session.IsScanningTempCleanup;
+
+            return new TempCleanupCategoryRowView(
                 Id: c.Id,
                 Title: c.Title,
                 Description: c.Description,
-                SizeMeta: c.IsLockedByPrivilege
-                    ? "—"
-                    : Strings.TempCleanupSizeMetaFormat(c.FileCount, c.TotalMb, c.IsTruncated),
-                IsChecked: !c.IsLockedByPrivilege && _selectedTempCategories.Contains(c.Id),
-                IsEnabled: !c.IsLockedByPrivilege && !busy && !_session.IsScanningTempCleanup,
+                SizeMeta: sizeMeta,
+                IsChecked: isChecked,
+                IsEnabled: isEnabled,
                 LockReason: c.LockReason,
                 LockBadgeVisibility: c.IsLockedByPrivilege && !string.IsNullOrWhiteSpace(c.LockReason)
                     ? Visibility.Visible
                     : Visibility.Collapsed,
                 WarningNote: c.WarningNote ?? string.Empty,
-                WarningVisibility: string.IsNullOrWhiteSpace(c.WarningNote) ? Visibility.Collapsed : Visibility.Visible)).ToList();
+                WarningVisibility: string.IsNullOrWhiteSpace(c.WarningNote) ? Visibility.Collapsed : Visibility.Visible);
+        }).ToList();
 
-            TxtTempCleanupHint.Visibility = Visibility.Collapsed;
-            LstTempCategories.Visibility = Visibility.Visible;
-            LstTempCategories.ItemsSource = rows;
-            BtnCleanSelectedTemp.IsEnabled = !busy && !_session.IsScanningTempCleanup && _selectedTempCategories.Count > 0;
-        }
+        TxtTempCleanupHint.Visibility = hasScannedData ? Visibility.Collapsed : Visibility.Visible;
+        LstTempCategories.Visibility = Visibility.Visible;
+        LstTempCategories.ItemsSource = rows;
+        BtnCleanSelectedTemp.IsEnabled = hasScannedData && !busy && !_session.IsScanningTempCleanup && _selectedTempCategories.Count > 0;
 
         // Bozuk Ayar Onarımı (safe_temp_cleanup zaten üstteki 5 kategorili panelde)
         var maintCards = ViewPresentationHelper.BuildModuleCardViews(
@@ -165,10 +276,7 @@ public partial class MaintenanceView : UserControl
         if (_session is null) return;
 
         bool busy = _session.IsOperationBusy;
-        BtnRefreshStartup.IsEnabled = !_session.IsScanningStartup && !busy;
-        TxtRefreshStartupLabel.Text = _session.IsScanningStartup
-            ? Strings.StartupScanningButton
-            : Strings.StartupRefreshButton;
+        _refreshStartupController.Sync(_session.IsScanningStartup, busy);
 
         var audit = _session.StartupAudit;
         if (audit is null)
@@ -281,6 +389,9 @@ public partial class MaintenanceView : UserControl
         var borderSubtle = (Brush)FindResource("BorderSubtle");
         var primaryFg = (Brush)FindResource("TextPrimary");
         var mutedFg = (Brush)FindResource("TextMuted");
+        var subtleBg = (Brush)FindResource("BgSurfaceSubtle");
+        var infoBoxEmerald = (Brush)FindResource("InfoBoxEmeraldBrush");
+        var infoBoxAmber = (Brush)FindResource("InfoBoxAmberBrush");
 
         var stepperItems = SystemHealthService.BuildRepairStepperItems(activeStep, completed: repairCompleted);
         LstHealthStepper.ItemsSource = stepperItems.Select(s => new HealthStepperRowView(
@@ -289,10 +400,15 @@ public partial class MaintenanceView : UserControl
             EstimateLabel: s.EstimateLabel,
             StateGlyph: s.IsCompleted ? "\uE73E" : (s.IsActive ? "\uE768" : "\uEA3A"),
             IndicatorBrush: s.IsCompleted ? okFg : (s.IsActive ? warnFg : borderSubtle),
-            TitleForeground: (s.IsCompleted || s.IsActive) ? primaryFg : mutedFg)).ToList();
+            TitleForeground: (s.IsCompleted || s.IsActive) ? primaryFg : mutedFg,
+            CardBackgroundBrush: s.IsCompleted ? infoBoxEmerald : (s.IsActive ? infoBoxAmber : subtleBg))).ToList();
+
+        bool healthJustFinished = _wasHealthBusy && progress is null && last is not null;
+        _wasHealthBusy = progress is not null;
 
         if (progress is not null)
         {
+            ViewboxHealthDoneCheck.Visibility = Visibility.Collapsed;
             PanelCbsSummary.Visibility = Visibility.Collapsed;
             TxtHealthStatusLine.Text = progress.GetLocalizedStepLabel();
             TxtHealthStatusLine.Foreground = (Brush)FindResource(
@@ -337,6 +453,7 @@ public partial class MaintenanceView : UserControl
 
         if (last is null)
         {
+            ViewboxHealthDoneCheck.Visibility = Visibility.Collapsed;
             TxtHealthStatusLine.Text = Strings.HealthIdleStatus;
             TxtHealthStatusLine.Foreground = (Brush)FindResource("TextSecondary");
             PbHealthProgress.Value = 0;
@@ -345,6 +462,11 @@ public partial class MaintenanceView : UserControl
             TxtHealthOutput.Text = string.Empty;
             return;
         }
+
+        bool isHealthyDone = last.Verdict is SystemHealthVerdict.Healthy or SystemHealthVerdict.Repaired;
+        ViewboxHealthDoneCheck.Visibility = isHealthyDone ? Visibility.Visible : Visibility.Collapsed;
+        if (isHealthyDone && healthJustFinished)
+            UiMotionHelper.AnimateDrawCheckmark(PathHealthDoneCheck);
 
         TxtHealthStatusLine.Text = last.GetLocalizedSummary();
         string fgKey = last.Verdict switch
@@ -373,6 +495,7 @@ public partial class MaintenanceView : UserControl
             TxtCbsCounts.Text = Strings.HealthCbsSummaryCountsFormat(cbs.RepairedCount, cbs.CannotRepairCount);
             var files = cbs.CannotRepairFiles.Concat(cbs.RepairedFiles).Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToList();
             TxtCbsFiles.Text = files.Count > 0 ? string.Join(", ", files) : string.Empty;
+            PanelCbsSummary.Background = cbs.CannotRepairCount > 0 ? infoBoxAmber : infoBoxEmerald;
             PanelCbsSummary.Visibility = Visibility.Visible;
         }
         else
@@ -390,8 +513,17 @@ public partial class MaintenanceView : UserControl
     private void BtnSubTabCleanup_Click(object sender, RoutedEventArgs e) => SelectSubTab(1);
     private void BtnSubTabHealth_Click(object sender, RoutedEventArgs e) => SelectSubTab(2);
 
-    private void BtnRefreshStartup_Click(object sender, RoutedEventArgs e) => RefreshStartupRequested?.Invoke();
-    private void BtnScanTempCategories_Click(object sender, RoutedEventArgs e) => ScanTempCategoriesRequested?.Invoke();
+    private void BtnRefreshStartup_Click(object sender, RoutedEventArgs e)
+    {
+        _refreshStartupController.NotifyManualStart();
+        RefreshStartupRequested?.Invoke();
+    }
+
+    private void BtnScanTempCategories_Click(object sender, RoutedEventArgs e)
+    {
+        _scanTempController.NotifyManualStart();
+        ScanTempCategoriesRequested?.Invoke();
+    }
 
     private void ChkTempCategory_Click(object sender, RoutedEventArgs e)
     {
@@ -413,6 +545,7 @@ public partial class MaintenanceView : UserControl
     {
         if (_selectedTempCategories.Count == 0)
             return;
+        _scanTempController.Invalidate();
         CleanSelectedTempRequested?.Invoke(new HashSet<TempCleanupCategoryId>(_selectedTempCategories));
     }
 
@@ -429,7 +562,10 @@ public partial class MaintenanceView : UserControl
             var entry = _session.StartupAudit.StartupEntries.FirstOrDefault(x =>
                 string.Equals(x.Id, row.Id, StringComparison.OrdinalIgnoreCase));
             if (entry is not null)
+            {
+                _refreshStartupController.Invalidate();
                 ToggleStartupEntryRequested?.Invoke(entry, row.TargetEnable);
+            }
         }
     }
 

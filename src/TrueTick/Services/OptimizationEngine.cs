@@ -1249,7 +1249,7 @@ public sealed class OptimizationEngine
         {
             foreach (var m in modules.Where(x => x.Tier == tier))
             {
-                string driftTag = m.IsDrifted ? " [DRIFT]" : "";
+                string driftTag = m.IsDrifted ? (en ? " [Changed]" : " [Değişmiş]") : "";
                 bool labelAlreadyManual = string.Equals(m.StateLabel, StateLabels.Manuel, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(m.StateLabel, Strings.StateManualLabel, StringComparison.OrdinalIgnoreCase);
                 string autoTag = tier == ModuleTier.Recommended

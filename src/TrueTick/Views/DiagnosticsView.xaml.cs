@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using TrueTick.Services;
 
 namespace TrueTick.Views;
@@ -8,8 +9,14 @@ namespace TrueTick.Views;
 public partial class DiagnosticsView : UserControl
 {
     private AppSession? _session;
+    private bool _needsRefresh = true;
+    private bool _hasRenderedOnce;
     private int _renderPending;
-    private int _activeSegment; // 0 = Latency & Hardware, 1 = Events & Drivers, 2 = PCIe MSI Mode
+    private int _activeSegment = -1; // 0 = Latency & Hardware, 1 = Events & Drivers, 2 = PCIe MSI Mode
+    private bool _wasTimerTesting;
+    private bool _wasMouseTesting;
+    private readonly ScanButtonFeedbackController _scanEventController;
+    private readonly ScanButtonFeedbackController _refreshMsiController;
 
     public event Action? StartTimerJitterTestRequested;
     public event Action? StartMousePollingTestRequested;
@@ -20,7 +27,30 @@ public partial class DiagnosticsView : UserControl
     public DiagnosticsView()
     {
         InitializeComponent();
-        SelectSegment(0);
+        _scanEventController = new ScanButtonFeedbackController(
+            BtnScanEventDriver,
+            TxtScanEventIcon,
+            ViewboxScanEventCheck,
+            PathScanEventCheck,
+            TxtScanEventLabel,
+            () => Strings.DiagEventScanButton,
+            () => Strings.DiagEventScanningButton,
+            () => Strings.ScanDonePlainLabel,
+            () => Strings.OverviewRescanHoverButton,
+            useAccentIdleStyle: true);
+        _refreshMsiController = new ScanButtonFeedbackController(
+            BtnRefreshMsi,
+            TxtRefreshMsiIcon,
+            ViewboxRefreshMsiCheck,
+            PathRefreshMsiCheck,
+            TxtRefreshMsiLabel,
+            () => Strings.MsiRefreshButton,
+            () => Strings.OverviewScanningButton,
+            () => Strings.OverviewScanUpToDateButton,
+            () => Strings.OverviewRescanHoverButton);
+        IsVisibleChanged += OnIsVisibleChanged;
+        Loaded += (_, _) => PositionSegmentPill(animate: false);
+        SelectSegment(0, animate: false);
     }
 
     public void BindSession(AppSession session)
@@ -30,12 +60,39 @@ public partial class DiagnosticsView : UserControl
 
         _session = session;
         _session.Changed += OnSessionChanged;
-        RenderFromSession();
+        _needsRefresh = true;
+        if (IsVisible)
+            RenderFromSession();
     }
 
-    public void SelectSegment(int index)
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        _activeSegment = Math.Clamp(index, 0, 2);
+        if (!IsVisible)
+            return;
+
+        if (_needsRefresh && _session is not null)
+        {
+            if (!_hasRenderedOnce)
+            {
+                RenderFromSession();
+            }
+            else
+            {
+                _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+                {
+                    if (IsVisible && _needsRefresh && _session is not null)
+                        RenderFromSession();
+                });
+            }
+        }
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionSegmentPill(animate: false));
+    }
+
+    public void SelectSegment(int index, bool animate = true)
+    {
+        int clamped = Math.Clamp(index, 0, 2);
+        bool changed = _activeSegment != clamped;
+        _activeSegment = clamped;
         PanelLatencyHardware.Visibility = _activeSegment == 0 ? Visibility.Visible : Visibility.Collapsed;
         PanelEventDriver.Visibility = _activeSegment == 1 ? Visibility.Visible : Visibility.Collapsed;
         PanelMsi.Visibility = _activeSegment == 2 ? Visibility.Visible : Visibility.Collapsed;
@@ -46,12 +103,47 @@ public partial class DiagnosticsView : UserControl
 
         if (_activeSegment == 2)
             MsiSegmentSelected?.Invoke();
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionSegmentPill(animate: animate && changed));
+        if (animate && changed)
+        {
+            UIElement activePanel = _activeSegment switch
+            {
+                0 => PanelLatencyHardware,
+                1 => PanelEventDriver,
+                _ => PanelMsi
+            };
+            UiMotionHelper.AnimatePanelSlide(activePanel);
+        }
     }
+
+    private void PositionSegmentPill(bool animate)
+    {
+        if (!DiagSegmentGrid.IsLoaded || _activeSegment < 0)
+            return;
+
+        Button activeBtn = _activeSegment switch
+        {
+            0 => BtnSegLatency,
+            1 => BtnSegEventDriver,
+            _ => BtnSegMsi
+        };
+        if (activeBtn.ActualWidth <= 0)
+            return;
+
+        try
+        {
+            double x = activeBtn.TransformToAncestor(DiagSegmentGrid).Transform(new Point(0, 0)).X;
+            UiMotionHelper.AnimateSlidingPill(DiagSegmentPill, x, activeBtn.ActualWidth, animate);
+        }
+        catch { }
+    }
+
+    private void DiagSegmentGrid_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        PositionSegmentPill(animate: false);
 
     private void ApplySegmentStyle(Button btn, bool active)
     {
-        btn.Background = (Brush)FindResource(active ? "BgSegmentActive" : "BgRail");
-        btn.BorderBrush = active ? (Brush)FindResource("BorderStrong") : Brushes.Transparent;
         btn.Foreground = (Brush)FindResource(active ? "TextPrimary" : "TextSecondary");
     }
 
@@ -67,6 +159,11 @@ public partial class DiagnosticsView : UserControl
             Interlocked.Exchange(ref _renderPending, 0);
             if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
                 return;
+            if (!IsVisible)
+            {
+                _needsRefresh = true;
+                return;
+            }
             RenderFromSession();
         });
     }
@@ -75,6 +172,13 @@ public partial class DiagnosticsView : UserControl
     {
         if (_session is null)
             return;
+        if (!IsVisible)
+        {
+            _needsRefresh = true;
+            return;
+        }
+        _needsRefresh = false;
+        _hasRenderedOnce = true;
 
         RenderLatencyAndHardwareStrip();
         RenderEventDriverSection();
@@ -87,7 +191,7 @@ public partial class DiagnosticsView : UserControl
 
         var okFg = (Brush)FindResource("StatusOkFg");
         var warnFg = (Brush)FindResource("StatusWarnFg");
-        var techFg = (Brush)FindResource("TechAccentFg");
+        var diagValFg = (Brush)FindResource("EmeraldAccent");
         var secondaryFg = (Brush)FindResource("TextSecondary");
 
         if (_session.Hardware is { } hw)
@@ -100,13 +204,15 @@ public partial class DiagnosticsView : UserControl
                 _session.LastDisplayColorInfo);
 
             LstDiagnosticsStrip.ItemsSource = metrics
-                .Select(m => new DeterministicProofRowView(m.Label, m.Value, m.IsHealthyTone ? techFg : warnFg))
+                .Select(m => new DeterministicProofRowView(m.Label, m.Value, m.IsHealthyTone ? diagValFg : warnFg))
                 .ToList();
         }
 
         bool busy = _session.IsOperationBusy;
 
         // 1. Waitable Timer Jitter (5 sn)
+        bool timerJustFinished = _wasTimerTesting && !_session.IsTimerJitterTesting && _session.LastTimerJitterResult is not null;
+        _wasTimerTesting = _session.IsTimerJitterTesting;
         BtnStartTimerJitter.IsEnabled = !_session.IsTimerJitterTesting && !busy;
         BtnStartTimerJitter.Content = _session.IsTimerJitterTesting
             ? Strings.DiagTimerRunningButton
@@ -114,10 +220,11 @@ public partial class DiagnosticsView : UserControl
 
         if (_session.IsTimerJitterTesting && _session.LastTimerJitterProgress is { } prog)
         {
+            BadgeTimerDone.Visibility = Visibility.Collapsed;
             double pct = prog.TotalSeconds > 0 ? Math.Clamp(100.0 * prog.ElapsedSeconds / prog.TotalSeconds, 0, 100) : 0;
             PbTimerJitter.Value = pct;
             TxtTimerJitterResult.Text = Strings.DiagTimerProgressFormat(prog.ElapsedSeconds, prog.TotalSeconds, prog.LiveP50Ms, prog.LiveP95Ms);
-            TxtTimerJitterResult.Foreground = techFg;
+            TxtTimerJitterResult.Foreground = diagValFg;
         }
         else if (_session.LastTimerJitterResult is { } tj)
         {
@@ -125,9 +232,13 @@ public partial class DiagnosticsView : UserControl
             TxtTimerJitterResult.Text = Strings.DiagTimerResultFormat(tj.P50Ms, tj.P95Ms, tj.P99Ms, tj.MaxMs, tj.SampleCount);
             TxtTimerJitterResult.Foreground = tj.P95Ms <= 1.0 ? okFg : warnFg;
             UpdateSparkline(tj.SparklineMs);
+            BadgeTimerDone.Visibility = Visibility.Visible;
+            if (timerJustFinished)
+                UiMotionHelper.AnimateDrawCheckmark(PathTimerDoneCheck);
         }
         else
         {
+            BadgeTimerDone.Visibility = Visibility.Collapsed;
             PbTimerJitter.Value = 0;
             TxtTimerJitterResult.Text = Strings.DiagTimerIdleHint;
             TxtTimerJitterResult.Foreground = secondaryFg;
@@ -171,25 +282,37 @@ public partial class DiagnosticsView : UserControl
         }
 
         // 2. Raw Input Mouse Polling (5 sn)
+        bool mouseJustFinished = _wasMouseTesting && !_session.IsMouseTesting && _session.LastMousePollingResult is { SampleCount: >= 3 };
+        _wasMouseTesting = _session.IsMouseTesting;
         BtnStartMouseTest.IsEnabled = !_session.IsMouseTesting && !busy;
         if (_session.IsMouseTesting)
         {
+            BadgeMouseDone.Visibility = Visibility.Collapsed;
+            int totalSec = GameLabService.MouseTestDurationSeconds;
+            int elapsedSec = Math.Clamp(totalSec - _session.MouseTestRemainingSeconds, 0, totalSec);
+            PbMouseTest.Value = totalSec > 0 ? Math.Clamp(100.0 * elapsedSec / totalSec, 0, 100) : 0;
             TxtMouseHeadlineHz.Text = $"{_session.MouseTestRemainingSeconds}s";
             TxtLabMouseResult.Text = Strings.LabMouseCountdownFormat(_session.MouseTestRemainingSeconds);
-            TxtLabMouseResult.Foreground = techFg;
+            TxtLabMouseResult.Foreground = diagValFg;
         }
         else if (_session.LastMousePollingResult is { } mouseRes)
         {
             if (mouseRes.SampleCount >= 3 && mouseRes.MeasuredHz > 0)
             {
+                PbMouseTest.Value = 100;
                 TxtMouseHeadlineHz.Text = $"~{Strings.FormatDecimal(mouseRes.MeasuredHz, "0.#")} Hz";
                 TxtLabMouseResult.Text = Strings.LabMouseResultFormat(
                     mouseRes.MeasuredHz, mouseRes.EstimatedStandardHz,
                     mouseRes.AverageIntervalMs, mouseRes.JitterMs, mouseRes.SampleCount);
                 TxtLabMouseResult.Foreground = okFg;
+                BadgeMouseDone.Visibility = Visibility.Visible;
+                if (mouseJustFinished)
+                    UiMotionHelper.AnimateDrawCheckmark(PathMouseDoneCheck);
             }
             else
             {
+                PbMouseTest.Value = 0;
+                BadgeMouseDone.Visibility = Visibility.Collapsed;
                 TxtMouseHeadlineHz.Text = "—";
                 TxtLabMouseResult.Text = Strings.LabMouseInsufficientSamples;
                 TxtLabMouseResult.Foreground = warnFg;
@@ -197,6 +320,8 @@ public partial class DiagnosticsView : UserControl
         }
         else
         {
+            PbMouseTest.Value = 0;
+            BadgeMouseDone.Visibility = Visibility.Collapsed;
             TxtMouseHeadlineHz.Text = "—";
             TxtLabMouseResult.Text = Strings.LabMouseIdleHint;
             TxtLabMouseResult.Foreground = secondaryFg;
@@ -251,9 +376,9 @@ public partial class DiagnosticsView : UserControl
         var col = new PointCollection(points.Count);
         for (int i = 0; i < points.Count; i++)
         {
-            double x = i * (200.0 / (points.Count - 1));
+            double x = i * (260.0 / (points.Count - 1));
             double normY = Math.Clamp(points[i] / maxVal, 0.0, 1.0);
-            double y = 36.0 - (normY * 32.0);
+            double y = 108.0 - (normY * 98.0);
             col.Add(new Point(x, y));
         }
 
@@ -265,10 +390,7 @@ public partial class DiagnosticsView : UserControl
     {
         if (_session is null) return;
 
-        BtnScanEventDriver.IsEnabled = !_session.IsScanningEventDriver && !_session.IsOperationBusy;
-        BtnScanEventDriver.Content = _session.IsScanningEventDriver
-            ? Strings.DiagEventScanningButton
-            : Strings.DiagEventScanButton;
+        _scanEventController.Sync(_session.IsScanningEventDriver, _session.IsOperationBusy);
 
         var report = _session.LastEventDriverReport;
         if (report is null)
@@ -291,15 +413,25 @@ public partial class DiagnosticsView : UserControl
         var warnBg = (Brush)FindResource("StatusWarnBg");
         var errFg = (Brush)FindResource("StatusErrFg");
         var errBg = (Brush)FindResource("StatusErrBg");
+        var neutralBg = (Brush)FindResource("BgSurfaceSubtle");
+        var infoBoxRed = (Brush)FindResource("InfoBoxRedBrush");
+        var infoBoxAmber = (Brush)FindResource("InfoBoxAmberBrush");
 
         TxtEventCountWhea.Text = $"WHEA: {report.WheaCount}";
         TxtEventCountWhea.Foreground = report.WheaCount > 0 ? errFg : okFg;
+        BorderEventWhea.Background = report.WheaCount > 0 ? infoBoxRed : neutralBg;
+
         TxtEventCountTdr.Text = $"GPU TDR: {report.GpuTdrCount}";
         TxtEventCountTdr.Foreground = report.GpuTdrCount > 0 ? warnFg : okFg;
+        BorderEventTdr.Background = report.GpuTdrCount > 0 ? infoBoxAmber : neutralBg;
+
         TxtEventCountKp41.Text = $"KP41: {report.KernelPower41Count}";
         TxtEventCountKp41.Foreground = report.KernelPower41Count > 0 ? warnFg : okFg;
+        BorderEventKp41.Background = report.KernelPower41Count > 0 ? infoBoxAmber : neutralBg;
+
         TxtEventCountBugCheck.Text = $"BugCheck: {report.BugCheckCount}";
         TxtEventCountBugCheck.Foreground = report.BugCheckCount > 0 ? errFg : okFg;
+        BorderEventBugCheck.Background = report.BugCheckCount > 0 ? infoBoxRed : neutralBg;
 
         TxtMinidumpSummary.Text = report.MinidumpAccessDenied
             ? Strings.DiagMinidumpAdminOnly
@@ -360,7 +492,7 @@ public partial class DiagnosticsView : UserControl
     {
         if (_session is null) return;
 
-        BtnRefreshMsi.IsEnabled = !_session.IsScanningMsi && !_session.IsOperationBusy;
+        _refreshMsiController.Sync(_session.IsScanningMsi, _session.IsOperationBusy);
         var devices = _session.MsiDiagnostics;
 
         if (devices.Count == 0)
@@ -412,8 +544,17 @@ public partial class DiagnosticsView : UserControl
 
     private void BtnStartTimerJitter_Click(object sender, RoutedEventArgs e) => StartTimerJitterTestRequested?.Invoke();
     private void BtnStartMouseTest_Click(object sender, RoutedEventArgs e) => StartMousePollingTestRequested?.Invoke();
-    private void BtnScanEventDriver_Click(object sender, RoutedEventArgs e) => ScanEventDriverRequested?.Invoke();
-    private void BtnRefreshMsi_Click(object sender, RoutedEventArgs e) => RefreshMsiRequested?.Invoke();
+    private void BtnScanEventDriver_Click(object sender, RoutedEventArgs e)
+    {
+        _scanEventController.NotifyManualStart();
+        ScanEventDriverRequested?.Invoke();
+    }
+
+    private void BtnRefreshMsi_Click(object sender, RoutedEventArgs e)
+    {
+        _refreshMsiController.NotifyManualStart();
+        RefreshMsiRequested?.Invoke();
+    }
 
     private void BtnPinTimerBaseline_Click(object sender, RoutedEventArgs e) => _session?.PinTimerJitterBaseline();
     private void BtnClearTimerBaseline_Click(object sender, RoutedEventArgs e) => _session?.ClearTimerJitterBaseline();

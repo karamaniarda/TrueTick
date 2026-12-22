@@ -155,6 +155,10 @@ internal static class Program
         RunTest("115. Waitable Timer Jitter (p50/p95/p99), AppSession Önce/Sonra referans ölü-bant ve Tanılama 6 metrik şeridi", Test115_TimerJitterSessionBaselineAndDiagnosticsStrip);
         RunTest("116. EventLogDiagnosticService XML/sürücü/maskeleme ve SystemHealthService CBS.log + 3 adımlı stepper", Test116_EventLogDiagnosticAndCbsLogSummary);
         RunTest("117. Faz 2 kabuk, DiagnosticsView salt-okunurluğu, ImportProfile Dry-Run, 5 renkli damla ve kırmızı çizgi bekçisi", Test117_Phase2ShellDiagnosticsDryRunAndVocabularyGuards);
+        RunTest("118. Faz 2.5C native Segoe UI Variable Display+Text, ShortDisplayVersion (v1.3 · Portable), rapor temizliği ve IsScanFresh", Test118_Phase25cNativeTypographyDisplayVersionReportCleanupAndScanFreshness);
+        RunTest("119. Faz 2.5B T-birleşimi, 2 parçalı Preset C damla, Sistem Durumu/Onay Yuvası, kayan haplar ve sıfır yasaklı efekt bekçisi", Test119_Phase25bShellMotionOverviewAndZeroForbiddenEffectsGuard);
+        RunTest("120. Faz 2.5C/D/E sıfır DrawingBrush, sabit 1160x720, 2+1 Overview, 900 ms paralel logo ve lazy render", Test120_Phase25cZeroFreezeFixedWindowOvershootLogoIntroCheckmarkAndLazyRender);
+        RunTest("121. Faz 2.5E Tek Katman Işık, buton ortalama, sol rail 1B, Overview 2B ve 6 tarama butonu tik standardı", Test121_Phase25eSingleLayerGlowButtonCenteringRail1bOverview2bAndSixScanButtons);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -2159,7 +2163,6 @@ internal static class Program
             Assert(!text.Contains("Ping(", StringComparison.Ordinal), $"Yasaklı ICMP Ping() çağrısı bulundu: {f}");
             Assert(!text.Contains("RepeatBehavior=\"Forever\"", StringComparison.Ordinal), $"Yasaklı RepeatBehavior='Forever' bulundu: {f}");
             Assert(!text.Contains("BitmapCache", StringComparison.Ordinal), $"Yasaklı BitmapCache bulundu: {f}");
-            Assert(!text.Contains("LogoIntroOverlay", StringComparison.Ordinal), $"Silinen LogoIntroOverlay kalıntısı bulundu: {f}");
             Assert(!text.Contains("GameReadinessService", StringComparison.Ordinal), $"Silinen GameReadinessService kalıntısı bulundu: {f}");
             Assert(!text.Contains("OverlayDetector", StringComparison.Ordinal), $"Silinen OverlayDetector kalıntısı bulundu: {f}");
             Assert(!text.Contains("GameView", StringComparison.Ordinal), $"Silinen GameView kalıntısı bulundu: {f}");
@@ -3471,9 +3474,28 @@ internal static class Program
 
     private static void Test64_LiquidPillDirectionalMotionAndReducedMotion()
     {
-        Assert(UiMotionHelper.DesiredFrameRate == 120, $"Hedef kare hızı 120 olmalıydı; gerçek={UiMotionHelper.DesiredFrameRate}");
-        Assert(UiMotionHelper.TabTransitionDurationMs == 135 && UiMotionHelper.TabTransitionOffsetY == 8.0,
-            "Yönlü sekme geçişi 135 ms ve ±8 px olmalıydı.");
+        Assert(UiMotionHelper.DesiredFrameRate == 120, $"Hedef kare hızı varsayılanı 120 olmalıydı; gerçek={UiMotionHelper.DesiredFrameRate}");
+        Assert(UiMotionHelper.TabTransitionDurationMs == 120 && UiMotionHelper.TabTransitionOffsetY == 6.0,
+            "Sıfır offscreen Opacity yönlü sekme geçişi 120 ms ve ±6 px olmalıydı.");
+
+        int prevActiveHz = UiMotionHelper.ActiveFrameRate;
+        try
+        {
+            UiMotionHelper.SetActiveMonitorFrameRate(240);
+            Assert(UiMotionHelper.ActiveFrameRate == 240, "240 Hz monitör senkronu 240 olmalıydı.");
+            UiMotionHelper.SetActiveMonitorFrameRate(180);
+            Assert(UiMotionHelper.ActiveFrameRate == 180, "180 Hz monitör senkronu 180 olmalıydı.");
+            UiMotionHelper.SetActiveMonitorFrameRate(360);
+            Assert(UiMotionHelper.ActiveFrameRate == 240, "360 Hz üst sınırı 240'a kırpılmalıydı.");
+            UiMotionHelper.SetActiveMonitorFrameRate(30);
+            Assert(UiMotionHelper.ActiveFrameRate == 60, "30 Hz alt sınırı 60'a kırpılmalıydı.");
+            UiMotionHelper.SetActiveMonitorFrameRate(0);
+            Assert(UiMotionHelper.ActiveFrameRate == 120, "Geçersiz Hz fallback 120 olmalıydı.");
+        }
+        finally
+        {
+            UiMotionHelper.SetActiveMonitorFrameRate(prevActiveHz);
+        }
 
         Exception? staError = null;
         var staThread = new System.Threading.Thread(() =>
@@ -3482,22 +3504,22 @@ internal static class Program
             {
                 var tabTarget = new System.Windows.Controls.Grid { Opacity = 1.0 };
                 UiMotionHelper.PrepareTabEntrance(tabTarget, direction: 1, clientAreaAnimationOverride: true);
-                Assert(tabTarget.Opacity == 0.0
+                Assert(tabTarget.Opacity == 1.0
                     && tabTarget.RenderTransform is System.Windows.Media.TranslateTransform ttDown
                     && ttDown.Y == UiMotionHelper.TabTransitionOffsetY,
-                    "Aşağı inişte PrepareTabEntrance +8 px hazırlamalıydı.");
+                    "Aşağı inişte PrepareTabEntrance Opacity=1.0 ve +6 px hazırlamalıydı.");
 
                 UiMotionHelper.PrepareTabEntrance(tabTarget, direction: -1, clientAreaAnimationOverride: true);
-                Assert(tabTarget.Opacity == 0.0
+                Assert(tabTarget.Opacity == 1.0
                     && tabTarget.RenderTransform is System.Windows.Media.TranslateTransform ttUp
                     && ttUp.Y == -UiMotionHelper.TabTransitionOffsetY,
-                    "Yukarı çıkışta PrepareTabEntrance -8 px hazırlamalıydı.");
+                    "Yukarı çıkışta PrepareTabEntrance Opacity=1.0 ve -6 px hazırlamalıydı.");
 
                 UiMotionHelper.PrepareTabEntrance(tabTarget, direction: 1, clientAreaAnimationOverride: false);
                 Assert(tabTarget.Opacity == 1.0
                     && tabTarget.RenderTransform is System.Windows.Media.TranslateTransform ttOff
                     && ttOff.Y == 0.0,
-                    "ClientAreaAnimation=false iken PrepareTabEntrance anında görünür bırakmalıydı.");
+                    "ClientAreaAnimation=false iken PrepareTabEntrance anında sıfır ofsetle görünür bırakmalıydı.");
 
                 var pill = new System.Windows.Controls.Border { Width = 3, Height = 18 };
                 var targetColor = System.Windows.Media.Color.FromRgb(0x34, 0xD3, 0x99);
@@ -6769,18 +6791,21 @@ internal static class Program
         string mainCs = File.ReadAllText(Path.Combine(srcDir!, "MainWindow.xaml.cs"));
         string diagCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "DiagnosticsView.xaml.cs"));
 
-        // 1. Nötr Grafit palet + 5 renkli damla fırçaları + saf XAML vektör logo
-        foreach (string token in new[] { "#1B1D22", "#22252B", "#2B2F37", "#11825A", "#34D399", "#8F85F8", "#F2C94C", "#DF6482", "#5DA9F6", "TrueTickLogoImage" })
+        // 1. Saf Nötr Grafit palet + 5 renkli damla fırçaları + saf XAML vektör logo
+        foreach (string token in new[] { "#1F2023", "#252629", "#2C2D31", "#11825A", "#34D399", "#8F85F8", "#F2C94C", "#DF6482", "#5DA9F6", "TrueTickLogoImage" })
             Assert(appXaml.Contains(token, StringComparison.OrdinalIgnoreCase), $"App.xaml içinde beklenen v1.3.0 token eksik: {token}");
 
-        // 2. Pencere CanResize + 180 px Sol Rail + Aday B kayan damla + ortak Dry-Run modalı
-        Assert(mainXaml.Contains("ResizeMode=\"CanResize\"", StringComparison.Ordinal)
-            && mainXaml.Contains("MinWidth=\"1080\"", StringComparison.Ordinal)
-            && mainXaml.Contains("MinHeight=\"620\"", StringComparison.Ordinal)
+        // 2. Pencere sabit 1160x720 (CanMinimize + ResizeBorderThickness=0) + 180 px Sol Rail + Aday B kayan damla + ortak Dry-Run modalı
+        Assert(mainXaml.Contains("ResizeMode=\"CanMinimize\"", StringComparison.Ordinal)
+            && mainXaml.Contains("ResizeBorderThickness=\"0\"", StringComparison.Ordinal)
+            && mainXaml.Contains("MinWidth=\"1160\"", StringComparison.Ordinal)
+            && mainXaml.Contains("MaxWidth=\"1160\"", StringComparison.Ordinal)
+            && mainXaml.Contains("MinHeight=\"720\"", StringComparison.Ordinal)
+            && mainXaml.Contains("MaxHeight=\"720\"", StringComparison.Ordinal)
             && mainXaml.Contains("Width=\"180\"", StringComparison.Ordinal)
             && mainXaml.Contains("x:Name=\"RailActiveIndicator\"", StringComparison.Ordinal)
             && mainXaml.Contains("x:Name=\"DryRunModalOverlay\"", StringComparison.Ordinal),
-            "MainWindow.xaml v1.3.0 kabuk bileşenleri eksik.");
+            "MainWindow.xaml v1.3.0 sabit kabuk bileşenleri eksik.");
 
         // 3. ImportProfileAsync, ApplyRecommendedAsync ve RepairDriftAsync ortak Dry-Run modalından geçmeli
         int impIdx = mainCs.IndexOf("private async Task ImportProfileAsync(", StringComparison.Ordinal);
@@ -6800,6 +6825,422 @@ internal static class Program
             && !diagCs.Contains("Apply(", StringComparison.Ordinal)
             && !diagCs.Contains("Revert(", StringComparison.Ordinal),
             "DiagnosticsView %100 salt-okunur olmalıdır.");
+    }
+
+    private static void Test118_Phase25cNativeTypographyDisplayVersionReportCleanupAndScanFreshness()
+    {
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test118_{Guid.NewGuid():N}");
+        try
+        {
+            string? dir = AppContext.BaseDirectory;
+            string? srcDir = null;
+            for (int i = 0; i < 10 && dir is not null; i++)
+            {
+                string candidate = Path.Combine(dir, "src", "TrueTick");
+                if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+                {
+                    srcDir = candidate;
+                    break;
+                }
+                dir = Directory.GetParent(dir)?.FullName;
+            }
+            Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+
+            // 1. Inter gömülü font klasörü kaldırılmış, Windows 11 native DisplayFont + AppFont tanımlı olmalı
+            string fontsDir = Path.Combine(srcDir!, "Assets", "Fonts");
+            Assert(!Directory.Exists(fontsDir), "Assets/Fonts klasörü Faz 2.5C ile kaldırılmış olmalıydı.");
+
+            string csproj = File.ReadAllText(Path.Combine(srcDir!, "TrueTick.csproj"));
+            Assert(!csproj.Contains(@"Assets\Fonts\Inter-", StringComparison.OrdinalIgnoreCase),
+                "TrueTick.csproj içinde Inter font Resource kaydı kalmamalıydı.");
+
+            string appXaml = File.ReadAllText(Path.Combine(srcDir!, "App.xaml"));
+            Assert(appXaml.Contains("x:Key=\"DisplayFont\">Segoe UI Variable Display", StringComparison.Ordinal)
+                && appXaml.Contains("x:Key=\"AppFont\">Segoe UI Variable Text", StringComparison.Ordinal)
+                && !appXaml.Contains("Assets/Fonts/#Inter", StringComparison.OrdinalIgnoreCase)
+                && appXaml.Contains("CardSurfaceNeutralBrush", StringComparison.Ordinal)
+                && appXaml.Contains("InfoBoxEmeraldBrush", StringComparison.Ordinal)
+                && appXaml.Contains("RecessedApprovalBg", StringComparison.Ordinal),
+                "App.xaml Faz 2.5C native tipografi veya fırça kaynakları eksik.");
+
+            // 2. MainWindow.xaml.cs ShortDisplayVersion kullanımı (v1.3 · Portable, ToolTip = v1.3.0)
+            string mainCs = File.ReadAllText(Path.Combine(srcDir!, "MainWindow.xaml.cs"));
+            Assert(mainCs.Contains("Strings.RailPortableFooterFormat(AppInfo.ShortDisplayVersion)", StringComparison.Ordinal)
+                && mainCs.Contains("TxtRailVersionFooter.ToolTip = AppInfo.DisplayVersion", StringComparison.Ordinal),
+                "Sol rail sürüm metni AppInfo.ShortDisplayVersion (ToolTip=AppInfo.DisplayVersion) kullanmalıydı.");
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            Assert(Strings.RailPortableFooterFormat("v1.3") == "v1.3 · Portable",
+                "TR sol rail alt sürümü 'v1.3 · Portable' olmalıydı.");
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            Assert(Strings.RailPortableFooterFormat("v1.3") == "v1.3 · Portable",
+                "EN sol rail alt sürümü 'v1.3 · Portable' olmalıydı.");
+
+            // 3. Rapor çıktısında [DRIFT] ve Self-Healing Temizlik kalmamalı
+            Directory.CreateDirectory(tempDir);
+            var bm = new BackupManager(tempDir);
+            var engine = new OptimizationEngine(bm);
+            var hw = CreateMockHardware(true, 2);
+
+            var driftedStatus = new OptimizationModuleStatus(
+                Id: "test_mod",
+                Title: "Test Modülü",
+                Category: "Sistem",
+                ShortSummary: "Özet",
+                EngineeringNote: "Teknik",
+                State: ModuleState.Improvable,
+                StateLabel: "Uygulanabilir",
+                RequiresAdmin: false,
+                DiffRows: new[] { new SettingDiffRow("Eski Discord/Opera GX Kayıtları", "1 ölü kayıt", "Otomatik Temizlik", @"HKCU\Test") },
+                AffectedItems: Array.Empty<string>(),
+                AutoRecommended: true,
+                Tier: ModuleTier.Recommended,
+                HasBackup: true,
+                IsDrifted: true);
+
+            LocalizationService.SetLanguage(AppLanguage.Tr, persist: false);
+            string trReport = engine.BuildDiagnosticMarkdownReport(hw, new[] { driftedStatus });
+            Assert(trReport.Contains("[Değişmiş]", StringComparison.Ordinal)
+                && !trReport.Contains("[DRIFT]", StringComparison.Ordinal)
+                && !trReport.Contains("Self-Healing", StringComparison.OrdinalIgnoreCase),
+                "TR raporu [Değişmiş] kullanmalı, [DRIFT] veya Self-Healing içermemeliydi.");
+
+            LocalizationService.SetLanguage(AppLanguage.En, persist: false);
+            string enReport = engine.BuildDiagnosticMarkdownReport(hw, new[] { driftedStatus });
+            Assert(enReport.Contains("[Changed]", StringComparison.Ordinal)
+                && !enReport.Contains("[DRIFT]", StringComparison.Ordinal)
+                && !enReport.Contains("Self-Healing", StringComparison.OrdinalIgnoreCase),
+                "EN raporu [Changed] kullanmalı, [DRIFT] veya Self-Healing içermemeliydi.");
+            Assert(ModuleLocalization.TranslateCommonValue("Otomatik Temizlik") == "Automatic Cleanup",
+                "Otomatik Temizlik EN karşılığı 'Automatic Cleanup' olmalıydı.");
+
+            // 4. AppSession.IsScanFresh yaşam döngüsü
+            var session = new AppSession(bm, engine);
+            Assert(!session.IsScanFresh, "Yeni AppSession başlangıçta IsScanFresh=false olmalıydı.");
+            var mods = engine.InspectAll(hw);
+            session.UpdateSnapshot(hw, mods);
+            Assert(session.IsScanFresh, "UpdateSnapshot sonrası IsScanFresh=true olmalıydı.");
+            session.InvalidateScanFreshness();
+            Assert(!session.IsScanFresh, "InvalidateScanFreshness sonrası IsScanFresh=false olmalıydı.");
+            session.UpdateSnapshot(hw, mods);
+            Assert(session.IsScanFresh, "İkinci UpdateSnapshot sonrası IsScanFresh=true olmalıydı.");
+            session.RefreshForLanguageChange();
+            Assert(!session.IsScanFresh, "RefreshForLanguageChange sonrası IsScanFresh=false olmalıydı.");
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void Test119_Phase25bShellMotionOverviewAndZeroForbiddenEffectsGuard()
+    {
+        string? dir = AppContext.BaseDirectory;
+        string? srcDir = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "TrueTick");
+            if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+            {
+                srcDir = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+
+        string mainXaml = File.ReadAllText(Path.Combine(srcDir!, "MainWindow.xaml"));
+        string motionCs = File.ReadAllText(Path.Combine(srcDir!, "Services", "UiMotionHelper.cs"));
+        string overviewXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "OverviewView.xaml"));
+        string optXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "OptimizationsView.xaml"));
+        string diagXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "DiagnosticsView.xaml"));
+        string maintXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "MaintenanceView.xaml"));
+
+        // 1. MainWindow T-birleşimi + 2 parçalı Preset C damla + UiMotionHelper _railAnimSeq ve AnimateDrawCheckmark
+        Assert(mainXaml.Contains("x:Name=\"TopTabSyncLine\"", StringComparison.Ordinal)
+            && mainXaml.Contains("x:Name=\"RailDividerSyncLine\"", StringComparison.Ordinal)
+            && mainXaml.Contains("x:Name=\"RailTrailDroplet1\"", StringComparison.Ordinal)
+            && mainXaml.Contains("x:Name=\"RailTrailDroplet2\"", StringComparison.Ordinal),
+            "MainWindow.xaml T-birleşimi veya 2 parçalı damla öğeleri eksik.");
+        Assert(motionCs.Contains("_railAnimSeq", StringComparison.Ordinal)
+            && motionCs.Contains("AnimateDrawCheckmark", StringComparison.Ordinal)
+            && motionCs.Contains("AnimateSlidingPill", StringComparison.Ordinal)
+            && motionCs.Contains("AnimateScanSweep", StringComparison.Ordinal),
+            "UiMotionHelper.cs Faz 2.5B animasyon yardımcıları eksik.");
+
+        // 2. OverviewView Sistem Durumu (ReBAR/HVCI/TRIM/HPET) + Seçenek A RecessedApprovalStyle
+        Assert(overviewXaml.Contains("x:Name=\"BtnSystemStatusCard\"", StringComparison.Ordinal)
+            && overviewXaml.Contains("x:Name=\"TxtStatusReBarVal\"", StringComparison.Ordinal)
+            && overviewXaml.Contains("x:Name=\"TxtStatusHvciVal\"", StringComparison.Ordinal)
+            && overviewXaml.Contains("x:Name=\"TxtStatusTrimVal\"", StringComparison.Ordinal)
+            && overviewXaml.Contains("x:Name=\"TxtStatusHpetVal\"", StringComparison.Ordinal)
+            && overviewXaml.Contains("Style=\"{StaticResource RecessedApprovalStyle}\"", StringComparison.Ordinal),
+            "OverviewView.xaml Sistem Durumu veya RecessedApprovalStyle bağlantısı eksik.");
+
+        // 3. 3 sekmede segment kayan hap + TR/EN kayan hap
+        Assert(mainXaml.Contains("x:Name=\"LangTogglePill\"", StringComparison.Ordinal)
+            && optXaml.Contains("x:Name=\"OptSegmentPill\"", StringComparison.Ordinal)
+            && diagXaml.Contains("x:Name=\"DiagSegmentPill\"", StringComparison.Ordinal)
+            && maintXaml.Contains("x:Name=\"MaintSegmentPill\"", StringComparison.Ordinal),
+            "TR/EN veya 3 sekmedeki kayan segment haplarından biri eksik.");
+
+        // 4. src/TrueTick genelinde 0 adet RepeatBehavior="Forever", BlurEffect, BitmapCache
+        foreach (string file in Directory.GetFiles(srcDir!, "*.*", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !file.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string content = File.ReadAllText(file);
+            Assert(!content.Contains("RepeatBehavior=\"Forever\"", StringComparison.Ordinal),
+                $"Yasaklı RepeatBehavior='Forever' tespit edildi: {file}");
+            Assert(!content.Contains("BlurEffect", StringComparison.Ordinal),
+                $"Yasaklı BlurEffect tespit edildi: {file}");
+            Assert(!content.Contains("BitmapCache", StringComparison.Ordinal),
+                $"Yasaklı BitmapCache tespit edildi: {file}");
+        }
+    }
+
+    private static void Test120_Phase25cZeroFreezeFixedWindowOvershootLogoIntroCheckmarkAndLazyRender()
+    {
+        string? dir = AppContext.BaseDirectory;
+        string? srcDir = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "TrueTick");
+            if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+            {
+                srcDir = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+
+        string appXaml = File.ReadAllText(Path.Combine(srcDir!, "App.xaml"));
+        string mainXaml = File.ReadAllText(Path.Combine(srcDir!, "MainWindow.xaml"));
+        string mainCs = File.ReadAllText(Path.Combine(srcDir!, "MainWindow.xaml.cs"));
+        string motionCs = File.ReadAllText(Path.Combine(srcDir!, "Services", "UiMotionHelper.cs"));
+        string overviewXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "OverviewView.xaml"));
+        string overviewCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "OverviewView.xaml.cs"));
+        string optCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "OptimizationsView.xaml.cs"));
+        string diagCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "DiagnosticsView.xaml.cs"));
+        string maintCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "MaintenanceView.xaml.cs"));
+
+        // 1. Sabit pencere (CanMinimize + ResizeBorderThickness=0) ve BtnMaximizeRestore kaldırılmış olmalı
+        Assert(mainXaml.Contains("ResizeMode=\"CanMinimize\"", StringComparison.Ordinal)
+            && mainXaml.Contains("ResizeBorderThickness=\"0\"", StringComparison.Ordinal)
+            && !mainXaml.Contains("BtnMaximizeRestore", StringComparison.Ordinal)
+            && !mainCs.Contains("BtnMaximizeRestore", StringComparison.Ordinal),
+            "MainWindow sabit 1160x720 (CanMinimize, ResizeBorderThickness=0, BtnMaximizeRestore yok) kuralını sağlamalıydı.");
+
+        // 2. App.xaml içinde 0 adet DrawingBrush ve önbellekli sıfır-tahsisli rail fırçaları
+        Assert(!appXaml.Contains("DrawingBrush", StringComparison.Ordinal),
+            "App.xaml içinde yazılım tile rasterizasyonu yapan DrawingBrush kalmamalıydı.");
+        Assert(mainCs.Contains("_railTabVisuals", StringComparison.Ordinal)
+            && !mainCs.Contains("CreateActiveRailTabBrushes", StringComparison.Ordinal),
+            "MainWindow.xaml.cs her tıklamada fırça tahsis etmek yerine _railTabVisuals önbelleğini kullanmalıydı.");
+
+        // 3. Kayan damla hedef taşması (DoubleAnimationUsingKeyFrames) + paralel 900 ms vektör LogoIntroOverlay
+        int animIdx = motionCs.IndexOf("public static void AnimateRailIndicator(", StringComparison.Ordinal);
+        Assert(animIdx >= 0, "AnimateRailIndicator bulunamadı.");
+        string animSlice = motionCs.Substring(animIdx, Math.Min(3500, motionCs.Length - animIdx));
+        Assert(animSlice.Contains("DoubleAnimationUsingKeyFrames", StringComparison.Ordinal)
+            && animSlice.Contains("overshoot", StringComparison.OrdinalIgnoreCase),
+            "AnimateRailIndicator içinde DoubleAnimationUsingKeyFrames overshoot bulunamadı.");
+        Assert(UiMotionHelper.LogoIntroTotalDurationMs == 900
+            && UiMotionHelper.LogoIntroFadeInMs == 260
+            && UiMotionHelper.LogoIntroHoldMs == 360
+            && UiMotionHelper.LogoIntroFadeOutMs == 280
+            && motionCs.Contains("public static void AnimateLogoIntro(", StringComparison.Ordinal)
+            && mainXaml.Contains("x:Name=\"LogoIntroOverlay\"", StringComparison.Ordinal)
+            && mainXaml.Contains("Source=\"{StaticResource TrueTickLogoImage}\"", StringComparison.Ordinal),
+            "900 ms (260/360/280 ms) vektör LogoIntroOverlay ve AnimateLogoIntro eksik.");
+
+        // 3b. STA reduced-motion doğrulaması: ClientAreaAnimation=false iken LogoIntroOverlay anında kapanmalı
+        Exception? staErr = null;
+        var sta = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                var ov = new System.Windows.Controls.Grid { Visibility = System.Windows.Visibility.Visible, Opacity = 1.0 };
+                var content = new System.Windows.Controls.StackPanel();
+                bool doneCalled = false;
+                UiMotionHelper.AnimateLogoIntro(ov, content, onCompleted: () => doneCalled = true, clientAreaAnimationOverride: false);
+                Assert(doneCalled && ov.Visibility == System.Windows.Visibility.Collapsed && ov.Opacity == 0.0 && !ov.IsHitTestVisible,
+                    "ClientAreaAnimation=false iken AnimateLogoIntro overlay'i anında kapatmalıydı.");
+            }
+            catch (Exception ex)
+            {
+                staErr = ex;
+            }
+        });
+        sta.SetApartmentState(System.Threading.ApartmentState.STA);
+        sta.Start();
+        sta.Join();
+        if (staErr is not null)
+            throw staErr;
+
+        // 4. Ortak ScanButtonFeedbackController _awaitingMouseLeave tik koruması + PathRescanCheck StrokeDashOffset="10"
+        Assert(motionCs.Contains("public sealed class ScanButtonFeedbackController", StringComparison.Ordinal)
+            && motionCs.Contains("_awaitingMouseLeave", StringComparison.Ordinal)
+            && overviewCs.Contains("_rescanController", StringComparison.Ordinal)
+            && overviewXaml.Contains("x:Name=\"PathRescanCheck\" Style=\"{StaticResource AnimatedCheckmarkPathStyle}\" StrokeDashOffset=\"10\"", StringComparison.Ordinal),
+            "OverviewView Sistemi Tara tik koruması (ScanButtonFeedbackController / _awaitingMouseLeave / StrokeDashOffset=10) eksik.");
+
+        // 5. 4 View içinde _needsRefresh + IsVisibleChanged lazy render
+        foreach (var (name, code) in new[]
+        {
+            ("OverviewView", overviewCs),
+            ("OptimizationsView", optCs),
+            ("DiagnosticsView", diagCs),
+            ("MaintenanceView", maintCs)
+        })
+        {
+            Assert(code.Contains("_needsRefresh", StringComparison.Ordinal)
+                && code.Contains("IsVisibleChanged", StringComparison.Ordinal),
+                $"{name} içinde _needsRefresh + IsVisibleChanged lazy render eksik.");
+        }
+
+        // 6. MaintenanceView 5 kategorili taranmamış önizleme (sıfır disk taraması)
+        var unscanned = SafeTempCleanupModule.BuildUnscannedCategories(isAdmin: false, isCrossAccountElevation: false);
+        Assert(unscanned.Count == 5 && unscanned.All(c => !c.IsScanned && c.TotalBytes == 0),
+            "BuildUnscannedCategories 5 taranmamış kategori döndürmeliydi.");
+
+        // 7. Faz 2.5D/E: OverviewView 2+1 kilitli ızgara (4x1 Sistem Durumu), BtnRescan MinWidth="134", manuel tik ayrımı ve alt RAPORLAR
+        Assert(overviewXaml.Contains("x:Name=\"BtnSystemStatusCard\"", StringComparison.Ordinal)
+            && overviewXaml.Contains("Grid.ColumnSpan=\"2\"", StringComparison.Ordinal)
+            && overviewXaml.Contains("<UniformGrid Columns=\"4\" Rows=\"1\"", StringComparison.Ordinal)
+            && overviewXaml.Contains("x:Name=\"BtnRescan\"", StringComparison.Ordinal)
+            && overviewXaml.Contains("MinWidth=\"134\"", StringComparison.Ordinal),
+            "OverviewView 2+1 kilitli ızgara (4x1 Sistem Durumu) veya BtnRescan MinWidth=134 eksik.");
+        Assert(overviewCs.Contains("public void MarkManualScanRequested()", StringComparison.Ordinal)
+            && mainCs.Contains("OverviewViewControl.MarkManualScanRequested()", StringComparison.Ordinal),
+            "Manuel tarama / F5 tik ayrımı (MarkManualScanRequested) eksik.");
+        Assert(mainXaml.Contains("x:Name=\"PanelRailReports\" Grid.Row=\"2\"", StringComparison.Ordinal)
+            && mainXaml.Contains("<StackPanel Grid.Row=\"3\"", StringComparison.Ordinal),
+            "MainWindow sol rail RAPORLAR alt yerleşimi (Grid.Row=2) eksik.");
+    }
+
+    private static void Test121_Phase25eSingleLayerGlowButtonCenteringRail1bOverview2bAndSixScanButtons()
+    {
+        string? dir = AppContext.BaseDirectory;
+        string? srcDir = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "TrueTick");
+            if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+            {
+                srcDir = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+
+        string appXaml = File.ReadAllText(Path.Combine(srcDir!, "App.xaml"));
+        string mainXaml = File.ReadAllText(Path.Combine(srcDir!, "MainWindow.xaml"));
+        string mainCs = File.ReadAllText(Path.Combine(srcDir!, "MainWindow.xaml.cs"));
+        string overviewXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "OverviewView.xaml"));
+        string overviewCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "OverviewView.xaml.cs"));
+        string optXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "OptimizationsView.xaml"));
+        string optCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "OptimizationsView.xaml.cs"));
+        string diagXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "DiagnosticsView.xaml"));
+        string diagCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "DiagnosticsView.xaml.cs"));
+        string maintXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "MaintenanceView.xaml"));
+        string maintCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "MaintenanceView.xaml.cs"));
+        string backupsXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "BackupsView.xaml"));
+
+        // 1. Buton hizalama & ortalama (TemplateBinding) + RailNavButtonStyle 42 px & simetrik 10,0,10,0 padding
+        Assert(appXaml.Contains("HorizontalAlignment=\"{TemplateBinding HorizontalContentAlignment}\"", StringComparison.Ordinal)
+            && appXaml.Contains("VerticalAlignment=\"{TemplateBinding VerticalContentAlignment}\"", StringComparison.Ordinal)
+            && appXaml.Contains("<Setter Property=\"Height\" Value=\"42\"/>", StringComparison.Ordinal)
+            && appXaml.Contains("<Setter Property=\"Padding\" Value=\"10,0,10,0\"/>", StringComparison.Ordinal),
+            "App.xaml buton TemplateBinding ortalama veya RailNavButtonStyle 42 px / 10,0,10,0 padding eksik.");
+
+        // 2. Tek Katman Işık + Faz 2.5F/G kalibrasyonu: iç satırları koyu nötr olan Tanılama/Bakım/Yedekler kartları sakin sekme ışığını taşır
+        Assert(overviewXaml.Contains("Background=\"{StaticResource CardSurfaceNeutralBrush}\"", StringComparison.Ordinal)
+            && optXaml.Contains("Background=\"{StaticResource CardSurfaceNeutralBrush}\"", StringComparison.Ordinal)
+            && diagXaml.Contains("x:Name=\"PanelMsi\" Grid.Row=\"2\" Style=\"{StaticResource CardBorderStyle}\" Background=\"{StaticResource CardSurfaceDiagnosticsBrush}\"", StringComparison.Ordinal)
+            && diagXaml.Contains("Grid.Row=\"0\" Style=\"{StaticResource CardBorderStyle}\" Background=\"{StaticResource CardSurfaceNeutralBrush}\"", StringComparison.Ordinal)
+            && maintXaml.Contains("Background=\"{StaticResource CardSurfaceMaintenanceBrush}\"", StringComparison.Ordinal)
+            && maintXaml.Contains("Background=\"{StaticResource CardSurfaceNeutralBrush}\"", StringComparison.Ordinal)
+            && backupsXaml.Contains("Background=\"{StaticResource CardSurfaceBackupsBrush}\"", StringComparison.Ordinal)
+            && backupsXaml.Contains("x:Name=\"PanelBackupDiff\" Grid.Row=\"3\" Style=\"{StaticResource CardBorderStyle}\" Background=\"{StaticResource CardSurfaceBackupsBrush}\"", StringComparison.Ordinal),
+            "Tek Katman Işık / Faz 2.5G Tanılama-Bakım-Yedekler kart ışığı kurallarından biri eksik.");
+
+        // 2b. Faz 2.5G: Tanılama sekmesinde klasik yeşil (EmeraldAccent) + nötr gümüş (RailTextDefault), sıfır TechAccentFg / DiagnosticsValueBrush, Badge ölçüm kutusu sol üstte, 24 ms damla & jank korumaları
+        Assert(!appXaml.Contains("x:Key=\"DiagnosticsValueBrush\"", StringComparison.Ordinal)
+            && !diagXaml.Contains("DiagnosticsValueBrush", StringComparison.Ordinal)
+            && !diagCs.Contains("DiagnosticsValueBrush", StringComparison.Ordinal)
+            && !diagXaml.Contains("TechAccentFg", StringComparison.Ordinal)
+            && !diagCs.Contains("TechAccentFg", StringComparison.Ordinal)
+            && diagXaml.Contains("Foreground=\"{StaticResource EmeraldAccent}\"", StringComparison.Ordinal)
+            && diagXaml.Contains("Foreground=\"{StaticResource RailTextDefault}\"", StringComparison.Ordinal)
+            && diagCs.Contains("FindResource(\"EmeraldAccent\")", StringComparison.Ordinal),
+            "DiagnosticsView Faz 2.5G EmeraldAccent + RailTextDefault renk ayrımı veya DiagnosticsValueBrush temizliği eksik.");
+        Assert(diagXaml.Contains("x:Name=\"BadgeTimerDone\"", StringComparison.Ordinal)
+            && diagXaml.Contains("x:Name=\"BadgeMouseDone\"", StringComparison.Ordinal)
+            && diagXaml.Contains("Panel.ZIndex=\"2\"", StringComparison.Ordinal),
+            "DiagnosticsView BadgeTimerDone/BadgeMouseDone Row 2 ölçüm kutusu sol üst yerleşimi eksik.");
+        Assert(UiMotionHelper.RailDropletDetachDelayMs == 24,
+            $"RailDropletDetachDelayMs 24 ms olmalıydı, mevcut: {UiMotionHelper.RailDropletDetachDelayMs}.");
+        Assert(mainXaml.Contains("UseLayoutRounding=\"False\"", StringComparison.Ordinal)
+            && optXaml.Contains("UseLayoutRounding=\"False\"", StringComparison.Ordinal)
+            && diagXaml.Contains("UseLayoutRounding=\"False\"", StringComparison.Ordinal)
+            && maintXaml.Contains("UseLayoutRounding=\"False\"", StringComparison.Ordinal)
+            && mainCs.Contains("SyncActiveMonitorFrameRate(", StringComparison.Ordinal)
+            && mainCs.Contains("EnumDisplaySettingsW(", StringComparison.Ordinal)
+            && mainCs.Contains("if (LogModalOverlay.Visibility == Visibility.Visible)", StringComparison.Ordinal)
+            && !mainCs.Contains("if (index == 4)\r\n            BackupsViewControl.RefreshBackups();", StringComparison.Ordinal)
+            && !mainCs.Contains("if (index == 4)\n            BackupsViewControl.RefreshBackups();", StringComparison.Ordinal)
+            && overviewCs.Contains("_hasRenderedOnce", StringComparison.Ordinal)
+            && optCs.Contains("_hasRenderedOnce", StringComparison.Ordinal)
+            && diagCs.Contains("_hasRenderedOnce", StringComparison.Ordinal)
+            && maintCs.Contains("_hasRenderedOnce", StringComparison.Ordinal),
+            "Faz 2.5G jank korumaları (dinamik Hz, UseLayoutRounding=False, _hasRenderedOnce, AppendLog/Backups temizliği) eksik.");
+
+        // 3. Sol Rail 1B: 17x17 Viewbox ikon yuvaları (28 px kolon), 22 px damla ve Yedek Klasörü kısayolu
+        Assert(mainXaml.Contains("x:Name=\"RailActiveIndicator\"\r\n                                Width=\"3\"\r\n                                Height=\"22\"", StringComparison.Ordinal)
+               || mainXaml.Contains("x:Name=\"RailActiveIndicator\"\n                                Width=\"3\"\n                                Height=\"22\"", StringComparison.Ordinal),
+            "RailActiveIndicator Height='22' bulunamadı.");
+        Assert(mainXaml.Contains("<ColumnDefinition Width=\"28\"/>", StringComparison.Ordinal)
+            && mainXaml.Contains("Width=\"17\" Height=\"17\"", StringComparison.Ordinal)
+            && mainXaml.Contains("x:Name=\"BtnOpenBackupFolder\"", StringComparison.Ordinal)
+            && mainCs.Contains("private void BtnOpenBackupFolder_Click(", StringComparison.Ordinal)
+            && mainCs.Contains("_session.BackupManager.BackupsDirectory", StringComparison.Ordinal),
+            "Sol rail 1B (28 px kolon, 17x17 Viewbox ikon, BtnOpenBackupFolder) eksik.");
+
+        // 4. OverviewView 2B: 1 veya 2 öncelikli eylemde sakin alt durum notu
+        Assert(overviewXaml.Contains("x:Name=\"BorderOtherFindingsClean\"", StringComparison.Ordinal)
+            && overviewXaml.Contains("OverviewNoOtherWarnings", StringComparison.Ordinal)
+            && overviewCs.Contains("actions.Count is 1 or 2", StringComparison.Ordinal),
+            "OverviewView 2B (BorderOtherFindingsClean / 1 veya 2 eylem kuralı) eksik.");
+
+        // 5. Tüm 6 tarama/yenile butonunda ortak ScanButtonFeedbackController + sabit MinWidth + StrokeDashOffset="10"
+        Assert(overviewXaml.Contains("MinWidth=\"134\"", StringComparison.Ordinal) && overviewCs.Contains("new ScanButtonFeedbackController(", StringComparison.Ordinal),
+            "OverviewView BtnRescan standart kontrolü başarısız.");
+        Assert(optXaml.Contains("MinWidth=\"130\"", StringComparison.Ordinal)
+            && optXaml.Contains("PathScanGamesCheck", StringComparison.Ordinal)
+            && optCs.Contains("_scanGamesController", StringComparison.Ordinal),
+            "OptimizationsView BtnScanGames standart kontrolü başarısız.");
+        Assert(diagXaml.Contains("MinWidth=\"198\"", StringComparison.Ordinal)
+            && diagXaml.Contains("PathScanEventCheck", StringComparison.Ordinal)
+            && diagXaml.Contains("MinWidth=\"122\"", StringComparison.Ordinal)
+            && diagXaml.Contains("PathRefreshMsiCheck", StringComparison.Ordinal)
+            && diagCs.Contains("_scanEventController", StringComparison.Ordinal)
+            && diagCs.Contains("_refreshMsiController", StringComparison.Ordinal),
+            "DiagnosticsView BtnScanEventDriver / BtnRefreshMsi standart kontrolü başarısız.");
+        Assert(maintXaml.Contains("MinWidth=\"122\"", StringComparison.Ordinal)
+            && maintXaml.Contains("PathRefreshStartupCheck", StringComparison.Ordinal)
+            && maintXaml.Contains("MinWidth=\"144\"", StringComparison.Ordinal)
+            && maintXaml.Contains("PathScanTempCheck", StringComparison.Ordinal)
+            && maintCs.Contains("_refreshStartupController", StringComparison.Ordinal)
+            && maintCs.Contains("_scanTempController", StringComparison.Ordinal),
+            "MaintenanceView BtnRefreshStartup / BtnScanTempCategories standart kontrolü başarısız.");
     }
 
     private static void TestCiLiveIsolatedHkcuBackupRestore()

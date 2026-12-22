@@ -4,12 +4,10 @@
              xmlns:svc="clr-namespace:TrueTick.Services">
     <UserControl.Resources>
         <DataTemplate x:Key="OptModuleRowTemplate">
-            <Border Background="{StaticResource BgSurface}"
+            <Border Style="{StaticResource HoverableRowBorderStyle}"
+                    Background="{StaticResource CardSurfaceOptimizationsBrush}"
                     BorderBrush="{Binding CardBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
                     Opacity="{Binding CardOpacity}"
-                    ClipToBounds="True"
                     Margin="0,0,0,6">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -101,6 +99,11 @@
                                         Visibility="{Binding OptimalControlsVisibility}"
                                         VerticalAlignment="Center"
                                         Margin="0,0,6,0">
+                                <Viewbox Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,5,0">
+                                    <Canvas Width="12" Height="12">
+                                        <Path x:Name="PathRowAppliedCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}"/>
+                                    </Canvas>
+                                </Viewbox>
                                 <TextBlock Text="{Binding OptimalStatusText}"
                                            FontSize="11.5"
                                            FontWeight="SemiBold"
@@ -135,7 +138,7 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid MaxWidth="1220" HorizontalAlignment="Stretch">
+    <Grid HorizontalAlignment="Stretch">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -166,7 +169,12 @@
                         Style="{StaticResource AccentButtonStyle}"
                         Click="BtnApplyRecommended_Click">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock x:Name="TxtApplyRecIcon" Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Viewbox x:Name="ViewboxApplyRecCheck" Width="12" Height="12" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <Canvas Width="12" Height="12">
+                                <Path x:Name="PathApplyRecCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}" Stroke="{StaticResource AccentFgBrush}"/>
+                            </Canvas>
+                        </Viewbox>
                         <TextBlock x:Name="TxtApplyRecLabel" Text="{Binding [ApplyRecommendedButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
@@ -186,24 +194,33 @@
                         Margin="0,0,6,0"
                         Click="BtnAddManualGame_Click"/>
                 <Button x:Name="BtnScanGames"
+                        MinWidth="130"
                         Style="{StaticResource StandardButtonStyle}"
                         FontSize="11.5"
                         Click="BtnScanGames_Click">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <Grid Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock x:Name="TxtScanGamesIcon" Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Viewbox x:Name="ViewboxScanGamesCheck" Width="12" Height="12" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Canvas Width="12" Height="12">
+                                    <Path x:Name="PathScanGamesCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}" StrokeDashOffset="10"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Grid>
                         <TextBlock x:Name="TxtScanGamesLabel" Text="{Binding [GameLibraryScanButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
             </StackPanel>
 
             <TextBlock Text="{Binding [TabOptimizations], Source={x:Static svc:Loc.Current}}"
+                       FontFamily="{StaticResource DisplayFont}"
                        FontSize="20"
                        FontWeight="SemiBold"
                        Foreground="{StaticResource TextPrimary}"
                        VerticalAlignment="Center"/>
         </DockPanel>
 
-        <!-- 3 Segmentli Nötr Kontrol Çubuğu (Temel Ayarlar | İsteğe Bağlı | Oyun Bazlı DirectX) -->
+        <!-- 3 Segmentli Kayan Hap Kontrol Çubuğu (240 ms) -->
         <Border Grid.Row="1"
                 Background="{StaticResource BgRail}"
                 BorderBrush="{StaticResource BorderSubtle}"
@@ -212,32 +229,50 @@
                 Padding="3"
                 HorizontalAlignment="Left"
                 Margin="0,0,0,8">
-            <StackPanel Orientation="Horizontal">
-                <Button x:Name="BtnTierRecommended"
-                        Content="{Binding [TierRecommendedLabel], Source={x:Static svc:Loc.Current}}"
-                        Style="{StaticResource SegmentButtonStyle}"
-                        Click="BtnTierRecommended_Click"/>
-                <Button x:Name="BtnTierOptional"
-                        Content="{Binding [TierOptionalLabel], Source={x:Static svc:Loc.Current}}"
-                        Style="{StaticResource SegmentButtonStyle}"
-                        Margin="2,0,0,0"
-                        Click="BtnTierOptional_Click"/>
-                <Button x:Name="BtnTierDirectX"
-                        Content="{Binding [TierDirectXLabel], Source={x:Static svc:Loc.Current}}"
-                        Style="{StaticResource SegmentButtonStyle}"
-                        Margin="2,0,0,0"
-                        Click="BtnTierDirectX_Click"/>
-            </StackPanel>
+            <Grid x:Name="OptSegmentGrid" SizeChanged="OptSegmentGrid_SizeChanged">
+                <Border x:Name="OptSegmentPill"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Stretch"
+                        Background="{StaticResource BgSegmentActive}"
+                        BorderBrush="{StaticResource BorderStrong}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        UseLayoutRounding="False"
+                        SnapsToDevicePixels="False"
+                        IsHitTestVisible="False"/>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="BtnTierRecommended"
+                            Content="{Binding [TierRecommendedLabel], Source={x:Static svc:Loc.Current}}"
+                            Style="{StaticResource SegmentButtonStyle}"
+                            Click="BtnTierRecommended_Click"/>
+                    <Button x:Name="BtnTierOptional"
+                            Content="{Binding [TierOptionalLabel], Source={x:Static svc:Loc.Current}}"
+                            Style="{StaticResource SegmentButtonStyle}"
+                            Margin="2,0,0,0"
+                            Click="BtnTierOptional_Click"/>
+                    <Button x:Name="BtnTierDirectX"
+                            Content="{Binding [TierDirectXLabel], Source={x:Static svc:Loc.Current}}"
+                            Style="{StaticResource SegmentButtonStyle}"
+                            Margin="2,0,0,0"
+                            Click="BtnTierDirectX_Click"/>
+                </StackPanel>
+            </Grid>
         </Border>
 
-        <!-- Tek Satırlık Sade Rehberlik Metni -->
-        <TextBlock x:Name="TxtTierGuidance"
-                   Grid.Row="2"
-                   Text=""
-                   FontSize="11.5"
-                   Foreground="{StaticResource TextSecondary}"
-                   TextTrimming="CharacterEllipsis"
-                   Margin="2,0,0,8"/>
+        <!-- Mor Çapraz Çift Işıklı Üst Rehberlik Şeridi -->
+        <Border Grid.Row="2"
+                Background="{StaticResource InfoBoxIndigoBrush}"
+                BorderBrush="{StaticResource BorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="11,6"
+                Margin="0,0,0,8">
+            <TextBlock x:Name="TxtTierGuidance"
+                       Text=""
+                       FontSize="11.5"
+                       Foreground="{StaticResource TextSecondary}"
+                       TextTrimming="CharacterEllipsis"/>
+        </Border>
 
         <!-- SEGMENT 1 & 2: Tek Sütun Sanallaştırılmış Ayar Satırları + Kapalı Akordeon -->
         <Grid x:Name="PanelModulesList" Grid.Row="3" Visibility="Visible">
@@ -348,14 +383,48 @@
 
         <!-- SEGMENT 3: Oyun Bazlı DirectX (3 Bayrak: dGPU, Pencereli Flip, AutoHDR — Sarı .exe Şeridi YOK) -->
         <Grid x:Name="PanelDirectXGames" Grid.Row="3" Visibility="Collapsed">
-            <TextBlock x:Name="TxtGamesEmpty"
-                       Text="{Binding [GameLibraryEmpty], Source={x:Static svc:Loc.Current}}"
-                       FontSize="13"
-                       Foreground="{StaticResource TextMuted}"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"
-                       TextWrapping="Wrap"
-                       Visibility="Visible"/>
+            <Border x:Name="BorderGamesEmpty"
+                    Style="{StaticResource CardBorderStyle}"
+                    Background="{StaticResource CardSurfaceOptimizationsBrush}"
+                    Padding="28,24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MaxWidth="560"
+                    Visibility="Visible">
+                <StackPanel HorizontalAlignment="Center">
+                    <Border Width="40" Height="40" CornerRadius="8" Background="{StaticResource IconWellBg}" BorderBrush="{StaticResource IconWellBorder}" BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,12">
+                        <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="{StaticResource TabBrushOptimizations}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="{Binding [TierDirectXLabel], Source={x:Static svc:Loc.Current}}"
+                               FontFamily="{StaticResource DisplayFont}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimary}"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,6"/>
+                    <TextBlock x:Name="TxtGamesEmpty"
+                               Text="{Binding [GameLibraryEmpty], Source={x:Static svc:Loc.Current}}"
+                               FontSize="13"
+                               Foreground="{StaticResource TextSecondary}"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,14"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Style="{StaticResource AccentButtonStyle}"
+                                Content="{Binding [GameLibraryScanButton], Source={x:Static svc:Loc.Current}}"
+                                FontSize="11.5"
+                                Padding="12,6"
+                                Margin="0,0,8,0"
+                                Click="BtnScanGames_Click"/>
+                        <Button Style="{StaticResource StandardButtonStyle}"
+                                Content="{Binding [GameLibraryAddManualButton], Source={x:Static svc:Loc.Current}}"
+                                FontSize="11.5"
+                                Padding="12,6"
+                                Click="BtnAddManualGame_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <ListBox x:Name="LstInstalledGames"
                      Visibility="Collapsed"
@@ -389,10 +458,9 @@
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Border Background="{StaticResource BgSurface}"
+                        <Border Style="{StaticResource HoverableRowBorderStyle}"
+                                Background="{StaticResource CardSurfaceNeutralBrush}"
                                 BorderBrush="{StaticResource CardBorderGradient}"
-                                BorderThickness="1"
-                                CornerRadius="8"
                                 Padding="14,10"
                                 Margin="0,0,0,6">
                             <Grid>

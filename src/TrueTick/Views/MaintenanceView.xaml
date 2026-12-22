@@ -4,12 +4,10 @@
              xmlns:svc="clr-namespace:TrueTick.Services">
     <UserControl.Resources>
         <DataTemplate x:Key="MaintModuleCardTemplate">
-            <Border Background="{StaticResource BgSurface}"
+            <Border Style="{StaticResource HoverableRowBorderStyle}"
+                    Background="{StaticResource CardSurfaceMaintenanceBrush}"
                     BorderBrush="{Binding CardBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
                     Opacity="{Binding CardOpacity}"
-                    ClipToBounds="True"
                     Margin="0,0,0,6">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -117,6 +115,7 @@
         <!-- Üst Başlık -->
         <StackPanel Grid.Row="0" Margin="0,0,0,10">
             <TextBlock Text="{Binding [MaintenanceTitle], Source={x:Static svc:Loc.Current}}"
+                       FontFamily="{StaticResource DisplayFont}"
                        FontSize="20"
                        FontWeight="SemiBold"
                        Foreground="{StaticResource TextPrimary}"/>
@@ -127,7 +126,7 @@
                        Margin="0,2,0,0"/>
         </StackPanel>
 
-        <!-- 3 Segmentli Nötr Kontrol Çubuğu (Başlangıç | Temizlik ve Onarım | Sistem Sağlığı) -->
+        <!-- 3 Segmentli Kayan Hap Kontrol Çubuğu (240 ms) -->
         <Border Grid.Row="1"
                 Background="{StaticResource BgRail}"
                 BorderBrush="{StaticResource BorderSubtle}"
@@ -136,22 +135,34 @@
                 Padding="3"
                 HorizontalAlignment="Left"
                 Margin="0,0,0,10">
-            <StackPanel Orientation="Horizontal">
-                <Button x:Name="BtnSubTabStartup"
-                        Content="{Binding [MaintenanceSubTabStartup], Source={x:Static svc:Loc.Current}}"
-                        Style="{StaticResource SegmentButtonStyle}"
-                        Click="BtnSubTabStartup_Click"/>
-                <Button x:Name="BtnSubTabCleanup"
-                        Content="{Binding [MaintenanceSubTabCleanupRepair], Source={x:Static svc:Loc.Current}}"
-                        Style="{StaticResource SegmentButtonStyle}"
-                        Margin="2,0,0,0"
-                        Click="BtnSubTabCleanup_Click"/>
-                <Button x:Name="BtnSubTabHealth"
-                        Content="{Binding [MaintenanceSubTabHealth], Source={x:Static svc:Loc.Current}}"
-                        Style="{StaticResource SegmentButtonStyle}"
-                        Margin="2,0,0,0"
-                        Click="BtnSubTabHealth_Click"/>
-            </StackPanel>
+            <Grid x:Name="MaintSegmentGrid" SizeChanged="MaintSegmentGrid_SizeChanged">
+                <Border x:Name="MaintSegmentPill"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Stretch"
+                        Background="{StaticResource BgSegmentActive}"
+                        BorderBrush="{StaticResource BorderStrong}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        UseLayoutRounding="False"
+                        SnapsToDevicePixels="False"
+                        IsHitTestVisible="False"/>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="BtnSubTabStartup"
+                            Content="{Binding [MaintenanceSubTabStartup], Source={x:Static svc:Loc.Current}}"
+                            Style="{StaticResource SegmentButtonStyle}"
+                            Click="BtnSubTabStartup_Click"/>
+                    <Button x:Name="BtnSubTabCleanup"
+                            Content="{Binding [MaintenanceSubTabCleanupRepair], Source={x:Static svc:Loc.Current}}"
+                            Style="{StaticResource SegmentButtonStyle}"
+                            Margin="2,0,0,0"
+                            Click="BtnSubTabCleanup_Click"/>
+                    <Button x:Name="BtnSubTabHealth"
+                            Content="{Binding [MaintenanceSubTabHealth], Source={x:Static svc:Loc.Current}}"
+                            Style="{StaticResource SegmentButtonStyle}"
+                            Margin="2,0,0,0"
+                            Click="BtnSubTabHealth_Click"/>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- ================= SEGMENT 1: BAŞLANGIÇ DENETÇİSİ (SANALLAŞTIRILMIŞ) ================= -->
@@ -162,8 +173,8 @@
                 <ColumnDefinition Width="1*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Sol: StartupApproved Başlangıç Uygulamaları -->
-            <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="12,10">
+            <!-- Sol: StartupApproved Başlangıç Uygulamaları (Sakin Gül Işığı — İç Satırlar Koyu Nötr) -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Background="{StaticResource CardSurfaceMaintenanceBrush}" Padding="12,10">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -172,13 +183,21 @@
 
                     <DockPanel Grid.Row="0" Margin="0,0,0,8">
                         <Button x:Name="BtnRefreshStartup"
+                                MinWidth="122"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource StandardButtonStyle}"
                                 Padding="9,4"
                                 FontSize="11.5"
                                 Click="BtnRefreshStartup_Click">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                <Grid Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,6,0">
+                                    <TextBlock x:Name="TxtRefreshStartupIcon" Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Viewbox x:Name="ViewboxRefreshStartupCheck" Width="12" Height="12" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Canvas Width="12" Height="12">
+                                            <Path x:Name="PathRefreshStartupCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}" StrokeDashOffset="10"/>
+                                        </Canvas>
+                                    </Viewbox>
+                                </Grid>
                                 <TextBlock x:Name="TxtRefreshStartupLabel" Text="{Binding [StartupRefreshButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
@@ -323,8 +342,8 @@
                 </Grid>
             </Border>
 
-            <!-- Sağ: Salt-Okunur Zamanlanmış Görevler -->
-            <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="12,10">
+            <!-- Sağ: Salt-Okunur Zamanlanmış Görevler (Sakin Gül Işığı — İç Satırlar Koyu Nötr) -->
+            <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Background="{StaticResource CardSurfaceMaintenanceBrush}" Padding="12,10">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -442,18 +461,30 @@
         <!-- ================= SEGMENT 2: TEMİZLİK VE ONARIM (5 KATEGORİLİ ŞEFFAF TEMİZLİK + BOZUK AYAR ONARIMI) ================= -->
         <ScrollViewer x:Name="PanelCleanupRepair" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-                <!-- 5 Kategorili On-Demand Geçici Dosya Temizliği -->
-                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                <!-- 5 Kategorili On-Demand Geçici Dosya Temizliği (Sakin Gül Işığı — İç Satırlar Koyu Nötr) -->
+                <Border Style="{StaticResource CardBorderStyle}" Background="{StaticResource CardSurfaceMaintenanceBrush}" Margin="0,0,0,10">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button x:Name="BtnScanTempCategories"
+                                        MinWidth="144"
                                         Style="{StaticResource StandardButtonStyle}"
                                         FontSize="11.5"
                                         Padding="10,4"
                                         Margin="0,0,6,0"
-                                        Content="{Binding [TempCleanupScanButton], Source={x:Static svc:Loc.Current}}"
-                                        Click="BtnScanTempCategories_Click"/>
+                                        Click="BtnScanTempCategories_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Grid Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,6,0">
+                                            <TextBlock x:Name="TxtScanTempIcon" Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Viewbox x:Name="ViewboxScanTempCheck" Width="12" Height="12" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Canvas Width="12" Height="12">
+                                                    <Path x:Name="PathScanTempCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}" StrokeDashOffset="10"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Grid>
+                                        <TextBlock x:Name="TxtScanTempLabel" Text="{Binding [TempCleanupScanButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button x:Name="BtnCleanSelectedTemp"
                                         Style="{StaticResource AccentButtonStyle}"
                                         FontSize="11.5"
@@ -465,26 +496,38 @@
 
                             <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                 <TextBlock Text="{Binding [TempCleanupHeader], Source={x:Static svc:Loc.Current}}"
+                                           FontFamily="{StaticResource DisplayFont}"
                                            FontSize="15"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextPrimary}"/>
-                                <!-- 1 Satır Koruma Şeridi -->
-                                <TextBlock Text="{Binding [TempCleanupProtectionBanner], Source={x:Static svc:Loc.Current}}"
-                                           FontSize="11.5"
-                                           Foreground="{StaticResource EmeraldAccent}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
+
+                        <!-- 1 Satır Çapraz Çift Işıklı Koruma Şeridi -->
+                        <Border Background="{StaticResource InfoBoxEmeraldBrush}"
+                                BorderBrush="{StaticResource AccentSubtleBorder}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,6"
+                                Margin="0,0,0,8">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xEA18;" FontFamily="{StaticResource IconFont}" FontSize="11.5" Foreground="{StaticResource EmeraldAccent}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="{Binding [TempCleanupProtectionBanner], Source={x:Static svc:Loc.Current}}"
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
 
                         <TextBlock x:Name="TxtTempCleanupHint"
                                    Text="{Binding [TempCleanupEmptyHint], Source={x:Static svc:Loc.Current}}"
                                    FontSize="11.5"
                                    Foreground="{StaticResource TextMuted}"
-                                   Margin="0,4,0,2"
+                                   Margin="0,0,0,6"
                                    Visibility="Visible"/>
 
-                        <ItemsControl x:Name="LstTempCategories" Visibility="Collapsed">
+                        <ItemsControl x:Name="LstTempCategories" Visibility="Visible">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="{StaticResource BgSurfaceSubtle}"
@@ -556,9 +599,9 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- 3 Kademe Kartları -->
+            <!-- 3 Kademe Kartları (%20 Gül Saten Geniş Yayılım) -->
             <UniformGrid Grid.Row="0" Columns="3" Margin="0,0,-8,8">
-                <Border Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,8,0">
+                <Border Style="{StaticResource CardBorderStyle}" Background="{StaticResource CardSurfaceMaintenanceBrush}" Padding="12,10" Margin="0,0,8,0">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*"/>
@@ -581,7 +624,7 @@
                     </Grid>
                 </Border>
 
-                <Border Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,8,0">
+                <Border Style="{StaticResource CardBorderStyle}" Background="{StaticResource CardSurfaceMaintenanceBrush}" Padding="12,10" Margin="0,0,8,0">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*"/>
@@ -601,7 +644,7 @@
                     </Grid>
                 </Border>
 
-                <Border x:Name="BorderHealthRepairCard" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,8,0">
+                <Border x:Name="BorderHealthRepairCard" Style="{StaticResource CardBorderStyle}" Background="{StaticResource CardSurfaceMaintenanceBrush}" Padding="12,10" Margin="0,0,8,0">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*"/>
@@ -631,8 +674,8 @@
                 </Border>
             </UniformGrid>
 
-            <!-- 3 Adımlı Görsel Onarım Stepper + İlerleme -->
-            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12,9" Margin="0,0,0,8">
+            <!-- 3 Adımlı Görsel Onarım Stepper + İlerleme (Tek Katman Işık: Nötr Kapsayıcı) -->
+            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Background="{StaticResource CardSurfaceNeutralBrush}" Padding="12,9" Margin="0,0,0,8">
                 <StackPanel>
                     <ItemsControl x:Name="LstHealthStepper" Margin="0,0,0,8">
                         <ItemsControl.ItemsPanel>
@@ -642,7 +685,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{StaticResource BgSurfaceSubtle}"
+                                <Border Background="{Binding CardBackgroundBrush}"
                                         BorderBrush="{Binding IndicatorBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
@@ -671,13 +714,20 @@
                                 Visibility="Collapsed"
                                 IsEnabled="False"
                                 Click="BtnHealthCancelVerify_Click"/>
-                        <TextBlock x:Name="TxtHealthStatusLine"
-                                   Text="{Binding [HealthIdleStatus], Source={x:Static svc:Loc.Current}}"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimary}"
-                                   VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Viewbox x:Name="ViewboxHealthDoneCheck" Width="13" Height="13" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,7,0">
+                                <Canvas Width="12" Height="12">
+                                    <Path x:Name="PathHealthDoneCheck" Style="{StaticResource AnimatedCheckmarkPathStyle}"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock x:Name="TxtHealthStatusLine"
+                                       Text="{Binding [HealthIdleStatus], Source={x:Static svc:Loc.Current}}"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimary}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
                     </DockPanel>
                     <ProgressBar x:Name="PbHealthProgress"
                                  Style="{StaticResource FluentProgressBarStyle}"
@@ -691,11 +741,12 @@
                 </StackPanel>
             </Border>
 
-            <!-- Salt-Okunur CBS.log Dosya Özeti Şeridi -->
+            <!-- Salt-Okunur CBS.log Dosya Özeti Şeridi (Semantik Çapraz Çift Işık) -->
             <Border x:Name="PanelCbsSummary"
                     Grid.Row="2"
                     Visibility="Collapsed"
                     Style="{StaticResource CardBorderStyle}"
+                    Background="{StaticResource InfoBoxEmeraldBrush}"
                     Padding="12,8"
                     Margin="0,0,0,8">
                 <StackPanel>
@@ -708,7 +759,7 @@
             </Border>
 
             <!-- Komut Çıktısı -->
-            <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="10,8">
+            <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Background="{StaticResource CardSurfaceMaintenanceBrush}" Padding="10,8">
                 <TextBox x:Name="TxtHealthOutput"
                          IsReadOnly="True"
                          AcceptsReturn="True"

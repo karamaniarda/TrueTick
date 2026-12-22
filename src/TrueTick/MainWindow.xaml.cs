@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     private const int DWMWCP_ROUND = 2;
     private const int WM_GETMINMAXINFO = 0x0024;
     private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+    private const int CCHDEVICENAME = 32;
+    private const int ENUM_CURRENT_SETTINGS = -1;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT
@@ -58,6 +60,54 @@ public partial class MainWindow : Window
         public uint dwFlags;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MONITORINFOEXW
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = CCHDEVICENAME)]
+        public string szDevice;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DEVMODEW
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmDeviceName;
+        public short dmSpecVersion;
+        public short dmDriverVersion;
+        public short dmSize;
+        public short dmDriverExtra;
+        public int dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public int dmDisplayOrientation;
+        public int dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel;
+        public int dmPelsWidth;
+        public int dmPelsHeight;
+        public int dmDisplayFlags;
+        public int dmDisplayFrequency;
+        public int dmICMMethod;
+        public int dmICMIntent;
+        public int dmMediaType;
+        public int dmDitherType;
+        public int dmReserved1;
+        public int dmReserved2;
+        public int dmPanningWidth;
+        public int dmPanningHeight;
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
@@ -67,7 +117,29 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFO lpmi);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFOEXW lpmi);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplaySettingsW(string lpszDeviceName, int iModeNum, ref DEVMODEW lpDevMode);
+
+    private const double FixedWindowWidth = 1160.0;
+    private const double FixedWindowHeight = 720.0;
+
+    private sealed record RailTabVisualSet(
+        Color AccentColor,
+        Color MutedIconColor,
+        Brush ActiveFill,
+        Brush ActiveBorder,
+        Brush HoverFill,
+        Brush HoverBorder,
+        Brush MutedIconBrush,
+        Brush LitIconBrush);
+
     private readonly AppSession _session;
+    private readonly RailTabVisualSet[] _railTabVisuals;
+    private readonly Brush _railTextActive;
+    private readonly Brush _railTextDefault;
     private readonly DispatcherTimer _toastTimer;
     private readonly DispatcherTimer _recentAppliedTimer;
     private readonly DispatcherTimer _detailCopyResetTimer;
@@ -95,10 +167,14 @@ public partial class MainWindow : Window
     private int _lastPostActionCount;
     private bool _lastPostActionRequiresReboot;
     private int _shellRenderPending;
+    private IntPtr _lastMonitorHandle;
 
     public MainWindow()
     {
         InitializeComponent();
+        _railTextActive = (Brush)FindResource("RailTextActive");
+        _railTextDefault = (Brush)FindResource("RailTextDefault");
+        _railTabVisuals = BuildRailTabVisualCache();
         TxtRailVersionFooter.Text = Strings.RailPortableFooterFormat(AppInfo.ShortDisplayVersion);
         TxtRailVersionFooter.ToolTip = AppInfo.DisplayVersion;
 
@@ -130,6 +206,7 @@ public partial class MainWindow : Window
 
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
+        LocationChanged += (_, _) => SyncActiveMonitorFrameRate(force: false);
         StateChanged += OnWindowStateChanged;
         Closing += OnWindowClosing;
     }
@@ -146,6 +223,7 @@ public partial class MainWindow : Window
         OverviewViewControl.ApplyRecommendedRequested += () =>
             SafeAsync.Run("MainWindow.ApplyRecommended", ApplyRecommendedAsync, OnAsyncError, Dispatcher);
         OverviewViewControl.FindingActionRequested += ExecuteFindingAction;
+        OverviewViewControl.NavigateDiagnosticsRequested += () => SelectTab(2);
 
         OptimizationsViewControl.BindSession(_session);
         OptimizationsViewControl.ApplyModuleRequested += moduleId =>
@@ -247,6 +325,8 @@ public partial class MainWindow : Window
             }
 
             ApplyDpiTextFormatting(VisualTreeHelper.GetDpi(this));
+            ApplyFixedWindowBounds();
+            SyncActiveMonitorFrameRate(force: true);
         }
         catch { }
     }
@@ -255,7 +335,77 @@ public partial class MainWindow : Window
     {
         base.OnDpiChanged(oldDpi, newDpi);
         ApplyDpiTextFormatting(newDpi);
+        ApplyFixedWindowBounds();
+        SyncActiveMonitorFrameRate(force: true);
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionRailIndicatorForTab(_activeTabIndex, animate: false));
+    }
+
+    private void SyncActiveMonitorFrameRate(bool force = false)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero)
+                return;
+
+            IntPtr hMon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            if (hMon == IntPtr.Zero)
+                return;
+            if (!force && hMon == _lastMonitorHandle)
+                return;
+
+            _lastMonitorHandle = hMon;
+            UiMotionHelper.SetActiveMonitorFrameRate(QueryMonitorRefreshRate(hMon));
+        }
+        catch
+        {
+            UiMotionHelper.SetActiveMonitorFrameRate(UiMotionHelper.DesiredFrameRate);
+        }
+    }
+
+    private static int QueryMonitorRefreshRate(IntPtr hMonitor)
+    {
+        var mi = new MONITORINFOEXW { cbSize = Marshal.SizeOf<MONITORINFOEXW>() };
+        if (!GetMonitorInfoW(hMonitor, ref mi) || string.IsNullOrWhiteSpace(mi.szDevice))
+            return UiMotionHelper.DesiredFrameRate;
+
+        var dm = new DEVMODEW { dmSize = (short)Marshal.SizeOf<DEVMODEW>() };
+        if (!EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, ref dm) || dm.dmDisplayFrequency <= 1)
+            return UiMotionHelper.DesiredFrameRate;
+
+        return Math.Clamp(dm.dmDisplayFrequency, UiMotionHelper.MinMonitorFrameRate, UiMotionHelper.MaxMonitorFrameRate);
+    }
+
+    private void ApplyFixedWindowBounds()
+    {
+        var work = SystemParameters.WorkArea;
+        double targetW = FixedWindowWidth;
+        double targetH = FixedWindowHeight;
+        bool clamped = false;
+
+        if (work.Width > 0 && work.Width < FixedWindowWidth)
+        {
+            targetW = Math.Max(800.0, Math.Floor(work.Width - 16.0));
+            clamped = true;
+        }
+        if (work.Height > 0 && work.Height < FixedWindowHeight)
+        {
+            targetH = Math.Max(540.0, Math.Floor(work.Height - 16.0));
+            clamped = true;
+        }
+
+        MinWidth = targetW;
+        MaxWidth = targetW;
+        Width = targetW;
+        MinHeight = targetH;
+        MaxHeight = targetH;
+        Height = targetH;
+
+        if (clamped)
+        {
+            Left = work.Left + Math.Max(0, (work.Width - targetW) / 2.0);
+            Top = work.Top + Math.Max(0, (work.Height - targetH) / 2.0);
+        }
     }
 
     private void ApplyDpiTextFormatting(DpiScale dpi)
@@ -264,21 +414,26 @@ public partial class MainWindow : Window
             ? TextFormattingMode.Display
             : TextFormattingMode.Ideal;
         TextOptions.SetTextFormattingMode(this, mode);
+        TextOptions.SetTextRenderingMode(this, TextRenderingMode.ClearType);
     }
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
-        bool maximized = WindowState == WindowState.Maximized;
-        WindowOuterBorder.BorderThickness = maximized ? new Thickness(7) : new Thickness(1);
-        BtnMaximizeRestore.Content = maximized ? "\uE923" : "\uE922";
-        BtnMaximizeRestore.ToolTip = maximized ? Strings.RestoreDownToolTip : Strings.MaximizeToolTip;
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionRailIndicatorForTab(_activeTabIndex, animate: false));
+        if (WindowState == WindowState.Maximized)
+        {
+            WindowState = WindowState.Normal;
+            return;
+        }
+
+        WindowOuterBorder.BorderThickness = new Thickness(1);
+        if (WindowState == WindowState.Normal)
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionRailIndicatorForTab(_activeTabIndex, animate: false));
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         UpdateRoleIndicator();
-        UpdateLanguageToggleVisuals();
+        UpdateLanguageToggleVisuals(animate: false);
         TxtStatusLogLabel.Text = Strings.RailLogButtonFormat(_logLines.Count);
         TxtRailVersionFooter.Text = Strings.RailPortableFooterFormat(AppInfo.ShortDisplayVersion);
 
@@ -292,14 +447,19 @@ public partial class MainWindow : Window
             ShowToast(Strings.CrossAccountHkcuLockReason, isError: false, isWarning: true);
         }
 
+        // Açılış taraması ve 900 ms vektör LogoIntroOverlay tam paralel çalışır (0 ms yapay bekleme)
         SafeAsync.Run("MainWindow.OnLoaded", () => RunFullRefreshAsync(Strings.LogTriggerStartupScan), OnAsyncError, Dispatcher);
 
         var welcomeState = WelcomeStateService.LoadState();
-        if (WelcomeStateService.ShouldShowWelcome(welcomeState.LastWelcomeVersion, AppInfo.Version))
+        bool showWelcome = WelcomeStateService.ShouldShowWelcome(welcomeState.LastWelcomeVersion, AppInfo.Version);
+        UiMotionHelper.AnimateLogoIntro(LogoIntroOverlay, LogoIntroContent, onCompleted: () =>
         {
-            WelcomeModalOverlay.Visibility = Visibility.Visible;
-            UiMotionHelper.AnimateFadeIn(WelcomeModalOverlay);
-        }
+            if (showWelcome && !Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+            {
+                WelcomeModalOverlay.Visibility = Visibility.Visible;
+                UiMotionHelper.AnimateModalOpen(WelcomeModalOverlay, WelcomeModalCard);
+            }
+        });
     }
 
     private void OnSessionChanged(object? sender, EventArgs e)
@@ -405,17 +565,17 @@ public partial class MainWindow : Window
         });
     }
 
-    private void UpdateLanguageToggleVisuals()
+    private void UpdateLanguageToggleVisuals(bool animate = true)
     {
         bool isEn = LocalizationService.IsEnglish;
-        var activeBg = (Brush)FindResource("BgHover");
-        var activeFg = (Brush)FindResource("TextPrimary");
+        var activeFg = (Brush)FindResource("RailTextActive");
         var inactiveFg = (Brush)FindResource("TextMuted");
 
-        BtnLangTr.Background = isEn ? Brushes.Transparent : activeBg;
         BtnLangTr.Foreground = isEn ? inactiveFg : activeFg;
-        BtnLangEn.Background = isEn ? activeBg : Brushes.Transparent;
         BtnLangEn.Foreground = isEn ? activeFg : inactiveFg;
+
+        double halfWidth = LangToggleGrid.ActualWidth > 0 ? LangToggleGrid.ActualWidth / 2.0 : 31.0;
+        UiMotionHelper.AnimateSlidingPill(LangTogglePill, isEn ? halfWidth : 0.0, targetWidth: 0, animate: animate);
     }
 
     private void SwitchLanguage(AppLanguage language)
@@ -424,7 +584,8 @@ public partial class MainWindow : Window
             return;
 
         LocalizationService.SetLanguage(language, persist: true);
-        UpdateLanguageToggleVisuals();
+        UpdateLanguageToggleVisuals(animate: true);
+        _session.InvalidateScanFreshness();
         _session.RefreshForLanguageChange();
         RenderShellFromSession();
     }
@@ -465,14 +626,101 @@ public partial class MainWindow : Window
         _ => TxtIconBackups
     };
 
-    private Color GetTabAccentColor(int index) => index switch
+    private Color GetTabAccentColor(int index) =>
+        _railTabVisuals[Math.Clamp(index, 0, _railTabVisuals.Length - 1)].AccentColor;
+
+    private RailTabVisualSet[] BuildRailTabVisualCache()
     {
-        0 => (Color)FindResource("TabColorOverview"),
-        1 => (Color)FindResource("TabColorOptimizations"),
-        2 => (Color)FindResource("TabColorDiagnostics"),
-        3 => (Color)FindResource("TabColorMaintenance"),
-        _ => (Color)FindResource("TabColorBackups")
-    };
+        Color railBg = ((SolidColorBrush)FindResource("BgRail")).Color;
+        Color[] accents =
+        {
+            (Color)FindResource("TabColorOverview"),
+            (Color)FindResource("TabColorOptimizations"),
+            (Color)FindResource("TabColorDiagnostics"),
+            (Color)FindResource("TabColorMaintenance"),
+            (Color)FindResource("TabColorBackups")
+        };
+
+        var cache = new RailTabVisualSet[accents.Length];
+        for (int i = 0; i < accents.Length; i++)
+        {
+            Color accent = accents[i];
+            Color muted = BlendColor(accent, railBg, 0.50);
+
+            var activeFill = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0.5),
+                EndPoint = new Point(1, 0.5)
+            };
+            activeFill.GradientStops.Add(new GradientStop(Color.FromArgb(0x2C, accent.R, accent.G, accent.B), 0.0));
+            activeFill.GradientStops.Add(new GradientStop(Color.FromArgb(0x0A, accent.R, accent.G, accent.B), 1.0));
+            activeFill.Freeze();
+
+            var activeBorder = new SolidColorBrush(Color.FromArgb(0x4C, accent.R, accent.G, accent.B));
+            activeBorder.Freeze();
+
+            var hoverFill = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0.5),
+                EndPoint = new Point(1, 0.5)
+            };
+            hoverFill.GradientStops.Add(new GradientStop(Color.FromArgb(0x1D, accent.R, accent.G, accent.B), 0.0));
+            hoverFill.GradientStops.Add(new GradientStop(Color.FromArgb(0x06, accent.R, accent.G, accent.B), 1.0));
+            hoverFill.Freeze();
+
+            var hoverBorder = new SolidColorBrush(Color.FromArgb(0x32, accent.R, accent.G, accent.B));
+            hoverBorder.Freeze();
+
+            var mutedIconBrush = new SolidColorBrush(muted);
+            mutedIconBrush.Freeze();
+
+            var litIconBrush = new SolidColorBrush(accent);
+            litIconBrush.Freeze();
+
+            cache[i] = new RailTabVisualSet(
+                accent,
+                muted,
+                activeFill,
+                activeBorder,
+                hoverFill,
+                hoverBorder,
+                mutedIconBrush,
+                litIconBrush);
+        }
+
+        return cache;
+    }
+
+    private static Color BlendColor(Color fg, Color bg, double fgWeight)
+    {
+        byte r = (byte)Math.Clamp(Math.Round((fg.R * fgWeight) + (bg.R * (1.0 - fgWeight))), 0, 255);
+        byte g = (byte)Math.Clamp(Math.Round((fg.G * fgWeight) + (bg.G * (1.0 - fgWeight))), 0, 255);
+        byte b = (byte)Math.Clamp(Math.Round((fg.B * fgWeight) + (bg.B * (1.0 - fgWeight))), 0, 255);
+        return Color.FromRgb(r, g, b);
+    }
+
+    private void ApplyPassiveRailTabVisual(int index, bool isHovered, bool animateIcon)
+    {
+        var btn = GetRailButton(index);
+        var icon = GetRailIcon(index);
+        var vis = _railTabVisuals[index];
+
+        btn.Background = isHovered ? vis.HoverFill : Brushes.Transparent;
+        btn.BorderBrush = isHovered ? vis.HoverBorder : Brushes.Transparent;
+        btn.Foreground = isHovered ? _railTextActive : _railTextDefault;
+        btn.FontWeight = FontWeights.Medium;
+        UiMotionHelper.AnimateIconForeground(icon, isHovered ? vis.AccentColor : vis.MutedIconColor, animate: animateIcon);
+    }
+
+    private void RailTab_HoverChanged(object sender, MouseEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string tagStr || !int.TryParse(tagStr, out int index))
+            return;
+        if (index < 0 || index >= _railTabVisuals.Length || index == _activeTabIndex)
+            return;
+
+        ApplyPassiveRailTabVisual(index, isHovered: btn.IsMouseOver, animateIcon: true);
+    }
 
     private void PositionRailIndicatorForTab(int index, bool animate)
     {
@@ -487,9 +735,28 @@ public partial class MainWindow : Window
         {
             var pt = btn.TransformToAncestor(RailNavContainer).Transform(new Point(0, 0));
             double targetY = pt.Y + Math.Max(0, (btn.ActualHeight - RailActiveIndicator.Height) / 2.0);
-            UiMotionHelper.AnimateRailIndicator(RailActiveIndicator, targetY, GetTabAccentColor(index), animate: animate);
+            UiMotionHelper.AnimateRailIndicator(
+                RailActiveIndicator,
+                targetY,
+                GetTabAccentColor(index),
+                trail1: RailTrailDroplet1,
+                trail2: RailTrailDroplet2,
+                animate: animate);
         }
         catch { }
+    }
+
+    private void SyncTabTJunctionLines(Color tabColor, bool animate)
+    {
+        Color topStrong = Color.FromArgb(0xD2, tabColor.R, tabColor.G, tabColor.B);
+        Color topMid = Color.FromArgb(0x52, tabColor.R, tabColor.G, tabColor.B);
+        Color railStrong = Color.FromArgb(0xCC, tabColor.R, tabColor.G, tabColor.B);
+        Color railMid = Color.FromArgb(0x48, tabColor.R, tabColor.G, tabColor.B);
+
+        UiMotionHelper.AnimateGradientStopColor(TopSyncStop0, topStrong, UiMotionHelper.TabSyncLineDurationMs, animate);
+        UiMotionHelper.AnimateGradientStopColor(TopSyncStop1, topMid, UiMotionHelper.TabSyncLineDurationMs, animate);
+        UiMotionHelper.AnimateGradientStopColor(RailSyncStop0, railStrong, UiMotionHelper.TabSyncLineDurationMs, animate);
+        UiMotionHelper.AnimateGradientStopColor(RailSyncStop1, railMid, UiMotionHelper.TabSyncLineDurationMs, animate);
     }
 
     private void SelectTab(int index, bool animate = true)
@@ -508,67 +775,59 @@ public partial class MainWindow : Window
         MaintenanceViewControl.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
         BackupsViewControl.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
 
-        var activeRailBg = (Brush)FindResource("BgRailActive");
-        var primaryFg = (Brush)FindResource("TextPrimary");
-        var secondaryFg = (Brush)FindResource("TextSecondary");
-        var inactiveIconColor = (Color)FindResource("RailIconInactiveColor");
+        var activeVis = _railTabVisuals[index];
 
         for (int i = 0; i < 5; i++)
         {
-            bool isActive = i == index;
             var btn = GetRailButton(i);
             var icon = GetRailIcon(i);
-            btn.Background = isActive ? activeRailBg : Brushes.Transparent;
-            btn.Foreground = isActive ? primaryFg : secondaryFg;
-            btn.FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal;
-            UiMotionHelper.AnimateIconForeground(icon, isActive ? GetTabAccentColor(i) : inactiveIconColor, animate: animate && changed);
+            if (i == index)
+            {
+                btn.Background = activeVis.ActiveFill;
+                btn.BorderBrush = activeVis.ActiveBorder;
+                btn.Foreground = _railTextActive;
+                btn.FontWeight = FontWeights.SemiBold;
+                UiMotionHelper.AnimateIconForeground(icon, activeVis.AccentColor, animate: animate && changed);
+            }
+            else
+            {
+                ApplyPassiveRailTabVisual(i, isHovered: btn.IsMouseOver, animateIcon: animate && changed);
+            }
         }
+
+        SyncTabTJunctionLines(activeVis.AccentColor, animate: animate && changed);
+
+        UIElement activeControl = index switch
+        {
+            0 => OverviewViewControl,
+            1 => OptimizationsViewControl,
+            2 => DiagnosticsViewControl,
+            3 => MaintenanceViewControl,
+            _ => BackupsViewControl
+        };
+
+        bool doTabEntrance = changed && animate;
+        if (doTabEntrance && UiMotionHelper.ShouldAnimate())
+            UiMotionHelper.PrepareTabEntrance(activeControl, direction);
+        else if (doTabEntrance)
+            UiMotionHelper.AnimateTabEntrance(activeControl, direction);
 
         int generation = ++_tabAnimationGeneration;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            if (_tabAnimationGeneration == generation && _activeTabIndex == index)
-                PositionRailIndicatorForTab(index, animate: animate && changed);
-        });
+            if (_tabAnimationGeneration != generation || _activeTabIndex != index)
+                return;
 
-        if (changed && animate)
-        {
-            UIElement activeControl = index switch
-            {
-                0 => OverviewViewControl,
-                1 => OptimizationsViewControl,
-                2 => DiagnosticsViewControl,
-                3 => MaintenanceViewControl,
-                _ => BackupsViewControl
-            };
-
-            if (!UiMotionHelper.ShouldAnimate())
-            {
+            PositionRailIndicatorForTab(index, animate: animate && changed);
+            if (doTabEntrance && UiMotionHelper.ShouldAnimate() && activeControl.Visibility == Visibility.Visible)
                 UiMotionHelper.AnimateTabEntrance(activeControl, direction);
-            }
-            else
-            {
-                UiMotionHelper.PrepareTabEntrance(activeControl, direction);
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
-                {
-                    if (_tabAnimationGeneration == generation
-                        && _activeTabIndex == index
-                        && activeControl.Visibility == Visibility.Visible)
-                    {
-                        UiMotionHelper.AnimateTabEntrance(activeControl, direction);
-                    }
-                });
-            }
-        }
+        });
 
         if (index == 2 && !_hasScannedDiagnosticsExtras)
             SafeAsync.Run("MainWindow.DiagExtras", RefreshDiagnosticsStripExtrasAsync, OnAsyncError, Dispatcher);
 
         if (index == 3 && !_hasScannedStartup)
             SafeAsync.Run("MainWindow.InitialStartupScan", () => ScanStartupAuditAsync(showToast: false), OnAsyncError, Dispatcher);
-
-        if (index == 4)
-            BackupsViewControl.RefreshBackups();
     }
 
     private void AppendLog(string message, bool foldConsecutive = false)
@@ -588,8 +847,11 @@ public partial class MainWindow : Window
             _session.AppendSessionLogLine(line);
         }
 
-        TxtLogConsole.Text = string.Join(Environment.NewLine, _logLines);
-        TxtLogConsole.ScrollToEnd();
+        if (LogModalOverlay.Visibility == Visibility.Visible)
+        {
+            TxtLogConsole.Text = string.Join(Environment.NewLine, _logLines);
+            TxtLogConsole.ScrollToEnd();
+        }
         TxtStatusLogLabel.Text = Strings.RailLogButtonFormat(_logLines.Count);
     }
 
@@ -599,6 +861,7 @@ public partial class MainWindow : Window
         TxtToastIcon.Text = isError ? "\uE783" : (isWarning ? "\uE7BA" : "\uE73E");
         TxtToastIcon.Foreground = (Brush)FindResource(isError ? "StatusErrFg" : (isWarning ? "StatusWarnFg" : "StatusOkFg"));
         ToastBorder.Visibility = Visibility.Visible;
+        UiMotionHelper.AnimateSlideUpFadeIn(ToastBorder, 150);
         _toastTimer.Stop();
         _toastTimer.Start();
     }
@@ -630,7 +893,10 @@ public partial class MainWindow : Window
             : Strings.PostActionImmediateFormat(appliedCount);
         TxtPostActionSummary.ToolTip = _session.BuildPostActionToolTip();
         BtnPostActionRestart.Visibility = requiresReboot ? Visibility.Visible : Visibility.Collapsed;
+        bool wasHidden = PanelPostActionBar.Visibility != Visibility.Visible;
         PanelPostActionBar.Visibility = Visibility.Visible;
+        if (wasHidden)
+            UiMotionHelper.AnimateSlideUpFadeIn(PanelPostActionBar, 170);
     }
 
     private void TriggerRecentAppliedFeedback(string? moduleId, bool isBulk)
@@ -679,7 +945,7 @@ public partial class MainWindow : Window
 
         BtnDryRunConfirm.IsEnabled = plan.HasActionableChanges;
         DryRunModalOverlay.Visibility = Visibility.Visible;
-        UiMotionHelper.AnimateFadeIn(DryRunModalOverlay);
+        UiMotionHelper.AnimateModalOpen(DryRunModalOverlay, DryRunModalCard);
 
         return _dryRunTcs.Task;
     }
@@ -723,6 +989,8 @@ public partial class MainWindow : Window
         bool useCachedMaintenanceScan = false)
     {
         _session.SetScanning(true);
+        if (_activeTabIndex >= 0)
+            UiMotionHelper.AnimateScanSweep(WorkspaceScanSweepBar, GetTabAccentColor(_activeTabIndex));
         var sw = Stopwatch.StartNew();
 
         try
@@ -769,7 +1037,10 @@ public partial class MainWindow : Window
             finally
             {
                 if (shouldRefresh)
+                {
                     await RunFullRefreshCoreAsync(refreshTrigger, recomputeSortOrder: false, useCachedMaintenanceScan: true);
+                    _session.InvalidateScanFreshness();
+                }
             }
         }
         finally
@@ -1213,8 +1484,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (succeeded && _session.PendingReboot)
-            ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
+        if (succeeded)
+        {
+            BackupsViewControl.ShowRestoreSuccessFeedback();
+            if (_session.PendingReboot)
+                ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
+        }
     }
 
     private async Task RestoreAllBackupsAsync()
@@ -1252,8 +1527,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (succeeded && _session.PendingReboot)
-            ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
+        if (succeeded)
+        {
+            BackupsViewControl.ShowRestoreSuccessFeedback();
+            if (_session.PendingReboot)
+                ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
+        }
     }
 
     // ---- Detail Modal (+ One-Click Diff Copy) ----
@@ -1331,7 +1610,10 @@ public partial class MainWindow : Window
         BtnDetailRevert.IsEnabled = !anyBusy && !m.IsHkcuLocked && isApplicable && (
             m.Tier == ModuleTier.Maintenance ? m.HasBackup : (m.State == ModuleState.Optimal || m.HasBackup));
 
+        bool detailWasHidden = DetailModalOverlay.Visibility != Visibility.Visible;
         DetailModalOverlay.Visibility = Visibility.Visible;
+        if (detailWasHidden)
+            UiMotionHelper.AnimateModalOpen(DetailModalOverlay, DetailModalCard);
     }
 
     private void BtnDetailCopyDiff_Click(object sender, RoutedEventArgs e)
@@ -2266,6 +2548,7 @@ public partial class MainWindow : Window
                 File.WriteAllText(targetPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             });
 
+            OverviewViewControl.ShowExportSuccessFeedback();
             AppendLog(Strings.LogReportSavedFormat(Path.GetFileName(targetPath)));
             ShowToast(Strings.ReportSavedToastFormat(Path.GetFileName(targetPath)));
         }
@@ -2278,9 +2561,6 @@ public partial class MainWindow : Window
     // ---- Shell Event Handlers ----
 
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-
-    private void BtnMaximizeRestore_Click(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
 
@@ -2318,18 +2598,39 @@ public partial class MainWindow : Window
 
     private void BtnToggleLogOverlay_Click(object sender, RoutedEventArgs e)
     {
-        LogModalOverlay.Visibility = LogModalOverlay.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        if (LogModalOverlay.Visibility == Visibility.Visible)
+        bool opening = LogModalOverlay.Visibility != Visibility.Visible;
+        LogModalOverlay.Visibility = opening ? Visibility.Visible : Visibility.Collapsed;
+        if (opening)
+        {
+            TxtLogConsole.Text = string.Join(Environment.NewLine, _logLines);
             TxtLogConsole.ScrollToEnd();
+            UiMotionHelper.AnimateModalOpen(LogModalOverlay, LogModalCard);
+        }
     }
 
     private void BtnCloseLogModal_Click(object sender, RoutedEventArgs e) => LogModalOverlay.Visibility = Visibility.Collapsed;
     private void LogModalBackdrop_MouseDown(object sender, MouseButtonEventArgs e) => LogModalOverlay.Visibility = Visibility.Collapsed;
 
+    private void BtnOpenBackupFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string dir = _session.BackupManager.BackupsDirectory;
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
+            AppendLog(Strings.LogBackupFolderOpenedFormat(dir));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(Strings.BackupFolderOpenFailedToastFormat(ex.Message), isError: true);
+        }
+    }
+
     private void BtnShowProofLink_Click(object sender, RoutedEventArgs e)
     {
         PopulateProofModal();
         ProofModalOverlay.Visibility = Visibility.Visible;
+        UiMotionHelper.AnimateModalOpen(ProofModalOverlay, ProofModalCard);
     }
     private void BtnCloseProofModal_Click(object sender, RoutedEventArgs e) => ProofModalOverlay.Visibility = Visibility.Collapsed;
     private void ProofModalBackdrop_MouseDown(object sender, MouseButtonEventArgs e) => ProofModalOverlay.Visibility = Visibility.Collapsed;
@@ -2446,6 +2747,7 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             SelectTab(0);
+            OverviewViewControl.MarkManualScanRequested();
             SafeAsync.Run("MainWindow.ShortcutRescan", () => RunFullRefreshAsync(Strings.LogTriggerShortcutScan), OnAsyncError, Dispatcher);
         }
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.D1)
