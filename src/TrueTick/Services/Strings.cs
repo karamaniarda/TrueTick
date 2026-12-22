@@ -46,15 +46,28 @@ public static class Strings
     public static string AppTitle => "TrueTick";
     public static string TabOverview => T("Özet", "Overview");
     public static string TabOptimizations => T("Optimizasyon", "Optimizations");
-    public static string TabGame => T("Oyun", "Game");
+    public static string TabDiagnostics => T("Tanılama", "Diagnostics");
+    public static string TabGame => TabDiagnostics;
     public static string TabMaintenance => T("Bakım", "Maintenance");
     public static string TabBackups => T("Yedekler", "Backups");
 
     public static string TabOverviewToolTip => T("Özet (Ctrl+1)", "Overview (Ctrl+1)");
     public static string TabOptimizationsToolTip => T("Optimizasyon (Ctrl+2)", "Optimizations (Ctrl+2)");
-    public static string TabGameToolTip => T("Oyun (Ctrl+3)", "Game (Ctrl+3)");
+    public static string TabDiagnosticsToolTip => T("Tanılama (Ctrl+3)", "Diagnostics (Ctrl+3)");
+    public static string TabGameToolTip => TabDiagnosticsToolTip;
     public static string TabMaintenanceToolTip => T("Bakım (Ctrl+4)", "Maintenance (Ctrl+4)");
-    public static string TabBackupsToolTip => T("Yedekler & Geri Al (Ctrl+5)", "Backups & Restore (Ctrl+5)");
+    public static string TabBackupsToolTip => T("Yedekler ve Geri Al (Ctrl+5)", "Backups & Restore (Ctrl+5)");
+
+    // Sol Rail Grup Başlıkları ve Alt Bilgi
+    public static string RailGroupPerformance => T("PERFORMANS", "PERFORMANCE");
+    public static string RailGroupSystem => T("SİSTEM", "SYSTEM");
+    public static string RailGroupReports => T("RAPORLAR", "REPORTS");
+    public static string RailSnapshotButton => T("Teknik Özet", "System Snapshot");
+    public static string RailLogButtonFormat(int count) => T($"Günlük ({count})", $"Log ({count})");
+    public static string RailPortableFooterFormat(string shortVersion) => T($"{shortVersion} · Taşınabilir", $"{shortVersion} · Portable");
+    public static string RailPendingRebootShort => T("Yeniden başlatma", "Reboot pending");
+    public static string MaximizeToolTip => T("Ekranı Kapla", "Maximize");
+    public static string RestoreDownToolTip => T("Önceki Boyut", "Restore Down");
 
     public static string LanguageToggleToolTip => T("Arayüz dilini değiştir (TR / EN)", "Switch interface language (TR / EN)");
     public static string AdminBadge => T("Yönetici", "Admin");
@@ -1305,6 +1318,122 @@ public static class Strings
         $"Kapalı ({barMb} MB BAR)",
         $"Disabled ({barMb} MB BAR)");
 
+    // v1.3.0 Faz 2 UI: Dry-Run, Diff Copy, DirectX 3-Flag, Diagnostics, 5-Category Cleanup, Per-Module Revert
+    public static string DetailCopyDiffButton => T("Farkı Kopyala", "Copy Diff");
+    public static string CopiedCheckLabel => T("✓ Kopyalandı", "✓ Copied");
+    public static string OverviewHardwareCardTitle => T("Donanım", "Hardware");
+    public static string OverviewCoreTweaksTitle => T("Temel Ayarlar", "Core Tweaks");
+    public static string OverviewBatteryHealthFormat(int pct, int cycles) => cycles > 0
+        ? T($"Pil Sağlığı: %{pct} ({cycles} döngü)", $"Battery Health: {pct}% ({cycles} cycles)")
+        : T($"Pil Sağlığı: %{pct}", $"Battery Health: {pct}%");
+
+    public static string TierDirectXLabel => T("Oyun Bazlı DirectX", "Per-Game DirectX");
+    public static string TierDirectXGuidance => T(
+        "Her oyun için harici GPU, pencereli Flip modeli ve AutoHDR bayraklarını atomik yedekle yönetir.",
+        "Manage discrete GPU, windowed Flip optimization, and AutoHDR flags per game with atomic backups.");
+    public static string DirectXFlagDgpu => T("Yüksek Perf. GPU", "High-Perf GPU");
+    public static string DirectXFlagFlip => T("Pencereli Flip", "Windowed Flip");
+    public static string DirectXFlagAutoHdr => T("AutoHDR", "AutoHDR");
+    public static string DirectXStateDefault => T("Varsayılan", "Default");
+    public static string DirectXStateOn => T("Açık", "On");
+    public static string DirectXStateOff => T("Kapalı", "Off");
+    public static string DirectXExeConfirmTitle => T("Oyun Ana Dosyası Onayı", "Confirm Game Executable");
+    public static string DirectXExeConfirmBodyFormat(string title, string exeName) => T(
+        $"'{title}' için algılanan ana dosya '{exeName}'. Bu dosyaya DirectX bayrağı yazılsın mı?",
+        $"Detected executable for '{title}' is '{exeName}'. Apply DirectX flag to this executable?");
+
+    // Ortak Dry-Run Fark Önizleme Modalı
+    public static string DryRunDefaultTitle => T("Değişiklik Önizlemesi", "Change Preview");
+    public static string DryRunSubtitle => T(
+        "Henüz hiçbir kayıt veya sistem ayarı değiştirilmedi. Aşağıdaki farkları inceleyip onaylayın.",
+        "No registry keys or system settings have been modified yet. Review the changes below before applying.");
+    public static string DryRunSummaryToApplyFormat(int count) => T($"Uygulanacak: {count}", $"To Apply: {count}");
+    public static string DryRunSummaryAlreadyActiveFormat(int count) => T($"Zaten Aktif: {count}", $"Already Active: {count}");
+    public static string DryRunSummaryNotApplicableFormat(int count) => T($"Bu donanımda gerek yok: {count}", $"Not needed on this PC: {count}");
+    public static string DryRunSummaryLockedFormat(int count) => T($"Kilitli: {count}", $"Locked: {count}");
+    public static string DryRunConfirmApplyButton => T("Onayla ve Uygula", "Confirm & Apply");
+    public static string DryRunNoChangesNotice => T(
+        "Uygulanacak yeni bir değişiklik bulunmuyor; tüm uygun ayarlar zaten aktif.",
+        "No new changes to apply; all eligible settings are already active.");
+
+    // Tanılama Sekmesi (3 Segment — %100 Salt-Okunur, On-Demand)
+    public static string DiagnosticsTitle => T("Tanılama", "Diagnostics");
+    public static string DiagnosticsSubtitle => T(
+        "Salt-okunur ve isteğe bağlı ölçümler — açılışta çalışmaz, kayıt veya sürücü değiştirmez, sıfır ağ çağrısı.",
+        "Read-only, on-demand diagnostics — never runs at startup, modifies no settings, zero network calls.");
+    public static string DiagSubTabLatencyHardware => T("Gecikme ve Donanım", "Latency & Hardware");
+    public static string DiagSubTabEventDriver => T("Olay ve Sürücü", "Events & Drivers");
+    public static string DiagSubTabMsi => T("PCIe MSI Mode", "PCIe MSI Mode");
+
+    public static string DiagTimerJitterTitle => T("Zamanlayıcı Sapması (5 sn)", "Timer Jitter (5s)");
+    public static string DiagTimerJitterDesc => T(
+        "Yüksek çözünürlüklü 1 ms hedef zamanlayıcı uyanma sapmasını (p50 / p95 / p99) ölçer.",
+        "Measures high-resolution 1 ms waitable timer wakeup overshoot (p50 / p95 / p99).");
+    public static string DiagTimerStartButton => T("5 sn Ölçümü Başlat", "Start 5s Test");
+    public static string DiagTimerRunningButton => T("Ölçülüyor...", "Measuring...");
+    public static string DiagTimerIdleHint => T(
+        "Henüz ölçüm yapılmadı. Başlat'a tıklayarak 5 saniyelik zamanlayıcı kararlılığını ölçün.",
+        "No measurement yet. Click Start to measure 5-second timer stability.");
+    public static string DiagTimerProgressFormat(double elapsed, double total, double p50, double p95) => T(
+        $"Ölçülüyor: {FormatDecimal(elapsed, "0.0")} / {FormatDecimal(total, "0")} sn • p50: {FormatDecimal(p50, "0.###")} ms • p95: {FormatDecimal(p95, "0.###")} ms",
+        $"Measuring: {FormatDecimal(elapsed, "0.0")} / {FormatDecimal(total, "0")}s • p50: {FormatDecimal(p50, "0.###")} ms • p95: {FormatDecimal(p95, "0.###")} ms");
+    public static string DiagTimerResultFormat(double p50, double p95, double p99, double max, int samples) => T(
+        $"p50: {FormatDecimal(p50, "0.###")} ms • p95: {FormatDecimal(p95, "0.###")} ms • p99: {FormatDecimal(p99, "0.###")} ms • Maks: {FormatDecimal(max, "0.###")} ms ({samples} örnek)",
+        $"p50: {FormatDecimal(p50, "0.###")} ms • p95: {FormatDecimal(p95, "0.###")} ms • p99: {FormatDecimal(p99, "0.###")} ms • Max: {FormatDecimal(max, "0.###")} ms ({samples} samples)");
+
+    public static string DiagPinBaselineButton => T("Referans Al", "Pin Baseline");
+    public static string DiagClearBaselineButton => T("Referansı Sil", "Clear Baseline");
+    public static string DiagBaselinePinnedFormat(string metric) => T($"Referans: {metric}", $"Baseline: {metric}");
+    public static string DiagDeltaNeutral => T("Fark gürültü eşiği içinde (< 0,05 ms)", "Within noise deadband (< 0.05 ms)");
+    public static string DiagDeltaImprovedFormat(double deltaMs) => T(
+        $"Referansa göre iyileşti ({FormatDecimal(deltaMs, "+0.###;-0.###;0")} ms)",
+        $"Improved vs baseline ({FormatDecimal(deltaMs, "+0.###;-0.###;0")} ms)");
+    public static string DiagDeltaWorseFormat(double deltaMs) => T(
+        $"Referansa göre arttı ({FormatDecimal(deltaMs, "+0.###;-0.###;0")} ms)",
+        $"Higher than baseline ({FormatDecimal(deltaMs, "+0.###;-0.###;0")} ms)");
+
+    public static string DiagEventScanButton => T("30 Günlük Taramayı Başlat", "Scan Last 30 Days");
+    public static string DiagEventScanningButton => T("Taranıyor...", "Scanning...");
+    public static string DiagEventIdleHint => T(
+        "Olay Günlüğü açılışta taranmaz. WHEA, GPU TDR, Kernel-Power 41 ve BugCheck kayıtlarını görmek için taramayı başlatın.",
+        "Event Log is never scanned at startup. Click Scan to inspect WHEA, GPU TDR, Kernel-Power 41, and BugCheck entries.");
+    public static string DiagEventCleanHint => T(
+        "Son 30 günde kritik donanım, GPU sürücü sıfırlaması veya mavi ekran olayı bulunmadı.",
+        "No critical hardware, GPU driver reset, or BSOD events found in the last 30 days.");
+    public static string DiagEventHeader => T("Kritik Sistem Olayları (Son 30 Gün)", "Critical System Events (Last 30 Days)");
+    public static string DiagDriversHeader => T("Aktif Sürücü Yaşı ve Çakışan Yazılımlar", "Active Driver Age & Conflicting Suites");
+    public static string DiagDriverAgeDaysFormat(int days) => T($"{days} gün önce", $"{days} days ago");
+    public static string DiagDriverOldBadge => T("Eski (>180 gün)", "Old (>180d)");
+    public static string DiagMinidumpSummaryFormat(int count, DateTime? latest) => count > 0 && latest.HasValue
+        ? T($"Minidump: {count} dosya (son: {latest.Value:dd.MM.yyyy HH:mm})", $"Minidump: {count} files (latest: {latest.Value:yyyy-MM-dd HH:mm})")
+        : T("Minidump: 0 dosya", "Minidump: 0 files");
+    public static string DiagMinidumpAdminOnly => T("Minidump: Yönetici gerekir", "Minidump: Admin required");
+    public static string DiagConflictingNone => T("Çakışan ses veya OEM kontrol yazılımı algılanmadı.", "No conflicting audio or OEM control suites detected.");
+
+    // Bakım Sekmesi (3 Segment + 5 Kategorili Temizlik + CBS Özeti)
+    public static string MaintenanceSubTabCleanupRepair => T("Temizlik ve Onarım", "Cleanup & Repair");
+    public static string TempCleanupHeader => T("Güvenli Geçici Dosya Temizliği (5 Kategori)", "Safe Temporary File Cleanup (5 Categories)");
+    public static string TempCleanupProtectionBanner => T(
+        "Shader önbellekleri, Prefetch, Windows Update ve aktif kayıt dosyaları korunur.",
+        "Shader caches, Prefetch, Windows Update, and active capture files are protected.");
+    public static string TempCleanupScanButton => T("Kategorileri Tara", "Scan Categories");
+    public static string TempCleanupScanningButton => T("Taranıyor...", "Scanning...");
+    public static string TempCleanupRunButton => T("Seçilenleri Temizle", "Clean Selected");
+    public static string TempCleanupEmptyHint => T(
+        "Temizlik kategorileri açılışta taranmaz. Güncel boyutları görmek için taramayı başlatın.",
+        "Cleanup categories are not scanned at startup. Click Scan to inspect current sizes.");
+    public static string TempCleanupSizeMetaFormat(int files, double mb, bool truncated) => truncated
+        ? T($"{files}+ dosya • ≥ {FormatDecimal(mb, "0.#")} MB", $"{files}+ files • ≥ {FormatDecimal(mb, "0.#")} MB")
+        : T($"{files} dosya • {FormatDecimal(mb, "0.#")} MB", $"{files} files • {FormatDecimal(mb, "0.#")} MB");
+    public static string HealthCbsSummaryHeader => T("CBS.log Dosya Özeti (Salt-Okunur)", "CBS.log File Summary (Read-Only)");
+    public static string HealthCbsSummaryCountsFormat(int repaired, int cannotRepair) => T(
+        $"Onarılan: {repaired} • Onarılamayan: {cannotRepair}",
+        $"Repaired: {repaired} • Unrepaired: {cannotRepair}");
+
+    // Yedekler: Paket İçi Tek Modül Geri Alma
+    public static string BackupsRevertSingleModuleButton => T("Bu Modülü Geri Al", "Revert This Module");
+    public static string BackupsGroupOtherLabel => T("Genel Kayıtlar", "General Entries");
+
     /// <summary>
     /// Birim testlerinin doğrulayacağı temel metin anahtarları sözlüğü.
     /// </summary>
@@ -1313,7 +1442,7 @@ public static class Strings
         [nameof(AppTitle)] = AppTitle,
         [nameof(TabOverview)] = TabOverview,
         [nameof(TabOptimizations)] = TabOptimizations,
-        [nameof(TabGame)] = TabGame,
+        [nameof(TabDiagnostics)] = TabDiagnostics,
         [nameof(TabMaintenance)] = TabMaintenance,
         [nameof(TabBackups)] = TabBackups,
         [nameof(AdminBadge)] = AdminBadge,
@@ -1324,12 +1453,10 @@ public static class Strings
         [nameof(OverviewScanButton)] = OverviewScanButton,
         [nameof(TierRecommendedLabel)] = TierRecommendedLabel,
         [nameof(TierOptionalLabel)] = TierOptionalLabel,
+        [nameof(TierDirectXLabel)] = TierDirectXLabel,
         [nameof(ApplyRecommendedButton)] = ApplyRecommendedButton,
-        [nameof(GameTitle)] = GameTitle,
-        [nameof(GameSubtitle)] = GameSubtitle,
-        [nameof(GameReadinessTitle)] = GameReadinessTitle,
-        [nameof(GameLibraryTitle)] = GameLibraryTitle,
-        [nameof(GameLabTitle)] = GameLabTitle,
+        [nameof(DiagnosticsTitle)] = DiagnosticsTitle,
+        [nameof(DiagnosticsSubtitle)] = DiagnosticsSubtitle,
         [nameof(MaintenanceTitle)] = MaintenanceTitle,
         [nameof(MaintenanceSubtitle)] = MaintenanceSubtitle,
         [nameof(BackupsTitle)] = BackupsTitle,

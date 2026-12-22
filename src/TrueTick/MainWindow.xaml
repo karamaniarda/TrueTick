@@ -6,10 +6,9 @@
         xmlns:views="clr-namespace:TrueTick.Views"
         Title="{Binding [AppTitle], Source={x:Static svc:Loc.Current}}"
         Icon="pack://application:,,,/Assets/truetick.ico"
-        Width="1020" Height="640"
-        MinWidth="1020" MaxWidth="1020"
-        MinHeight="640" MaxHeight="640"
-        ResizeMode="CanMinimize"
+        Width="1160" Height="720"
+        MinWidth="1080" MinHeight="620"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBase}"
         Foreground="{StaticResource TextPrimary}"
@@ -19,42 +18,44 @@
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="52"
-                            ResizeBorderThickness="0"
+        <shell:WindowChrome CaptionHeight="36"
+                            ResizeBorderThickness="6"
                             GlassFrameThickness="0"
                             UseAeroCaptionButtons="False"
                             CornerRadius="8"/>
     </shell:WindowChrome.WindowChrome>
 
-    <!-- Dış Koyu Kenarlık -->
-    <Border BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" Background="{StaticResource BgBase}">
+    <Border x:Name="WindowOuterBorder"
+            BorderBrush="{StaticResource BorderSubtle}"
+            BorderThickness="1"
+            Background="{StaticResource BgBase}">
         <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="52"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="30"/>
-            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="180"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-            <!-- ================= ÜST ÇUBUK (52 px — Sabit Kabuk) ================= -->
-            <Border Grid.Row="0"
-                    Background="{StaticResource BgBar}"
+            <!-- ================= SOL RAIL (180 px — Nötr Grafit #1B1D22) ================= -->
+            <Border Grid.Column="0"
+                    Background="{StaticResource BgRail}"
                     BorderBrush="{StaticResource BorderSubtle}"
-                    BorderThickness="0,0,0,1"
-                    Padding="14,0,10,0">
+                    BorderThickness="0,0,1,0">
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
-                    <!-- Sol: Logo + Sürüm -->
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image Source="pack://application:,,,/Assets/truetick-logo.png"
-                               Width="28"
-                               Height="28"
+                    <!-- Üst Marka: Yalnız Vektör TT Logo + TrueTick (Sürüm metni yok) -->
+                    <StackPanel Grid.Row="0"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="14,14,12,14">
+                        <Image Source="{StaticResource TrueTickLogoImage}"
+                               Width="24"
+                               Height="24"
                                Margin="0,0,9,0"
-                               RenderOptions.BitmapScalingMode="HighQuality"
                                UseLayoutRounding="True"
                                SnapsToDevicePixels="True"
                                VerticalAlignment="Center"/>
@@ -63,60 +64,254 @@
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource TextPrimary}"
                                    VerticalAlignment="Center"/>
-                        <TextBlock x:Name="TxtAppVersion"
+                    </StackPanel>
+
+                    <!-- Tek Dikey Akış + Aday B Tek Kayan Damla (5 Renk) -->
+                    <Grid x:Name="RailNavContainer" Grid.Row="1" Margin="8,0,8,0">
+                        <!-- Aday B Tek Kayan Damla (3x18 px, TranslateY + ScaleY + ColorAnimation) -->
+                        <Border x:Name="RailActiveIndicator"
+                                Width="3"
+                                Height="18"
+                                CornerRadius="1.5"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                Margin="2,0,0,0"
+                                Panel.ZIndex="5"
+                                IsHitTestVisible="False"
+                                Background="{StaticResource TabBrushOverview}"/>
+
+                        <StackPanel>
+                            <!-- Başlıksız Tek Başına Özet -->
+                            <Button x:Name="BtnTabOverview"
+                                    Style="{StaticResource RailNavButtonStyle}"
+                                    ToolTip="{Binding [TabOverviewToolTip], Source={x:Static svc:Loc.Current}}"
+                                    Click="BtnTabOverview_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TxtIconOverview" Grid.Column="0" Text="&#xE80F;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding [TabOverview], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                            </Button>
+
+                            <Border Height="1" Background="{StaticResource BorderSubtle}" Margin="6,8,6,8"/>
+
+                            <!-- Grup 1: PERFORMANS -->
+                            <TextBlock Text="{Binding [RailGroupPerformance], Source={x:Static svc:Loc.Current}}"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextMuted}"
+                                       Margin="10,0,0,4"/>
+
+                            <Button x:Name="BtnTabOptimizations"
+                                    Style="{StaticResource RailNavButtonStyle}"
+                                    ToolTip="{Binding [TabOptimizationsToolTip], Source={x:Static svc:Loc.Current}}"
+                                    Margin="0,0,0,2"
+                                    Click="BtnTabOptimizations_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TxtIconOptimizations" Grid.Column="0" Text="&#xE9E9;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding [TabOptimizations], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <Border x:Name="BadgeOptCount"
+                                            Grid.Column="2"
+                                            Visibility="Collapsed"
+                                            Background="{StaticResource BgSurface}"
+                                            BorderBrush="{StaticResource BorderStrong}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="5,0"
+                                            Margin="4,0,0,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtOptCountBadge" Text="" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
+                                    </Border>
+                                </Grid>
+                            </Button>
+
+                            <Button x:Name="BtnTabDiagnostics"
+                                    Style="{StaticResource RailNavButtonStyle}"
+                                    ToolTip="{Binding [TabDiagnosticsToolTip], Source={x:Static svc:Loc.Current}}"
+                                    Click="BtnTabDiagnostics_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TxtIconDiagnostics" Grid.Column="0" Text="&#xE9D9;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding [TabDiagnostics], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                            </Button>
+
+                            <!-- Grup 2: SİSTEM -->
+                            <TextBlock Text="{Binding [RailGroupSystem], Source={x:Static svc:Loc.Current}}"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextMuted}"
+                                       Margin="10,12,0,4"/>
+
+                            <Button x:Name="BtnTabMaintenance"
+                                    Style="{StaticResource RailNavButtonStyle}"
+                                    ToolTip="{Binding [TabMaintenanceToolTip], Source={x:Static svc:Loc.Current}}"
+                                    Margin="0,0,0,2"
+                                    Click="BtnTabMaintenance_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TxtIconMaintenance" Grid.Column="0" Text="&#xE90F;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding [TabMaintenance], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                            </Button>
+
+                            <Button x:Name="BtnTabBackups"
+                                    Style="{StaticResource RailNavButtonStyle}"
+                                    ToolTip="{Binding [TabBackupsToolTip], Source={x:Static svc:Loc.Current}}"
+                                    Click="BtnTabBackups_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TxtIconBackups" Grid.Column="0" Text="&#xE81C;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding [TabBackups], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <Border x:Name="BadgeBackupCount"
+                                            Grid.Column="2"
+                                            Visibility="Collapsed"
+                                            Background="{StaticResource BgSurface}"
+                                            BorderBrush="{StaticResource BorderStrong}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="5,0"
+                                            Margin="4,0,0,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtBackupCountBadge" Text="" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                    </Border>
+                                </Grid>
+                            </Button>
+
+                            <!-- Grup 3: RAPORLAR -->
+                            <TextBlock Text="{Binding [RailGroupReports], Source={x:Static svc:Loc.Current}}"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextMuted}"
+                                       Margin="10,12,0,4"/>
+
+                            <Button x:Name="BtnShowProofLink"
+                                    Style="{StaticResource RailNavButtonStyle}"
+                                    Margin="0,0,0,2"
+                                    Click="BtnShowProofLink_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="&#xE9F9;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding [RailSnapshotButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                            </Button>
+
+                            <Button x:Name="BtnToggleLogOverlay"
+                                    Style="{StaticResource RailNavButtonStyle}"
+                                    ToolTip="{Binding [StatusLogToolTip], Source={x:Static svc:Loc.Current}}"
+                                    Click="BtnToggleLogOverlay_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="&#xE756;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtStatusLogLabel" Grid.Column="1" Text="{Binding [LogModalTitle], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Alt Bilgi: Koşullu Değişmiş/Yeniden Başlatma Şeridi + Sessiz Sürüm Satırı -->
+                    <StackPanel Grid.Row="2" Margin="10,6,10,12">
+                        <Border x:Name="PanelRailDrift"
+                                Visibility="Collapsed"
+                                Background="{StaticResource StatusWarnBg}"
+                                BorderBrush="{StaticResource StatusWarnBorder}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="8,5"
+                                Margin="0,0,0,6">
+                            <DockPanel>
+                                <Button x:Name="BtnStatusRepairDrift"
+                                        DockPanel.Dock="Right"
+                                        Content="{Binding [StatusRepairDrift], Source={x:Static svc:Loc.Current}}"
+                                        Style="{StaticResource StandardButtonStyle}"
+                                        Padding="7,2"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Foreground="{StaticResource StatusWarnFg}"
+                                        Click="BtnRepairDrift_Click"/>
+                                <TextBlock x:Name="TxtStatusDriftLabel"
+                                           Text="{Binding [StatusDriftDefault], Source={x:Static svc:Loc.Current}}"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource StatusWarnFg}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,4,0"/>
+                            </DockPanel>
+                        </Border>
+
+                        <Border x:Name="PanelRailReboot"
+                                Visibility="Collapsed"
+                                Background="{StaticResource TechAccentBg}"
+                                BorderBrush="{StaticResource TechAccentBorder}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="8,5"
+                                Margin="0,0,0,6">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="6" Height="6" Fill="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding [RailPendingRebootShort], Source={x:Static svc:Loc.Current}}"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TechAccentFg}"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock x:Name="TxtRailVersionFooter"
                                    Text=""
                                    FontFamily="{StaticResource MonoFont}"
-                                   FontSize="11.5"
+                                   FontSize="10"
                                    Foreground="{StaticResource TextMuted}"
-                                   VerticalAlignment="Center"
                                    Margin="6,2,0,0"/>
                     </StackPanel>
+                </Grid>
+            </Border>
 
-                    <!-- Orta: 5 Yatay Sekme -->
-                    <StackPanel Grid.Column="1"
-                                Orientation="Horizontal"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <Button x:Name="BtnTabOverview"
-                                Content="{Binding [TabOverview], Source={x:Static svc:Loc.Current}}"
-                                ToolTip="{Binding [TabOverviewToolTip], Source={x:Static svc:Loc.Current}}"
-                                Style="{StaticResource TopTabButtonStyle}"
-                                Click="BtnTabOverview_Click"/>
-                        <Button x:Name="BtnTabOptimizations"
-                                Content="{Binding [TabOptimizations], Source={x:Static svc:Loc.Current}}"
-                                ToolTip="{Binding [TabOptimizationsToolTip], Source={x:Static svc:Loc.Current}}"
-                                Style="{StaticResource TopTabButtonStyle}"
-                                Click="BtnTabOptimizations_Click"/>
-                        <Button x:Name="BtnTabGame"
-                                Content="{Binding [TabGame], Source={x:Static svc:Loc.Current}}"
-                                ToolTip="{Binding [TabGameToolTip], Source={x:Static svc:Loc.Current}}"
-                                Style="{StaticResource TopTabButtonStyle}"
-                                Click="BtnTabGame_Click"/>
-                        <Button x:Name="BtnTabMaintenance"
-                                Content="{Binding [TabMaintenance], Source={x:Static svc:Loc.Current}}"
-                                ToolTip="{Binding [TabMaintenanceToolTip], Source={x:Static svc:Loc.Current}}"
-                                Style="{StaticResource TopTabButtonStyle}"
-                                Click="BtnTabMaintenance_Click"/>
-                        <Button x:Name="BtnTabBackups"
-                                Content="{Binding [TabBackups], Source={x:Static svc:Loc.Current}}"
-                                ToolTip="{Binding [TabBackupsToolTip], Source={x:Static svc:Loc.Current}}"
-                                Style="{StaticResource TopTabButtonStyle}"
-                                Click="BtnTabBackups_Click"/>
-                    </StackPanel>
+            <!-- ================= SAĞ ÇALIŞMA ALANI (Çizgisiz 36 px Caption + 5 Sekme) ================= -->
+            <Grid Grid.Column="1" Background="{StaticResource BgBase}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="36"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
 
-                    <!-- Sağ: Dil Seçici (TR | EN) + Yetki Rozeti/Hapı + Pencere Kontrol Düğmeleri -->
-                    <StackPanel Grid.Column="2"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center"
+                <!-- Row 0: Çizgisiz Sağ Üst 36 px Caption Bandı (TR/EN, Yönetici, 0 px Min/Max/Close) -->
+                <Grid Grid.Row="0" Background="Transparent">
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
                                 shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <!-- Kompakt TR | EN Dil Anahtarı -->
                         <Border Background="{StaticResource BgSurface}"
                                 BorderBrush="{StaticResource BorderSubtle}"
                                 BorderThickness="1"
-                                CornerRadius="11"
+                                CornerRadius="6"
                                 Padding="2"
-                                Margin="0,0,8,0"
+                                Margin="0,6,8,0"
                                 VerticalAlignment="Center"
                                 ToolTip="{Binding [LanguageToggleToolTip], Source={x:Static svc:Loc.Current}}">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -131,7 +326,7 @@
                                         Click="BtnLangTr_Click">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
                                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
                                         </ControlTemplate>
@@ -148,7 +343,7 @@
                                         Click="BtnLangEn_Click">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
                                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
                                         </ControlTemplate>
@@ -157,10 +352,12 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Standart Kullanıcı -> Yönetici Aç -->
                         <Button x:Name="BtnTopAdminPill"
                                 Visibility="Collapsed"
                                 Cursor="Hand"
-                                Margin="0,0,10,0"
+                                Margin="0,6,8,0"
+                                VerticalAlignment="Center"
                                 ToolTip="{Binding [AdminElevateToolTip], Source={x:Static svc:Loc.Current}}"
                                 Click="BtnRestartAdmin_Click">
                             <Button.Template>
@@ -169,11 +366,11 @@
                                             Background="{StaticResource StatusWarnBg}"
                                             BorderBrush="{StaticResource StatusWarnBorder}"
                                             BorderThickness="1"
-                                            CornerRadius="12"
-                                            Padding="10,4">
+                                            CornerRadius="6"
+                                            Padding="9,3">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Ellipse Width="6" Height="6" Fill="{StaticResource StatusWarnFg}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                            <TextBlock Text="{Binding [AdminElevateButton], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarnFg}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding [AdminElevateButton], Source={x:Static svc:Loc.Current}}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource StatusWarnFg}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Border>
                                     <ControlTemplate.Triggers>
@@ -185,203 +382,154 @@
                             </Button.Template>
                         </Button>
 
+                        <!-- Yönetici Rozeti -->
                         <Border x:Name="BadgeTopAdmin"
                                 Visibility="Collapsed"
                                 Background="{StaticResource StatusOkBg}"
                                 BorderBrush="{StaticResource AccentSubtleBorder}"
                                 BorderThickness="1"
-                                CornerRadius="12"
-                                Padding="9,4"
-                                Margin="0,0,10,0"
+                                CornerRadius="6"
+                                Padding="8,3"
+                                Margin="0,6,8,0"
                                 VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse Width="6" Height="6" Fill="{StaticResource StatusOkFg}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding [AdminBadge], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [AdminBadge], Source={x:Static svc:Loc.Current}}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
 
+                        <!-- Farklı Yönetici Uyarı Rozeti -->
                         <Border x:Name="BadgeTopCrossAccount"
                                 Visibility="Collapsed"
                                 Background="{StaticResource StatusWarnBg}"
                                 BorderBrush="{StaticResource StatusWarnBorder}"
                                 BorderThickness="1"
-                                CornerRadius="12"
-                                Padding="9,4"
-                                Margin="0,0,10,0"
+                                CornerRadius="6"
+                                Padding="8,3"
+                                Margin="0,6,8,0"
                                 ToolTip="{Binding [CrossAccountHkcuLockReason], Source={x:Static svc:Loc.Current}}"
                                 VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse Width="6" Height="6" Fill="{StaticResource StatusWarnFg}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding [CrossAccountAdminBadge], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarnFg}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [CrossAccountAdminBadge], Source={x:Static svc:Loc.Current}}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource StatusWarnFg}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
 
+                        <!-- 0 px Yerli Win11 Min / Max / Close (46x32) -->
                         <Button Content="&#xE921;"
                                 ToolTip="{Binding [MinimizeToolTip], Source={x:Static svc:Loc.Current}}"
-                                Style="{StaticResource ChromeButtonStyle}"
-                                Margin="0,0,2,0"
+                                Style="{StaticResource WindowCaptionButtonStyle}"
                                 Click="BtnMinimize_Click"/>
+                        <Button x:Name="BtnMaximizeRestore"
+                                Content="&#xE922;"
+                                ToolTip="{Binding [MaximizeToolTip], Source={x:Static svc:Loc.Current}}"
+                                Style="{StaticResource WindowCaptionButtonStyle}"
+                                Click="BtnMaximizeRestore_Click"/>
                         <Button Content="&#xE8BB;"
                                 ToolTip="{Binding [CloseToolTip], Source={x:Static svc:Loc.Current}}"
-                                Style="{StaticResource ChromeCloseButtonStyle}"
+                                Style="{StaticResource WindowCaptionCloseButtonStyle}"
                                 Click="BtnClose_Click"/>
                     </StackPanel>
                 </Grid>
-            </Border>
 
-            <!-- ================= ANA İÇERİK ALANI (5 Sekme UserControl) ================= -->
-            <Grid Grid.Row="1" Margin="18,12,18,8">
-                <views:OverviewView x:Name="OverviewViewControl" Visibility="Visible"/>
-                <views:OptimizationsView x:Name="OptimizationsViewControl" Visibility="Collapsed"/>
-                <views:GameView x:Name="GameViewControl" Visibility="Collapsed"/>
-                <views:MaintenanceView x:Name="MaintenanceViewControl" Visibility="Collapsed"/>
-                <views:BackupsView x:Name="BackupsViewControl" Visibility="Collapsed"/>
+                <!-- Row 1: 5 Sekme İçerik Alanı -->
+                <Grid Grid.Row="1" Margin="20,2,20,14">
+                    <views:OverviewView x:Name="OverviewViewControl" Visibility="Visible"/>
+                    <views:OptimizationsView x:Name="OptimizationsViewControl" Visibility="Collapsed"/>
+                    <views:DiagnosticsView x:Name="DiagnosticsViewControl" Visibility="Collapsed"/>
+                    <views:MaintenanceView x:Name="MaintenanceViewControl" Visibility="Collapsed"/>
+                    <views:BackupsView x:Name="BackupsViewControl" Visibility="Collapsed"/>
 
-                <!-- İşlem Sonrası Özet & Onaylı Yeniden Başlatma Şeridi -->
-                <Border x:Name="PanelPostActionBar"
-                        Visibility="Collapsed"
-                        VerticalAlignment="Bottom"
-                        HorizontalAlignment="Stretch"
-                        Margin="0,0,0,2"
-                        Background="{StaticResource BgBar}"
-                        BorderBrush="{StaticResource AccentSubtleBorder}"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Padding="12,7"
-                        Panel.ZIndex="10">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="BtnPostActionRestart"
-                                    Visibility="Collapsed"
-                                    Content="{Binding [PostActionRestartButton], Source={x:Static svc:Loc.Current}}"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    Padding="10,4"
-                                    FontSize="11.5"
-                                    Margin="0,0,6,0"
-                                    Click="BtnPostActionRestart_Click"/>
-                            <Button Content="&#xE8BB;"
-                                    ToolTip="{Binding [PostActionCloseToolTip], Source={x:Static svc:Loc.Current}}"
-                                    Style="{StaticResource ChromeButtonStyle}"
-                                    Width="26" Height="24"
-                                    Click="BtnClosePostActionBar_Click"/>
-                        </StackPanel>
-                        <Grid VerticalAlignment="Center" Margin="0,0,10,0">
+                    <!-- İşlem Sonrası Özet & Onaylı Yeniden Başlatma Şeridi -->
+                    <Border x:Name="PanelPostActionBar"
+                            Visibility="Collapsed"
+                            VerticalAlignment="Bottom"
+                            HorizontalAlignment="Stretch"
+                            Margin="0,0,0,2"
+                            Background="{StaticResource BgRail}"
+                            BorderBrush="{StaticResource AccentSubtleBorder}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,8"
+                            Panel.ZIndex="10">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BtnPostActionRestart"
+                                        Visibility="Collapsed"
+                                        Content="{Binding [PostActionRestartButton], Source={x:Static svc:Loc.Current}}"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Padding="10,4"
+                                        FontSize="11.5"
+                                        Margin="0,0,6,0"
+                                        Click="BtnPostActionRestart_Click"/>
+                                <Button Content="&#xE8BB;"
+                                        ToolTip="{Binding [PostActionCloseToolTip], Source={x:Static svc:Loc.Current}}"
+                                        Style="{StaticResource ChromeButtonStyle}"
+                                        Width="26" Height="24"
+                                        Click="BtnClosePostActionBar_Click"/>
+                            </StackPanel>
+                            <Grid VerticalAlignment="Center" Margin="0,0,10,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="TxtPostActionIcon"
+                                           Grid.Column="0"
+                                           Text="&#xE73E;"
+                                           FontFamily="{StaticResource IconFont}"
+                                           FontSize="13"
+                                           Foreground="{StaticResource EmeraldAccent}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0"/>
+                                <TextBlock x:Name="TxtPostActionSummary"
+                                           Grid.Column="1"
+                                           Text=""
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Sağ Alt Kompakt Toast Bildirimi -->
+                    <Border x:Name="ToastBorder"
+                            Visibility="Collapsed"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom"
+                            Margin="0,0,4,46"
+                            Background="{StaticResource ToastBg}"
+                            BorderBrush="{StaticResource ToastBorder}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,9"
+                            MaxWidth="440"
+                            Panel.ZIndex="12">
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="TxtPostActionIcon"
-                                       Grid.Column="0"
-                                       Text="&#xE73E;"
-                                       FontFamily="{StaticResource IconFont}"
-                                       FontSize="13"
-                                       Foreground="{StaticResource AccentBrush}"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,0"/>
-                            <TextBlock x:Name="TxtPostActionSummary"
-                                       Grid.Column="1"
-                                       Text=""
-                                       FontSize="13"
-                                       FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextPrimary}"
-                                       VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="TxtToastIcon" Grid.Column="0" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="TxtToastText" Grid.Column="1" Text="" FontSize="13" Foreground="{StaticResource ToastFg}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </Grid>
-                    </DockPanel>
-                </Border>
-
-                <!-- Sağ Alt Kompakt Toast Bildirimi -->
-                <Border x:Name="ToastBorder"
-                        Visibility="Collapsed"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Bottom"
-                        Margin="0,0,4,44"
-                        Background="{StaticResource ToastBg}"
-                        BorderBrush="{StaticResource ToastBorder}"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Padding="12,8"
-                        MaxWidth="420"
-                        Panel.ZIndex="12">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="TxtToastIcon" Grid.Column="0" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource StatusOkFg}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBlock x:Name="TxtToastText" Grid.Column="1" Text="" FontSize="13" Foreground="{StaticResource ToastFg}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                    </Grid>
-                </Border>
+                    </Border>
+                </Grid>
             </Grid>
 
-            <!-- ================= İNCE ALT DURUM ÇUBUĞU (30 px — Sabit Kabuk) ================= -->
-            <Border Grid.Row="2"
-                    Background="{StaticResource BgBar}"
-                    BorderBrush="{StaticResource BorderSubtle}"
-                    BorderThickness="0,1,0,0"
-                    Padding="14,0,10,0">
-                <DockPanel VerticalAlignment="Center">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="BtnShowProofLink"
-                                Visibility="Collapsed"
-                                Content="{Binding [StatusShowProof], Source={x:Static svc:Loc.Current}}"
-                                Foreground="{StaticResource AccentBrush}"
-                                Style="{StaticResource StatusLinkButtonStyle}"
-                                Margin="0,0,6,0"
-                                Click="BtnShowProofLink_Click"/>
-                        <Button x:Name="BtnToggleLogOverlay"
-                                ToolTip="{Binding [StatusLogToolTip], Source={x:Static svc:Loc.Current}}"
-                                Style="{StaticResource StatusLinkButtonStyle}"
-                                Click="BtnToggleLogOverlay_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE756;" FontFamily="{StaticResource IconFont}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtStatusLogLabel" Text="{Binding [LogModalTitle], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock x:Name="TxtStatusSummary"
-                                   Text="{Binding [StatusReady], Source={x:Static svc:Loc.Current}}"
-                                   FontSize="11.5"
-                                   Foreground="{StaticResource TextSecondary}"
-                                   VerticalAlignment="Center"/>
-                        <StackPanel x:Name="PanelStatusDrift"
-                                    Visibility="Collapsed"
-                                    Orientation="Horizontal"
-                                    VerticalAlignment="Center"
-                                    Margin="12,0,0,0">
-                            <Ellipse Width="6" Height="6" Fill="{StaticResource StatusWarnFg}" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                            <TextBlock x:Name="TxtStatusDriftLabel"
-                                       Text="{Binding [StatusDriftDefault], Source={x:Static svc:Loc.Current}}"
-                                       FontSize="11.5"
-                                       FontWeight="SemiBold"
-                                       Foreground="{StaticResource StatusWarnFg}"
-                                       VerticalAlignment="Center"/>
-                            <Button x:Name="BtnStatusRepairDrift"
-                                    Content="{Binding [StatusRepairDrift], Source={x:Static svc:Loc.Current}}"
-                                    Foreground="{StaticResource AccentBrush}"
-                                    FontWeight="SemiBold"
-                                    Style="{StaticResource StatusLinkButtonStyle}"
-                                    Margin="4,0,0,0"
-                                    Click="BtnRepairDrift_Click"/>
-                        </StackPanel>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-
-            <!-- ================= MODAL OVERLAY 1: ⓘ MODÜL DETAY KARTI ================= -->
+            <!-- ================= MODAL 1: ⓘ MODÜL DETAY KARTI (+ TEK TIK FARKI KOPYALA) ================= -->
             <Grid x:Name="DetailModalOverlay"
-                  Grid.Row="0" Grid.RowSpan="3"
+                  Grid.Column="0" Grid.ColumnSpan="2"
                   Visibility="Collapsed"
                   Background="{StaticResource OverlayBackdrop}"
                   MouseLeftButtonDown="DetailModalBackdrop_MouseDown">
-                <Border Width="600"
-                        MaxHeight="520"
+                <Border Width="620"
+                        MaxHeight="540"
                         Background="{StaticResource BgSurface}"
-                        BorderBrush="{StaticResource BorderStrong}"
+                        BorderBrush="{StaticResource CardBorderGradient}"
                         BorderThickness="1"
-                        CornerRadius="10"
+                        CornerRadius="8"
                         Padding="20,16"
                         VerticalAlignment="Center"
                         HorizontalAlignment="Center"
@@ -397,11 +545,10 @@
                             <Button DockPanel.Dock="Right"
                                     Content="&#xE8BB;"
                                     Style="{StaticResource ChromeButtonStyle}"
-                                    Width="28" Height="28"
                                     ToolTip="{Binding [ModalCloseEscToolTip], Source={x:Static svc:Loc.Current}}"
                                     Click="BtnCloseDetailModal_Click"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock x:Name="TxtDetailIcon" Text="&#xE9E9;" FontFamily="{StaticResource IconFont}" FontSize="17" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="TxtDetailIcon" Text="&#xE9E9;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock x:Name="TxtDetailTitle" Text="" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
@@ -428,7 +575,7 @@
                                         Padding="11,9"
                                         Margin="0,0,0,8">
                                     <StackPanel>
-                                        <TextBlock x:Name="TxtDetailGuidanceHeader" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                        <TextBlock x:Name="TxtDetailGuidanceHeader" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource EmeraldAccent}"/>
                                         <TextBlock x:Name="TxtDetailGuidanceBody" Text="" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                     </StackPanel>
                                 </Border>
@@ -444,7 +591,17 @@
                                     <TextBlock x:Name="TxtDetailWarning" Text="" FontSize="11.5" Foreground="{StaticResource StatusWarnFg}" TextWrapping="Wrap"/>
                                 </Border>
 
-                                <TextBlock Text="{Binding [DetailSectionTechnical], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,4"/>
+                                <DockPanel Margin="0,4,0,4">
+                                    <Button x:Name="BtnDetailCopyDiff"
+                                            DockPanel.Dock="Right"
+                                            Content="{Binding [DetailCopyDiffButton], Source={x:Static svc:Loc.Current}}"
+                                            Style="{StaticResource StandardButtonStyle}"
+                                            Padding="8,2"
+                                            FontSize="10"
+                                            Click="BtnDetailCopyDiff_Click"/>
+                                    <TextBlock Text="{Binding [DetailSectionTechnical], Source={x:Static svc:Loc.Current}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                </DockPanel>
+
                                 <TextBox x:Name="TxtDetailEngineeringNote" Style="{StaticResource SelectableTextStyle}" Text="" FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="0,0,0,8"/>
                                 <ItemsControl x:Name="LstDetailDiffRows">
                                     <ItemsControl.ItemTemplate>
@@ -469,7 +626,7 @@
                                                         <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                                             <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding CurrentValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
                                                             <TextBlock Text=" → " FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
-                                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding TargetValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap"/>
+                                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding TargetValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource EmeraldAccent}" TextWrapping="Wrap"/>
                                                         </WrapPanel>
                                                     </Grid>
                                                     <TextBox Grid.Row="1" Style="{StaticResource SelectableTextStyle}" Text="{Binding SourcePath, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0"/>
@@ -510,19 +667,19 @@
                 </Border>
             </Grid>
 
-            <!-- ================= MODAL OVERLAY 2: İŞLEM GÜNLÜĞÜ ================= -->
+            <!-- ================= MODAL 2: İŞLEM GÜNLÜĞÜ ================= -->
             <Grid x:Name="LogModalOverlay"
-                  Grid.Row="0" Grid.RowSpan="3"
+                  Grid.Column="0" Grid.ColumnSpan="2"
                   Visibility="Collapsed"
                   Background="{StaticResource OverlayBackdrop}"
                   MouseLeftButtonDown="LogModalBackdrop_MouseDown">
-                <Border Width="760"
-                        Height="380"
+                <Border Width="780"
+                        Height="400"
                         Background="{StaticResource BgSurface}"
-                        BorderBrush="{StaticResource BorderStrong}"
+                        BorderBrush="{StaticResource CardBorderGradient}"
                         BorderThickness="1"
-                        CornerRadius="10"
-                        Padding="16,14"
+                        CornerRadius="8"
+                        Padding="18,14"
                         VerticalAlignment="Center"
                         HorizontalAlignment="Center"
                         MouseLeftButtonDown="ModalContent_MouseDown">
@@ -534,7 +691,7 @@
                         <DockPanel Grid.Row="0" Margin="0,0,0,10">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button Content="{Binding [LogClearButton], Source={x:Static svc:Loc.Current}}" Style="{StaticResource StandardButtonStyle}" Padding="10,4" FontSize="11.5" Margin="0,0,6,0" Click="BtnClearLog_Click"/>
-                                <Button Content="&#xE8BB;" Style="{StaticResource ChromeButtonStyle}" Width="28" Height="28" Click="BtnCloseLogModal_Click"/>
+                                <Button Content="&#xE8BB;" Style="{StaticResource ChromeButtonStyle}" Click="BtnCloseLogModal_Click"/>
                             </StackPanel>
                             <TextBlock Text="{Binding [LogModalTitle], Source={x:Static svc:Loc.Current}}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                         </DockPanel>
@@ -554,19 +711,19 @@
                 </Border>
             </Grid>
 
-            <!-- ================= MODAL OVERLAY 3: ÖNCESİ -> SONRASI KANIT (DETERMİNİSTİK) ================= -->
+            <!-- ================= MODAL 3: TEKNİK ÖZET & DEĞİŞİKLİK ÖZETİ ================= -->
             <Grid x:Name="ProofModalOverlay"
-                  Grid.Row="0" Grid.RowSpan="3"
+                  Grid.Column="0" Grid.ColumnSpan="2"
                   Visibility="Collapsed"
                   Background="{StaticResource OverlayBackdrop}"
                   MouseLeftButtonDown="ProofModalBackdrop_MouseDown">
-                <Border Width="640"
-                        MaxHeight="480"
+                <Border Width="660"
+                        MaxHeight="500"
                         Background="{StaticResource BgSurface}"
-                        BorderBrush="{StaticResource AccentSubtleBorder}"
+                        BorderBrush="{StaticResource CardBorderGradient}"
                         BorderThickness="1"
-                        CornerRadius="10"
-                        Padding="18,14"
+                        CornerRadius="8"
+                        Padding="18,16"
                         VerticalAlignment="Center"
                         HorizontalAlignment="Center"
                         MouseLeftButtonDown="ModalContent_MouseDown">
@@ -577,9 +734,9 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" Margin="0,0,0,10">
-                            <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource ChromeButtonStyle}" Width="28" Height="28" Click="BtnCloseProofModal_Click"/>
+                            <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource ChromeButtonStyle}" Click="BtnCloseProofModal_Click"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock Text="&#xE9F9;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="{StaticResource TechAccentFg}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <TextBlock x:Name="TxtProofTitle" Text="{Binding [ProofModalDefaultTitle], Source={x:Static svc:Loc.Current}}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                             </StackPanel>
                         </DockPanel>
@@ -589,8 +746,8 @@
                                            FontSize="11.5"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextSecondary}"
-                                           Margin="0,0,0,5"/>
-                                <ItemsControl x:Name="LstDeterministicProof" Margin="0,0,-6,10">
+                                           Margin="0,0,0,6"/>
+                                <ItemsControl x:Name="LstDeterministicProof" Margin="0,0,-6,12">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <UniformGrid Columns="2" VerticalAlignment="Top"/>
@@ -601,9 +758,9 @@
                                             <Border Background="{StaticResource BgSurfaceSubtle}"
                                                     BorderBrush="{StaticResource BorderSubtle}"
                                                     BorderThickness="1"
-                                                    CornerRadius="4"
-                                                    Padding="9,6"
-                                                    Margin="0,0,6,5">
+                                                    CornerRadius="6"
+                                                    Padding="10,7"
+                                                    Margin="0,0,6,6">
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Label}" FontSize="10" Foreground="{StaticResource TextMuted}"/>
                                                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding Value, Mode=OneWay}" ToolTip="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding ValueForeground}" TextWrapping="NoWrap" Margin="0,2,0,0"/>
@@ -617,7 +774,7 @@
                                            FontSize="11.5"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextSecondary}"
-                                           Margin="0,0,0,5"/>
+                                           Margin="0,0,0,6"/>
                                 <TextBlock x:Name="TxtProofNoChanges"
                                            Text="{Binding [ProofNoAppliedChangesYet], Source={x:Static svc:Loc.Current}}"
                                            FontSize="11.5"
@@ -641,26 +798,156 @@
                 </Border>
             </Grid>
 
-            <!-- ================= MODAL OVERLAY 4: İLK AÇILIŞ / SÜRÜM GEÇİŞİ KARŞILAMA ================= -->
+            <!-- ================= MODAL 4: ORTAK DRY-RUN FARK ÖNİZLEME MODALI ================= -->
+            <Grid x:Name="DryRunModalOverlay"
+                  Grid.Column="0" Grid.ColumnSpan="2"
+                  Visibility="Collapsed"
+                  Background="{StaticResource OverlayBackdrop}"
+                  MouseLeftButtonDown="DryRunModalBackdrop_MouseDown">
+                <Border Width="680"
+                        MaxHeight="540"
+                        Background="{StaticResource BgSurface}"
+                        BorderBrush="{StaticResource CardBorderGradient}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="20,16"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
+                        MouseLeftButtonDown="ModalContent_MouseDown">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource ChromeButtonStyle}" Click="BtnCancelDryRun_Click"/>
+                            <StackPanel>
+                                <TextBlock x:Name="TxtDryRunTitle" Text="{Binding [DryRunDefaultTitle], Source={x:Static svc:Loc.Current}}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="{Binding [DryRunSubtitle], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- Özet Dağılım Rozetleri: Uygulanacak / Zaten Aktif / Bu donanımda gerek yok -->
+                        <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
+                            <Border Background="{StaticResource StatusOkBg}" BorderBrush="{StaticResource AccentSubtleBorder}" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,0,6,4">
+                                <TextBlock x:Name="TxtDryRunToApply" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusOkFg}"/>
+                            </Border>
+                            <Border Background="{StaticResource TechAccentBg}" BorderBrush="{StaticResource TechAccentBorder}" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,0,6,4">
+                                <TextBlock x:Name="TxtDryRunAlreadyActive" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TechAccentFg}"/>
+                            </Border>
+                            <Border Background="{StaticResource StatusNeutralBg}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,0,6,4">
+                                <TextBlock x:Name="TxtDryRunNotApplicable" Text="" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                            </Border>
+                            <Border x:Name="BadgeDryRunLocked" Visibility="Collapsed" Background="{StaticResource StatusWarnBg}" BorderBrush="{StaticResource StatusWarnBorder}" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,0,6,4">
+                                <TextBlock x:Name="TxtDryRunLocked" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarnFg}"/>
+                            </Border>
+                        </WrapPanel>
+
+                        <Grid Grid.Row="2">
+                            <TextBlock x:Name="TxtDryRunNoChanges"
+                                       Text="{Binding [DryRunNoChangesNotice], Source={x:Static svc:Loc.Current}}"
+                                       FontSize="13"
+                                       Foreground="{StaticResource TextMuted}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"/>
+
+                            <ListBox x:Name="LstDryRunDiffRows"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.CanContentScroll="True"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel/>
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Margin" Value="0,0,0,4"/>
+                                        <Setter Property="Focusable" Value="False"/>
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <ContentPresenter/>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource BgSurfaceSubtle}"
+                                                BorderBrush="{StaticResource BorderSubtle}"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="10,6">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1*"/>
+                                                        <ColumnDefinition Width="1.2*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding ModuleTitle}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TechAccentFg}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                                    <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                                        <TextBlock Text="{Binding CurrentValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                                                        <TextBlock Text=" → " FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
+                                                        <TextBlock Text="{Binding TargetValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource EmeraldAccent}"/>
+                                                    </WrapPanel>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Label}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                <TextBlock Text="{Binding SourcePath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+
+                        <DockPanel Grid.Row="3" Margin="0,14,0,0">
+                            <Button DockPanel.Dock="Left"
+                                    Content="{Binding [DialogCancelDefault], Source={x:Static svc:Loc.Current}}"
+                                    Style="{StaticResource StandardButtonStyle}"
+                                    Click="BtnCancelDryRun_Click"/>
+                            <Button x:Name="BtnDryRunConfirm"
+                                    DockPanel.Dock="Right"
+                                    Content="{Binding [DryRunConfirmApplyButton], Source={x:Static svc:Loc.Current}}"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Click="BtnConfirmDryRun_Click"/>
+                        </DockPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ================= MODAL 5: İLK AÇILIŞ / SÜRÜM GEÇİŞİ KARŞILAMA ================= -->
             <Grid x:Name="WelcomeModalOverlay"
-                  Grid.Row="0" Grid.RowSpan="3"
+                  Grid.Column="0" Grid.ColumnSpan="2"
                   Visibility="Collapsed"
                   Background="{StaticResource OverlayBackdrop}">
                 <Border Width="540"
                         Background="{StaticResource BgSurface}"
-                        BorderBrush="{StaticResource AccentSubtleBorder}"
+                        BorderBrush="{StaticResource CardBorderGradient}"
                         BorderThickness="1"
-                        CornerRadius="10"
+                        CornerRadius="8"
                         Padding="22,18"
                         VerticalAlignment="Center"
                         HorizontalAlignment="Center">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
-                            <Image Source="pack://application:,,,/Assets/truetick-logo.png"
+                            <Image Source="{StaticResource TrueTickLogoImage}"
                                    Width="26"
                                    Height="26"
-                                   Margin="0,0,10,0"
-                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                                   Margin="0,0,10,0"/>
                             <TextBlock Text="{Binding [WelcomeTitle], Source={x:Static svc:Loc.Current}}"
                                        FontSize="15"
                                        FontWeight="SemiBold"
@@ -686,28 +973,6 @@
                                 Click="BtnWelcomeContinue_Click"/>
                     </StackPanel>
                 </Border>
-            </Grid>
-
-            <!-- ================= AÇILIŞ LOGO GİRİŞ KATMANI (900 ms — Pencere İçi) ================= -->
-            <Grid x:Name="LogoIntroOverlay"
-                  Grid.Row="0" Grid.RowSpan="3"
-                  Visibility="Collapsed"
-                  IsHitTestVisible="False"
-                  Background="{StaticResource BgBase}">
-                <Image x:Name="ImgLogoIntro"
-                       Source="pack://application:,,,/Assets/truetick-logo.png"
-                       Width="72"
-                       Height="72"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"
-                       RenderTransformOrigin="0.5,0.5"
-                       RenderOptions.BitmapScalingMode="HighQuality"
-                       UseLayoutRounding="True"
-                       SnapsToDevicePixels="True">
-                    <Image.RenderTransform>
-                        <ScaleTransform ScaleX="0.9" ScaleY="0.9"/>
-                    </Image.RenderTransform>
-                </Image>
             </Grid>
         </Grid>
     </Border>

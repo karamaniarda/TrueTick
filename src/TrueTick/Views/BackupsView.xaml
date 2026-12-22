@@ -5,8 +5,9 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="240"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="1.05*" MinHeight="150"/>
+            <RowDefinition Height="10"/>
+            <RowDefinition Height="1*" MinHeight="150"/>
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Row="0" Margin="0,0,0,10">
@@ -22,13 +23,13 @@
                         Click="BtnRestoreAll_Click"/>
             </StackPanel>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{Binding [BackupsTitle], Source={x:Static svc:Loc.Current}}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                <TextBox x:Name="TxtBackupsPath" Style="{StaticResource SelectableTextStyle}" Text="{Binding [BackupsDefaultPathLabel], Source={x:Static svc:Loc.Current}, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="NoWrap" Margin="0,1,0,0"/>
+                <TextBlock Text="{Binding [BackupsTitle], Source={x:Static svc:Loc.Current}}" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                <TextBox x:Name="TxtBackupsPath" Style="{StaticResource SelectableTextStyle}" Text="{Binding [BackupsDefaultPathLabel], Source={x:Static svc:Loc.Current}, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="NoWrap" Margin="0,2,0,0"/>
             </StackPanel>
         </DockPanel>
 
-        <!-- Yedek Listesi -->
-        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+        <!-- Üst Bölme: Sanallaştırılmış Yedek Listesi (Seçili satırda 2 px sol şerit) -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="10,8">
             <Grid>
                 <TextBlock x:Name="TxtBackupsEmpty"
                            Text="{Binding [BackupsEmpty], Source={x:Static svc:Loc.Current}}"
@@ -46,7 +47,15 @@
                          SelectionMode="Single"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
                          SelectionChanged="LstBackups_SelectionChanged">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -60,14 +69,22 @@
                                                 Background="{StaticResource BgSurfaceSubtle}"
                                                 BorderBrush="{StaticResource BorderSubtle}"
                                                 BorderThickness="1"
-                                                CornerRadius="5"
-                                                Padding="11,7">
-                                            <ContentPresenter/>
+                                                CornerRadius="6"
+                                                ClipToBounds="True">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="2"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border x:Name="SelectStripe" Grid.Column="0" Background="Transparent"/>
+                                                <ContentPresenter Grid.Column="1" Margin="11,7"/>
+                                            </Grid>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="ItemBd" Property="Background" Value="{StaticResource AccentSubtleBg}"/>
-                                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                <Setter TargetName="ItemBd" Property="Background" Value="{StaticResource BgRailActive}"/>
+                                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="{StaticResource BorderStrong}"/>
+                                                <Setter TargetName="SelectStripe" Property="Background" Value="{StaticResource TabBrushBackups}"/>
                                             </Trigger>
                                             <Trigger Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="ItemBd" Property="Background" Value="{StaticResource BgHover}"/>
@@ -122,8 +139,26 @@
             </Grid>
         </Border>
 
-        <!-- Seçili Yedek Fark Önizlemesi -->
-        <Border x:Name="PanelBackupDiff" Grid.Row="2" Style="{StaticResource CardBorderStyle}" Visibility="Visible">
+        <!-- GridSplitter (36x3 px Tutamak) -->
+        <GridSplitter Grid.Row="2"
+                      Height="10"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Center"
+                      ResizeDirection="Rows"
+                      ShowsPreview="False"
+                      Background="Transparent"
+                      Cursor="SizeNS">
+            <GridSplitter.Template>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Grid Background="Transparent">
+                        <Border Width="36" Height="3" CornerRadius="1.5" Background="{StaticResource BorderStrong}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </ControlTemplate>
+            </GridSplitter.Template>
+        </GridSplitter>
+
+        <!-- Alt Bölme: SourceModuleId Gruplu Fark Önizlemesi + Paket İçi Tek Modül Geri Alma -->
+        <Border x:Name="PanelBackupDiff" Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="12,10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -135,37 +170,90 @@
                            FontSize="13"
                            FontWeight="SemiBold"
                            Foreground="{StaticResource TextSecondary}"
-                           Margin="0,0,0,6"/>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <ItemsControl x:Name="LstBackupDiff">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{StaticResource BgSurfaceSubtle}"
-                                        BorderBrush="{StaticResource BorderSubtle}"
-                                        BorderThickness="1"
-                                        CornerRadius="4"
-                                        Padding="9,5"
-                                        Margin="0,0,0,4">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="1.15*" MinWidth="160"/>
-                                            <ColumnDefinition Width="1.35*" MinWidth="200"/>
-                                            <ColumnDefinition Width="1*" MinWidth="160"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Grid.Column="0" Style="{StaticResource SelectableTextStyle}" Text="{Binding ItemName, Mode=OneWay}" ToolTip="{Binding ItemName}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                        <WrapPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding [BackupsDiffBackupLabel], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
-                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding BackupOriginalValue, Mode=OneWay}" ToolTip="{Binding BackupOriginalValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding [BackupsDiffLiveLabel], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
-                                            <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding CurrentLiveValue, Mode=OneWay}" ToolTip="{Binding CurrentLiveValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
-                                        </WrapPanel>
-                                        <TextBox Grid.Column="2" Style="{StaticResource SelectableTextStyle}" Text="{Binding TargetPath, Mode=OneWay}" ToolTip="{Binding TargetPath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right" TextWrapping="NoWrap"/>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                           Margin="0,0,0,8"/>
+
+                <ListBox x:Name="LstBackupDiffGroups"
+                         Grid.Row="1"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0,0,0,8"/>
+                            <Setter Property="Focusable" Value="False"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter/>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,4">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="{Binding [BackupsRevertSingleModuleButton], Source={x:Static svc:Loc.Current}}"
+                                            Tag="{Binding ModuleId}"
+                                            Visibility="{Binding RevertButtonVisibility}"
+                                            IsEnabled="{Binding CanRevertModule}"
+                                            Style="{StaticResource StandardButtonStyle}"
+                                            Padding="9,3"
+                                            FontSize="10"
+                                            Click="BtnRevertSingleModule_Click"/>
+                                    <TextBlock Text="{Binding GroupTitle}"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource TechAccentFg}"
+                                               VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <ItemsControl ItemsSource="{Binding Rows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource BgSurfaceSubtle}"
+                                                    BorderBrush="{StaticResource BorderSubtle}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="9,5"
+                                                    Margin="0,0,0,4">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.15*" MinWidth="150"/>
+                                                        <ColumnDefinition Width="1.35*" MinWidth="190"/>
+                                                        <ColumnDefinition Width="1*" MinWidth="150"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Grid.Column="0" Style="{StaticResource SelectableTextStyle}" Text="{Binding ItemName, Mode=OneWay}" ToolTip="{Binding ItemName}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                                    <WrapPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding [BackupsDiffBackupLabel], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
+                                                        <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding BackupOriginalValue, Mode=OneWay}" ToolTip="{Binding BackupOriginalValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource EmeraldAccent}" TextWrapping="Wrap"/>
+                                                        <TextBlock Text="{Binding [BackupsDiffLiveLabel], Source={x:Static svc:Loc.Current}}" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
+                                                        <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding CurrentLiveValue, Mode=OneWay}" ToolTip="{Binding CurrentLiveValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
+                                                    </WrapPanel>
+                                                    <TextBox Grid.Column="2" Style="{StaticResource SelectableTextStyle}" Text="{Binding TargetPath, Mode=OneWay}" ToolTip="{Binding TargetPath}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right" TextWrapping="NoWrap"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </Grid>
         </Border>
     </Grid>

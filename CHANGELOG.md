@@ -5,6 +5,32 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-22
+
+### Added
+* **Neutral Graphite Shell, `PerMonitorV2` DPI & `CanResize` (`1160×720`, Min `1080×620`):** Added `app.manifest` (`PerMonitorV2`, `asInvoker`), `WM_GETMINMAXINFO` taskbar-safe maximize bounds, `OnDpiChanged` text formatting (`Display`/`Ideal`), pure XAML vector logo + 9-layer crisp `truetick.ico` (`16..256 px`), `180 px` Left Rail with 5-color sliding liquid pill (`Özet` `#34D399` | `Optimizasyon` `#8F85F8` | `Tanılama` `#F2C94C` | `Bakım` `#DF6482` | `Yedekler` `#5DA9F6`), borderless `36 px` right caption band with native `0 px` `Min/Max/Close`, and 120 fps `ShouldAnimate()`-gated micro-animations with 0% idle GPU.
+* **Shared Dry-Run Diff Preview Modal:** `Apply Recommended`, `Repair Changed Settings`, and `Import Profile` all preview exact `Current -> Target` diffs and breakdown chips (`To Apply / Already Active / Not needed on this PC`) before mutating the system.
+* **Two New Non-Admin Optional Modules (20 → 22):**
+  * `audio_comms_ducking`: Disables Windows call audio attenuation (`HKCU UserDuckingPreference = 3`).
+  * `accessibility_hotkeys_off`: Disables Sticky, Toggle, and Filter Keys hotkey triggers (`Bit 2`) with live `SystemParametersInfoW` sync and a strict `Bit 0` accessibility safety shield.
+* **Dedicated Read-Only `Diagnostics` Tab (Zero Startup Cost, Zero Network):**
+  * 6-metric hardware/audio/HDR strip (`ReBAR`, `HPET`, `SSD TRIM`, Audio Format, `DISPLAYCONFIG` HDR/Bit, `HVCI & BitLocker`).
+  * 5s high-resolution Waitable Timer Jitter (`CreateWaitableTimerExW`, `p50/p95/p99/max`, `48 px` WPF `Polyline` sparkline) and 5s Raw Input mouse polling (`EnsureCapacity(40_000)`), both with in-session Before/After baseline comparison (`0.05 ms` deadband).
+  * Native `wevtapi.dll` on-demand 30-day Windows System Event Log scanner (`WHEA-Logger`, GPU TDR `4101`/`nvlddmkm`/`amdkmdag`, `Kernel-Power 41`, `BugCheck 1001`, optional Admin `Minidump`) + offline active GPU/Network/Audio driver age & conflicting suite summary.
+  * Read-only PCIe MSI Mode table moved from Maintenance into Diagnostics.
+* **Per-Game DirectX 3-Flag Manager & Simplified `.exe` Flow:** Moved into `Optimizations -> Per-Game DirectX` with token-preserving `GpuPreference`, `SwapEffectUpgradeEnable`, and `AutoHDREnable` controls and single-dialog confirmation (removed intrusive yellow `.exe` banner).
+* **5-Category On-Demand Safe Temp Cleanup & `CBS.log` Summary:** Upgraded `safe_temp_cleanup` to 5 transparent on-demand categories (0 ms startup impact; strict `IsValidUserTempRoot` + `ReparsePoint` protection; User Temp, CrashDumps, User+ProgramData WER, Admin System Temp, and default-unchecked Admin Kernel Crash Dumps with BSOD evidence warning) and added 3-step visual stepper + read-only `CBS.log` file summary to System Health.
+* **Per-Module Revert Inside Bundle Backups & `GridSplitter`:** `BackupDiffRow.SourceModuleId` groups bundle previews in `BackupsView` with one-click `Revert This Module`.
+* **CI Live Isolated `HKCU` Test & 117-Test Suite:** Added `--ci-live-hkcu` isolated `HKCU\Software\TrueTick_CI_Test_<guid>` write/verify/backup/restore/cleanup job in `ci-release.yml` and expanded deterministic tests to `117/117 PASS`.
+
+### Changed
+* **100% Zero Network Calls & Removed Legacy Showcase:** Deleted `GameReadinessService`, `OverlayDetector`, `GameView`, `LogoIntroOverlay`, `truetick-logo.png`, Gateway ICMP Ping, and the live timer resolution button.
+* **Natural Bilingual TR/EN Vocabulary & Tone:** Unified all titles, 4-state badges (`Active`/`Available`/`Not Needed`/`Manual` + `Changed`), 2-sentence `ⓘ` impact notes with one-click Diff Copy, and report privacy summaries; moved `CopyReport` / `ExportReport` to `Task.Run` and virtualized heavy lists (`VirtualizingStackPanel` Recycling).
+* **Profile Export Precision:** `ExportProfile` now exports only genuinely `Active` non-maintenance modules.
+
+### Fixed
+* **Field Report Fixes (`L83DC`, `LF435`, `yetkisizadmin`, `DE527`):** OEM vendor privacy allowlist (`L83DC`), OEM suite partial EPP drift calming (`L83DC`), single-iGPU / `< 6 GB` dGPU HAGS skip returning `Not Needed` (`L83DC`), consistent standard-user UAC prompts (`L83DC`), `StartupApproved\StartupFolder` count parity (`LF435`), `nvidia_fvsvc_dgpu_sleep` idle wording and `desktop_core_parking_off` ASPM summary (`LF435`), `win11_ai_widgets_brake` partial ACL calming (`LF435`), USB UPS `BATTERY_IS_SHORT_TERM` IOCTL + laptop battery health readout (`yetkisizadmin`), softened DDR5 `5200/5600` JEDEC info (`yetkisizadmin`), and 100 Mbps Ethernet bottleneck detection (`DE527`).
+
 ## [1.2.4] - 2026-12-15
 
 ### Fixed

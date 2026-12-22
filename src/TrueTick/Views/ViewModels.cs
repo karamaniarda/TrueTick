@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using TrueTick.Services;
+using TrueTick.Services.Modules;
 
 namespace TrueTick.Views;
 
@@ -63,15 +64,12 @@ public sealed record BackupRowView(
     double RowOpacity
 );
 
-public sealed record GameReadinessItemView(
-    string IconGlyph,
-    Brush StatusColor,
-    Brush LeftStripeBrush,
-    string Title,
-    string Detail,
-    string ActionLabel,
-    string ActionKey,
-    Visibility ActionVisibility
+public sealed record BackupDiffGroupView(
+    string ModuleId,
+    string GroupTitle,
+    bool CanRevertModule,
+    Visibility RevertButtonVisibility,
+    IReadOnlyList<BackupDiffRow> Rows
 );
 
 public sealed record InstalledGameCardView(
@@ -79,17 +77,23 @@ public sealed record InstalledGameCardView(
     string Title,
     string StoreLabel,
     string ExeDisplay,
-    bool IsSelected,
-    Brush CardBorderBrush,
-    Brush LeftStripeBrush,
-    Visibility SelectedBadgeVisibility,
-    Visibility SelectButtonVisibility,
-    Visibility ConfirmExePanelVisibility,
-    Visibility HybridGpuPanelVisibility,
-    Visibility GpuAssignButtonVisibility,
-    Visibility GpuAssignedPanelVisibility,
-    bool CanModifyGpu,
-    string GpuLockToolTip,
+    bool HasExe,
+    bool NeedsExeConfirm,
+    bool IsHybridGpu,
+    bool CanModifyDirectX,
+    string DirectXLockToolTip,
+    bool HighPerfGpuActive,
+    string HighPerfGpuLabel,
+    Brush HighPerfGpuBg,
+    Brush HighPerfGpuFg,
+    bool FlipActive,
+    string FlipLabel,
+    Brush FlipBg,
+    Brush FlipFg,
+    int? AutoHdrValue,
+    string AutoHdrLabel,
+    Brush AutoHdrBg,
+    Brush AutoHdrFg,
     Visibility RemoveManualVisibility
 );
 
@@ -125,6 +129,53 @@ public sealed record DeterministicProofRowView(
     Brush ValueForeground
 );
 
+public sealed record SystemEventRowView(
+    string TimestampText,
+    string CategoryBadge,
+    Brush BadgeBg,
+    Brush BadgeFg,
+    string SourceAndId,
+    string Summary
+);
+
+public sealed record DriverAgeRowView(
+    string RoleLabel,
+    string DeviceName,
+    string VersionText,
+    string DateAgeText,
+    Visibility OldBadgeVisibility
+);
+
+public sealed record TempCleanupCategoryRowView(
+    TempCleanupCategoryId Id,
+    string Title,
+    string Description,
+    string SizeMeta,
+    bool IsChecked,
+    bool IsEnabled,
+    string? LockReason,
+    Visibility LockBadgeVisibility,
+    string WarningNote,
+    Visibility WarningVisibility
+);
+
+public sealed record DryRunDiffRowView(
+    string ModuleTitle,
+    string Label,
+    string CurrentValue,
+    string TargetValue,
+    string SourcePath
+);
+
+public sealed record HealthStepperRowView(
+    int StepIndex,
+    string Title,
+    string EstimateLabel,
+    string StateGlyph,
+    Brush IndicatorBrush,
+    Brush TitleForeground
+);
+
 internal static class ViewPresentationHelper
 {
     public static List<ModuleCardView> BuildModuleCardViews(
@@ -156,7 +207,7 @@ internal static class ViewPresentationHelper
         var borderSubtle = resolveBrush("BorderSubtle");
         var borderAccent = resolveBrush("AccentSubtleBorder");
         var borderWarn = resolveBrush("StatusWarnBorder");
-        var accentBrush = resolveBrush("AccentBrush");
+        var emeraldBrush = resolveBrush("EmeraldAccent");
         var manualStripeBrush = resolveBrush("ManualStripeBrush");
         bool anyBusy = session.IsOperationBusy;
 
@@ -184,16 +235,16 @@ internal static class ViewPresentationHelper
             Brush leftStripe = Brushes.Transparent;
             string packageText = string.Empty;
             Visibility packageVis = Visibility.Collapsed;
-            Brush packageBrush = accentBrush;
+            Brush packageBrush = emeraldBrush;
 
             if (m.Tier == ModuleTier.Recommended && m.State == ModuleState.Improvable)
             {
                 if (m.AutoRecommended && !m.IsHkcuLocked)
                 {
-                    leftStripe = accentBrush;
+                    leftStripe = emeraldBrush;
                     packageText = Strings.CardPackage;
                     packageVis = Visibility.Visible;
-                    packageBrush = accentBrush;
+                    packageBrush = emeraldBrush;
                 }
                 else
                 {
@@ -208,7 +259,7 @@ internal static class ViewPresentationHelper
                 leftStripe = manualStripeBrush;
             }
 
-            double cardOpacity = (m.State == ModuleState.Optimal || advice.Kind == ModuleAdviceKind.NotNeeded) ? 0.62 : 1.0;
+            double cardOpacity = (m.State == ModuleState.Optimal || advice.Kind == ModuleAdviceKind.NotNeeded) ? 0.72 : 1.0;
 
             Brush cardBorder = m.State == ModuleState.Optimal
                 ? borderAccent
@@ -252,18 +303,16 @@ internal static class ViewPresentationHelper
 
         if (m.IsHkcuLocked)
         {
-            return (Strings.CrossAccountAdminBadge,
-                Strings.CrossAccountHkcuLockReason,
-                true);
+            return (Strings.CrossAccountAdminBadge, Strings.CrossAccountHkcuLockReason, true);
         }
 
         if (m.State == ModuleState.NotApplicable)
         {
             return en
-                ? ("Not needed on this device",
+                ? ("Not needed on this PC",
                     "Your hardware or driver setup does not need this optimization, so automatic and manual application are disabled.",
                     false)
-                : ("Bu cihazda gerekmez",
+                : ("Bu sistemde gerek yok",
                     "Donanım veya sürücü yapılandırmanız bu ayara ihtiyaç duymadığı için otomatik ve tekil uygulama kapalı tutulur.",
                     false);
         }
@@ -308,7 +357,7 @@ internal static class ViewPresentationHelper
                         ? "Personal impact: Included in the hardware-matched core tweaks package with atomic backup and one-click undo."
                         : "Kişisel ayarlara etkisi: Donanıma uygun temel ayarlar paketine dahildir; atomik yedekle tek tıkla geri alınabilir."
                 };
-                return (en ? "On this device: In Package (Auto-Recommended)" : "Bu cihazda: Pakette (Önerilenlere dahil)", extra, false);
+                return (en ? "On this PC: In Package (Auto-Recommended)" : "Bu sistemde: Pakette (Önerilenlere dahil)", extra, false);
             }
 
             string warnText = m.ConflictWarning ?? string.Empty;
@@ -348,7 +397,7 @@ internal static class ViewPresentationHelper
                     ? "Excluded from the automatic package due to hardware or software compatibility; review the note below before applying manually."
                     : "Donanım veya yazılım uyumluluğu nedeniyle otomatik pakete dahil edilmedi; aşağıdaki uyarıyı dikkate alarak isterseniz tekil uygulayabilirsiniz."
             };
-            return (en ? "On this device: Manual (Not in package)" : "Bu cihazda: Manuel (Pakette değil)", manualReason, true);
+            return (en ? "On this PC: Manual (Not in package)" : "Bu sistemde: Manuel (Pakette değil)", manualReason, true);
         }
 
         if (m.Tier == ModuleTier.Optional)

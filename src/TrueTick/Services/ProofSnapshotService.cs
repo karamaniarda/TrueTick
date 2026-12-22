@@ -23,6 +23,32 @@ public sealed record DisplayColorInfo(
     string DisplayLabel
 );
 
+public sealed record TimerResolutionSnapshot(
+    uint Min100Ns,
+    uint Max100Ns,
+    uint Current100Ns,
+    double MinMs,
+    double MaxMs,
+    double CurrentMs,
+    bool IsSupported,
+    DateTime MeasuredAt = default
+)
+{
+    public static TimerResolutionSnapshot From100Ns(uint min100Ns, uint max100Ns, uint current100Ns, DateTime? measuredAt = null) =>
+        new(
+            Min100Ns: min100Ns,
+            Max100Ns: max100Ns,
+            Current100Ns: current100Ns,
+            MinMs: Math.Round(min100Ns / 10_000.0, 3),
+            MaxMs: Math.Round(max100Ns / 10_000.0, 3),
+            CurrentMs: Math.Round(current100Ns / 10_000.0, 3),
+            IsSupported: true,
+            MeasuredAt: measuredAt ?? DateTime.Now);
+
+    public static TimerResolutionSnapshot Unavailable =>
+        new(0, 0, 0, 0, 0, 0, false, DateTime.Now);
+}
+
 public sealed record DeterministicProofMetric(
     string Key,
     string Label,
@@ -128,6 +154,27 @@ public static class ProofSnapshotService
 
     [DllImport("user32.dll")]
     private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO requestPacket);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryTimerResolution(
+        out uint minimumResolution,
+        out uint maximumResolution,
+        out uint currentResolution);
+
+    public static TimerResolutionSnapshot QueryTimerResolution()
+    {
+        try
+        {
+            int status = NtQueryTimerResolution(out uint minRes, out uint maxRes, out uint curRes);
+            if (status == 0 && curRes > 0)
+                return TimerResolutionSnapshot.From100Ns(minRes, maxRes, curRes);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Debug("ProofSnapshotService.QueryTimerResolution", ex);
+        }
+        return TimerResolutionSnapshot.Unavailable;
+    }
 
     public static DisplayColorInfo EvaluateDisplayColorInfo(bool supported, bool enabled, int bitsPerChannel)
     {

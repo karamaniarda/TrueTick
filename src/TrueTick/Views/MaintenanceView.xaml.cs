@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using TrueTick.Services;
+using TrueTick.Services.Modules;
 
 namespace TrueTick.Views;
 
@@ -9,6 +10,9 @@ public partial class MaintenanceView : UserControl
 {
     private AppSession? _session;
     private int _renderPending;
+    private int _activeSubTab; // 0 = Startup, 1 = Cleanup & Repair, 2 = System Health
+    private readonly HashSet<TempCleanupCategoryId> _selectedTempCategories = new();
+    private bool _tempSelectionsInitialized;
 
     public event Action<string>? ApplyModuleRequested;
     public event Action<string>? RevertModuleRequested;
@@ -16,11 +20,13 @@ public partial class MaintenanceView : UserControl
 
     public event Action? RefreshStartupRequested;
     public event Action<StartupEntry, bool>? ToggleStartupEntryRequested;
+    public event Action? CleanupSegmentSelected;
+    public event Action? ScanTempCategoriesRequested;
+    public event Action<IReadOnlySet<TempCleanupCategoryId>>? CleanSelectedTempRequested;
     public event Action? RunHealthQuickCheckRequested;
     public event Action? RunHealthDeepVerifyRequested;
     public event Action? CancelHealthVerifyRequested;
     public event Action? RunHealthRepairRequested;
-    public event Action? RefreshMsiRequested;
 
     public MaintenanceView()
     {
@@ -40,22 +46,24 @@ public partial class MaintenanceView : UserControl
 
     public void SelectSubTab(int index)
     {
-        PanelStartup.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
-        PanelHealth.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
-        PanelMsi.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
-        PanelTools.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+        _activeSubTab = Math.Clamp(index, 0, 2);
+        PanelStartup.Visibility = _activeSubTab == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PanelCleanupRepair.Visibility = _activeSubTab == 1 ? Visibility.Visible : Visibility.Collapsed;
+        PanelHealth.Visibility = _activeSubTab == 2 ? Visibility.Visible : Visibility.Collapsed;
 
-        ApplySubTabPillStyle(BtnSubTabStartup, index == 0);
-        ApplySubTabPillStyle(BtnSubTabHealth, index == 1);
-        ApplySubTabPillStyle(BtnSubTabMsi, index == 2);
-        ApplySubTabPillStyle(BtnSubTabTools, index == 3);
+        ApplySegmentStyle(BtnSubTabStartup, _activeSubTab == 0);
+        ApplySegmentStyle(BtnSubTabCleanup, _activeSubTab == 1);
+        ApplySegmentStyle(BtnSubTabHealth, _activeSubTab == 2);
+
+        if (_activeSubTab == 1)
+            CleanupSegmentSelected?.Invoke();
     }
 
-    private void ApplySubTabPillStyle(Button btn, bool active)
+    private void ApplySegmentStyle(Button btn, bool active)
     {
-        btn.Background = (Brush)FindResource(active ? "AccentSubtleBg" : "BgSurface");
-        btn.BorderBrush = (Brush)FindResource(active ? "AccentSubtleBorder" : "BorderSubtle");
-        btn.Foreground = (Brush)FindResource(active ? "AccentBrush" : "TextSecondary");
+        btn.Background = (Brush)FindResource(active ? "BgSegmentActive" : "BgRail");
+        btn.BorderBrush = active ? (Brush)FindResource("BorderStrong") : Brushes.Transparent;
+        btn.Foreground = (Brush)FindResource(active ? "TextPrimary" : "TextSecondary");
     }
 
     private void OnSessionChanged(object? sender, EventArgs e)
@@ -79,24 +87,77 @@ public partial class MaintenanceView : UserControl
         if (_session is null)
             return;
 
-        RenderMaintenanceModules();
         RenderStartupSection();
+        RenderCleanupAndRepairSection();
         RenderHealthSection();
-        RenderMsiSection();
     }
 
-    private void RenderMaintenanceModules()
+    private void RenderCleanupAndRepairSection()
     {
         if (_session is null) return;
 
-        var cards = ViewPresentationHelper.BuildModuleCardViews(
+        bool busy = _session.IsOperationBusy;
+        BtnScanTempCategories.IsEnabled = !_session.IsScanningTempCleanup && !busy;
+        BtnScanTempCategories.Content = _session.IsScanningTempCleanup
+            ? Strings.TempCleanupScanningButton
+            : Strings.TempCleanupScanButton;
+
+        var cats = _session.TempCleanupCategories;
+        if (cats.Count == 0)
+        {
+            TxtTempCleanupHint.Visibility = Visibility.Visible;
+            LstTempCategories.Visibility = Visibility.Collapsed;
+            LstTempCategories.ItemsSource = null;
+            BtnCleanSelectedTemp.IsEnabled = false;
+        }
+        else
+        {
+            if (!_tempSelectionsInitialized)
+            {
+                _selectedTempCategories.Clear();
+                foreach (var c in cats)
+                {
+                    if (c.DefaultChecked && !c.IsLockedByPrivilege)
+                        _selectedTempCategories.Add(c.Id);
+                }
+                _tempSelectionsInitialized = true;
+            }
+            else
+            {
+                foreach (var c in cats.Where(c => c.IsLockedByPrivilege))
+                    _selectedTempCategories.Remove(c.Id);
+            }
+
+            var rows = cats.Select(c => new TempCleanupCategoryRowView(
+                Id: c.Id,
+                Title: c.Title,
+                Description: c.Description,
+                SizeMeta: c.IsLockedByPrivilege
+                    ? "—"
+                    : Strings.TempCleanupSizeMetaFormat(c.FileCount, c.TotalMb, c.IsTruncated),
+                IsChecked: !c.IsLockedByPrivilege && _selectedTempCategories.Contains(c.Id),
+                IsEnabled: !c.IsLockedByPrivilege && !busy && !_session.IsScanningTempCleanup,
+                LockReason: c.LockReason,
+                LockBadgeVisibility: c.IsLockedByPrivilege && !string.IsNullOrWhiteSpace(c.LockReason)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed,
+                WarningNote: c.WarningNote ?? string.Empty,
+                WarningVisibility: string.IsNullOrWhiteSpace(c.WarningNote) ? Visibility.Collapsed : Visibility.Visible)).ToList();
+
+            TxtTempCleanupHint.Visibility = Visibility.Collapsed;
+            LstTempCategories.Visibility = Visibility.Visible;
+            LstTempCategories.ItemsSource = rows;
+            BtnCleanSelectedTemp.IsEnabled = !busy && !_session.IsScanningTempCleanup && _selectedTempCategories.Count > 0;
+        }
+
+        // Bozuk Ayar Onarımı (safe_temp_cleanup zaten üstteki 5 kategorili panelde)
+        var maintCards = ViewPresentationHelper.BuildModuleCardViews(
             _session,
             ModuleTier.Maintenance,
-            key => (Brush)FindResource(key));
-
-        TxtMaintSection.Text = Strings.TierPillFormat(Strings.MaintenanceSectionTitle, cards.Count);
-        TxtMaintEmpty.Visibility = cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        LstMaintenanceModules.ItemsSource = cards;
+            key => (Brush)FindResource(key))
+            .Where(c => !string.Equals(c.Id, SafeTempCleanupModule.ModuleId, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        LstRepairModules.ItemsSource = maintCards;
     }
 
     private void RenderStartupSection()
@@ -127,7 +188,7 @@ public partial class MaintenanceView : UserControl
         var okFg = (Brush)FindResource("StatusOkFg");
         var mutedFg = (Brush)FindResource("TextMuted");
         var warnStripe = (Brush)FindResource("ManualStripeBrush");
-        var accentBrush = (Brush)FindResource("AccentBrush");
+        var emeraldBrush = (Brush)FindResource("EmeraldAccent");
         bool isCrossAccount = _session.Elevation.IsCrossAccountElevation;
 
         if (audit.StartupEntries.Count == 0)
@@ -154,7 +215,7 @@ public partial class MaintenanceView : UserControl
 
                 Brush stripe = entry.IsCritical
                     ? warnStripe
-                    : (entry.IsEnabled ? accentBrush : Brushes.Transparent);
+                    : (entry.IsEnabled ? emeraldBrush : Brushes.Transparent);
 
                 return new StartupEntryRowView(
                     Id: entry.Id,
@@ -213,14 +274,32 @@ public partial class MaintenanceView : UserControl
         var progress = _session.HealthProgress;
         var last = _session.LastHealthResult;
 
+        int activeStep = progress?.Mode == SystemHealthOperationMode.Repair ? progress.ActiveStep : -1;
+        bool repairCompleted = progress is null && last?.Mode == SystemHealthOperationMode.Repair && last.Verdict == SystemHealthVerdict.Repaired;
+        var okFg = (Brush)FindResource("StatusOkFg");
+        var warnFg = (Brush)FindResource("StatusWarnFg");
+        var borderSubtle = (Brush)FindResource("BorderSubtle");
+        var primaryFg = (Brush)FindResource("TextPrimary");
+        var mutedFg = (Brush)FindResource("TextMuted");
+
+        var stepperItems = SystemHealthService.BuildRepairStepperItems(activeStep, completed: repairCompleted);
+        LstHealthStepper.ItemsSource = stepperItems.Select(s => new HealthStepperRowView(
+            StepIndex: s.StepIndex,
+            Title: s.Title,
+            EstimateLabel: s.EstimateLabel,
+            StateGlyph: s.IsCompleted ? "\uE73E" : (s.IsActive ? "\uE768" : "\uEA3A"),
+            IndicatorBrush: s.IsCompleted ? okFg : (s.IsActive ? warnFg : borderSubtle),
+            TitleForeground: (s.IsCompleted || s.IsActive) ? primaryFg : mutedFg)).ToList();
+
         if (progress is not null)
         {
+            PanelCbsSummary.Visibility = Visibility.Collapsed;
             TxtHealthStatusLine.Text = progress.GetLocalizedStepLabel();
             TxtHealthStatusLine.Foreground = (Brush)FindResource(
-                progress.Mode == SystemHealthOperationMode.Repair ? "StatusWarnFg" : "AccentBrush");
+                progress.Mode == SystemHealthOperationMode.Repair ? "StatusWarnFg" : "EmeraldAccent");
             PbHealthProgress.Value = progress.Percent;
 
-            // KESİN KORUMA: İptal düğmesi YALNIZCA sfc /verifyonly aşamasında görünür ve etkindir.
+            // İptal düğmesi YALNIZCA sfc /verifyonly aşamasında görünür ve etkindir.
             bool allowCancel = progress.CanCancel && SystemHealthService.IsCancelAllowedForMode(progress.Mode);
             BtnHealthCancelVerify.Visibility = allowCancel ? Visibility.Visible : Visibility.Collapsed;
             BtnHealthCancelVerify.IsEnabled = allowCancel;
@@ -262,6 +341,7 @@ public partial class MaintenanceView : UserControl
             TxtHealthStatusLine.Foreground = (Brush)FindResource("TextSecondary");
             PbHealthProgress.Value = 0;
             TxtHealthRestorePointNote.Visibility = Visibility.Collapsed;
+            PanelCbsSummary.Visibility = Visibility.Collapsed;
             TxtHealthOutput.Text = string.Empty;
             return;
         }
@@ -288,69 +368,54 @@ public partial class MaintenanceView : UserControl
             TxtHealthRestorePointNote.Visibility = Visibility.Collapsed;
         }
 
+        if (last.CbsSummary is { HasFindings: true } cbs)
+        {
+            TxtCbsCounts.Text = Strings.HealthCbsSummaryCountsFormat(cbs.RepairedCount, cbs.CannotRepairCount);
+            var files = cbs.CannotRepairFiles.Concat(cbs.RepairedFiles).Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToList();
+            TxtCbsFiles.Text = files.Count > 0 ? string.Join(", ", files) : string.Empty;
+            PanelCbsSummary.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            PanelCbsSummary.Visibility = Visibility.Collapsed;
+        }
+
         string finalLog = last.GetLocalizedLogOutput();
         if (!string.Equals(TxtHealthOutput.Text, finalLog, StringComparison.Ordinal))
             TxtHealthOutput.Text = finalLog;
         TxtHealthOutput.ScrollToEnd();
     }
 
-    private void RenderMsiSection()
-    {
-        if (_session is null) return;
-
-        BtnRefreshMsi.IsEnabled = !_session.IsScanningMsi && !_session.IsOperationBusy;
-        var devices = _session.MsiDiagnostics;
-
-        if (devices.Count == 0)
-        {
-            TxtMsiSummary.Text = string.Empty;
-            TxtMsiEmpty.Visibility = Visibility.Visible;
-            LstMsiDevices.Visibility = Visibility.Collapsed;
-            LstMsiDevices.ItemsSource = null;
-            return;
-        }
-
-        int msiCount = devices.Count(d => d.MsiState == MsiInterruptState.MsiEnabled);
-        TxtMsiSummary.Text = Strings.MsiSummaryCountFormat(msiCount, devices.Count);
-
-        var okFg = (Brush)FindResource("StatusOkFg");
-        var okBg = (Brush)FindResource("StatusOkBg");
-        var warnFg = (Brush)FindResource("StatusWarnFg");
-        var warnBg = (Brush)FindResource("StatusWarnBg");
-        var neutralFg = (Brush)FindResource("StatusNeutralFg");
-        var neutralBg = (Brush)FindResource("StatusNeutralBg");
-
-        var rows = devices.Select(d =>
-        {
-            var (fg, bg) = d.MsiState switch
-            {
-                MsiInterruptState.MsiEnabled => (okFg, okBg),
-                MsiInterruptState.LineBased => (warnFg, warnBg),
-                _ => (neutralFg, neutralBg)
-            };
-
-            return new MsiDeviceRowView(
-                DeviceName: d.DeviceName,
-                Category: d.CategoryDisplay,
-                MsiStatusLabel: d.MsiStatusLabel,
-                StatusForeground: fg,
-                StatusBackground: bg,
-                PriorityLabel: d.PriorityDisplay,
-                PnpInstancePath: d.PnpInstancePath);
-        }).ToList();
-
-        TxtMsiEmpty.Visibility = Visibility.Collapsed;
-        LstMsiDevices.Visibility = Visibility.Visible;
-        LstMsiDevices.ItemsSource = rows;
-    }
-
     private void BtnSubTabStartup_Click(object sender, RoutedEventArgs e) => SelectSubTab(0);
-    private void BtnSubTabHealth_Click(object sender, RoutedEventArgs e) => SelectSubTab(1);
-    private void BtnSubTabMsi_Click(object sender, RoutedEventArgs e) => SelectSubTab(2);
-    private void BtnSubTabTools_Click(object sender, RoutedEventArgs e) => SelectSubTab(3);
+    private void BtnSubTabCleanup_Click(object sender, RoutedEventArgs e) => SelectSubTab(1);
+    private void BtnSubTabHealth_Click(object sender, RoutedEventArgs e) => SelectSubTab(2);
 
     private void BtnRefreshStartup_Click(object sender, RoutedEventArgs e) => RefreshStartupRequested?.Invoke();
-    private void BtnRefreshMsi_Click(object sender, RoutedEventArgs e) => RefreshMsiRequested?.Invoke();
+    private void BtnScanTempCategories_Click(object sender, RoutedEventArgs e) => ScanTempCategoriesRequested?.Invoke();
+
+    private void ChkTempCategory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox cb && cb.Tag is TempCleanupCategoryId catId)
+        {
+            if (cb.IsChecked == true)
+                _selectedTempCategories.Add(catId);
+            else
+                _selectedTempCategories.Remove(catId);
+
+            BtnCleanSelectedTemp.IsEnabled = _session is not null
+                && !_session.IsOperationBusy
+                && !_session.IsScanningTempCleanup
+                && _selectedTempCategories.Count > 0;
+        }
+    }
+
+    private void BtnCleanSelectedTemp_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedTempCategories.Count == 0)
+            return;
+        CleanSelectedTempRequested?.Invoke(new HashSet<TempCleanupCategoryId>(_selectedTempCategories));
+    }
+
     private void BtnHealthQuickCheck_Click(object sender, RoutedEventArgs e) => RunHealthQuickCheckRequested?.Invoke();
     private void BtnHealthDeepVerify_Click(object sender, RoutedEventArgs e) => RunHealthDeepVerifyRequested?.Invoke();
     private void BtnHealthCancelVerify_Click(object sender, RoutedEventArgs e) => CancelHealthVerifyRequested?.Invoke();

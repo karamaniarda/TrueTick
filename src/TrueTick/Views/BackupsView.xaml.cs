@@ -18,6 +18,7 @@ public partial class BackupsView : UserControl
 
     public event Action<BackupRowView?>? RestoreSelectedRequested;
     public event Action? RestoreAllRequested;
+    public event Action<string>? RevertSingleModuleRequested;
 
     public BackupsView()
     {
@@ -167,7 +168,7 @@ public partial class BackupsView : UserControl
 
                     if (list.Count == 0)
                     {
-                        LstBackupDiff.ItemsSource = null;
+                        LstBackupDiffGroups.ItemsSource = null;
                         TxtBackupDiffHeader.Text = Strings.BackupsPreviewEmpty;
                         return;
                     }
@@ -178,13 +179,13 @@ public partial class BackupsView : UserControl
                         if (match is not null && preloadedDiffs is not null)
                         {
                             LstBackups.SelectedItem = match;
-                            LstBackupDiff.ItemsSource = preloadedDiffs;
+                            LstBackupDiffGroups.ItemsSource = BuildGroupedDiffViews(preloadedDiffs, _session, currentBusy, match.IsRestored);
                             TxtBackupDiffHeader.Text = Strings.BackupsPreviewHeaderFormat(match.ReadableModules, preloadedDiffs.Count);
                             return;
                         }
                     }
 
-                    LstBackupDiff.ItemsSource = null;
+                    LstBackupDiffGroups.ItemsSource = null;
                     TxtBackupDiffHeader.Text = Strings.BackupsPreviewSelect;
                 }
                 finally
@@ -202,7 +203,7 @@ public partial class BackupsView : UserControl
 
         if (LstBackups.SelectedItem is not BackupRowView selected)
         {
-            LstBackupDiff.ItemsSource = null;
+            LstBackupDiffGroups.ItemsSource = null;
             TxtBackupDiffHeader.Text = Strings.BackupsPreviewSelect;
             return;
         }
@@ -227,13 +228,46 @@ public partial class BackupsView : UserControl
             _ = Dispatcher.InvokeAsync(() =>
             {
                 if (ct.IsCancellationRequested || diffVersion != Volatile.Read(ref _diffVersion)
-                    || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                    || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished || _session is null)
                     return;
 
-                LstBackupDiff.ItemsSource = diffs;
+                LstBackupDiffGroups.ItemsSource = BuildGroupedDiffViews(diffs, _session, _session.IsOperationBusy, selected.IsRestored);
                 TxtBackupDiffHeader.Text = Strings.BackupsPreviewHeaderFormat(selected.ReadableModules, diffs.Count);
             });
         }, ct);
+    }
+
+    private static List<BackupDiffGroupView> BuildGroupedDiffViews(
+        IReadOnlyList<BackupDiffRow> diffs,
+        AppSession session,
+        bool isBusy,
+        bool isBackupArchivedRestored)
+    {
+        var registered = session.Engine.RegisteredModuleIds;
+        var groups = diffs
+            .GroupBy(r => string.IsNullOrWhiteSpace(r.SourceModuleId) ? string.Empty : r.SourceModuleId.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                string modId = g.Key;
+                bool isRegisteredMod = !string.IsNullOrWhiteSpace(modId) && registered.Contains(modId);
+                string title = isRegisteredMod
+                    ? ModuleLocalization.TranslateModuleTitle(modId, modId)
+                    : (string.IsNullOrWhiteSpace(modId) ? Strings.BackupsGroupOtherLabel : modId);
+
+                bool canRevert = isRegisteredMod && !isBusy && !isBackupArchivedRestored;
+                if (canRevert && session.TryGetModule(modId, out var status) && status is not null && status.IsHkcuLocked)
+                    canRevert = false;
+
+                return new BackupDiffGroupView(
+                    ModuleId: modId,
+                    GroupTitle: $"{title} ({g.Count()})",
+                    CanRevertModule: canRevert,
+                    RevertButtonVisibility: isRegisteredMod ? Visibility.Visible : Visibility.Collapsed,
+                    Rows: g.ToList());
+            })
+            .ToList();
+
+        return groups;
     }
 
     private void BtnRestoreSelected_Click(object sender, RoutedEventArgs e) =>
@@ -241,4 +275,10 @@ public partial class BackupsView : UserControl
 
     private void BtnRestoreAll_Click(object sender, RoutedEventArgs e) =>
         RestoreAllRequested?.Invoke();
+
+    private void BtnRevertSingleModule_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string moduleId && !string.IsNullOrWhiteSpace(moduleId))
+            RevertSingleModuleRequested?.Invoke(moduleId);
+    }
 }

@@ -7,11 +7,11 @@
 
 [English](README.md) · [Türkçe](README.tr.md)
 
-TrueTick is a single-file portable desktop and CLI tool for 64-bit Windows 11 (`x64`), built with `.NET 10` and `WPF` with zero third-party NuGet packages. It starts read-only without installation, leaves no background service behind, and sends no outbound internet traffic.
+TrueTick is a single-file portable desktop and CLI tool for 64-bit Windows 11 (`x64`), built with `.NET 10` and `WPF` with zero third-party NuGet packages. It starts read-only without installation, leaves no background service behind, and makes zero network calls.
 
-It is not a magic FPS booster. When a setting does not match your hardware or is already healthy, TrueTick marks it as not needed and leaves it alone. Before anything changes, every module shows a plain summary, honest tradeoffs, and the exact `Current -> Target` Registry, Service, or PowerCfg path.
+It is not a magic FPS booster. When a setting does not match your hardware or is already healthy, TrueTick marks it as not needed and leaves it alone. Before anything changes, every module shows a plain summary, honest tradeoffs, and the exact `Current -> Target` Registry, Service, or PowerCfg path — and bulk actions preview every change in a shared Dry-Run modal before writing.
 
-**[Download TrueTick.exe (`v1.2.4`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.4/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.4) · [Full Changelog (`v1.2.4`)](CHANGELOG.md)
+**[Download TrueTick.exe (`v1.3.0`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.3.0/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.3.0) · [Full Changelog (`v1.3.0`)](CHANGELOG.md)
 
 *Unsigned open-source binary: Windows SmartScreen may warn on first launch. Verify the SHA-256 hash and GitHub Build Provenance before running; see [File Verification and SmartScreen](#file-verification-and-smartscreen).*
 
@@ -30,13 +30,13 @@ It is not a magic FPS booster. When a setting does not match your hardware or is
 
 ## What It Does
 
-TrueTick organizes its tools across five tabs:
+TrueTick organizes its tools across five tabs in a resizable, `PerMonitorV2` DPI-aware Neutral Graphite workspace:
 
-* **Overview:** Read-only hardware and power summary, prioritized findings for your machine, safe baseline readiness counter, and one-click anonymous diagnostic report export (`.md` or `.txt`).
-* **Optimizations:** 20 hardware-aware modules across Recommended, Optional, and Maintenance tiers, each with a three-part info (`ⓘ`) detail modal.
-* **Game:** Steam, Epic, and Riot local game detection, per-game hybrid GPU preference management, read-only Game Ready checks, and Game Lab measurements (Raw Input mouse polling, system timer resolution, optional local router ICMP ping).
-* **Maintenance:** Startup app auditor (using Windows `StartupApproved`), read-only scheduled tasks view, two-stage Windows System Health (`DISM` / `SFC`), and read-only PCIe MSI Mode diagnostics.
-* **Backups:** Chronological list of atomic JSON backups with single-module revert and full `Restore All`.
+* **Overview:** Two-column workbench with a unified 6-row hardware list (dual-GPU subrows, laptop battery health, 100 Mbps Ethernet bottleneck detection), a 10-tick Core Tweaks readiness bar, up to 3 prioritized actions, and one-click anonymous report export (`.md` or `.txt`).
+* **Optimizations:** 22 hardware-aware modules across Core Tweaks, Optional, and Per-Game DirectX (`GpuPreference`, `SwapEffectUpgradeEnable`, `AutoHDREnable`) segments, shared Dry-Run diff preview for bulk actions and profile imports, and a three-part info (`ⓘ`) modal with one-click diff copy.
+* **Diagnostics:** 100% read-only, on-demand measurements (zero startup impact, zero network calls): 6-metric hardware/audio/HDR strip, 5s high-resolution Waitable Timer Jitter (`p50/p95/p99` + sparkline) and 5s Raw Input mouse polling with Before/After baseline comparison, 30-day Windows System Event Log (`WHEA`, GPU TDR, `KP41`, `BugCheck`, `Minidump`) & active driver age scanner, and read-only PCIe MSI Mode table.
+* **Maintenance:** Startup app auditor (`StartupApproved` including StartupFolder parity + read-only Scheduled Tasks), Cleanup & Repair (5-category on-demand temp cleanup with strict shader/Prefetch/Windows Update protection + Broken Tweak Repair), and 3-step System Health (`DISM` / `SFC` with read-only `CBS.log` summary).
+* **Backups:** Resizable `GridSplitter` layout with atomic JSON backups, per-module revert inside multi-module bundles, and full `Restore All`.
 
 Hardware-aware decisions in practice:
 
@@ -50,7 +50,7 @@ Hardware-aware decisions in practice:
 ## What It Does Not Do and Limits
 
 * **No background service or startup agent:** Open, apply, close. No daemon, Windows service, scheduled task, or run-at-boot entry is installed. Settings drift is checked only when you open the app.
-* **No internet traffic or telemetry:** Nothing leaves your local network. The only network call is an optional, user-triggered ICMP ping to your local router in the Game tab. Exported `.md` / `.txt` reports stay local, use a one-way SHA-256 hardware code, and mask `%USERPROFILE%`, usernames (preserving OEM brand paths), 8.3 short paths, Windows/AzureAD SIDs (`<SID>`), computer names, and IPv4/IPv6 addresses (`<GATEWAY>` / `<IP>`).
+* **Zero internet traffic, sockets, or telemetry:** Nothing ever leaves your PC — not even a local ICMP ping. Exported `.md` / `.txt` reports stay local, use a one-way SHA-256 hardware code, and mask `%USERPROFILE%`, usernames (preserving OEM brand paths), 8.3 short paths, Windows/AzureAD SIDs (`<SID>`), computer names, and IPv4/IPv6 addresses (`<GATEWAY>` / `<IP>`).
 * **No debloat or app removal:** TrueTick does not uninstall Windows Store apps, install third-party packages, or run debloat scripts. The only non-reversible action in the app is the opt-in `safe_temp_cleanup` maintenance tool.
 * **User-mode only (no kernel drivers):** TrueTick never loads a kernel driver. It cannot read SMBus SPD tables directly, control hardware fan curves, or modify BIOS/UEFI firmware, and it targets 64-bit Windows 11 (`x64`) only.
 * **Anti-cheat honesty:** TrueTick never calls `OpenProcess`, injects DLLs, loads kernel drivers, kills third-party processes (`Process.Kill`), edits game `.ini`/`.cfg` files, deletes GPU shader caches (`DXCache`/`D3DSCache`), or weakens `HVCI`/`VBS`. Even so, no tool can guarantee that every anti-cheat will accept every Windows setting; if a game or anti-cheat objects to a change, revert it in one click from the Backups tab.
@@ -67,16 +67,16 @@ Hardware-aware decisions in practice:
 
 ---
 
-## 20 Modules in Three Tiers
+## 22 Modules in Three Tiers
 
-TrueTick groups 20 hardware-aware modules into three tiers:
+TrueTick groups 22 hardware-aware modules into three tiers:
 
-* **Recommended (10 modules):** Only modules with `AutoRecommended == true` for your detected hardware enter **"Apply Recommended"**. Inapplicable modules stay collapsed under *"Not needed for your system"*.
-* **Optional / Expert (8 modules):** Never auto-applied. Each requires explicit opt-in and documents its tradeoff.
-* **Maintenance (2 modules):** Never auto-applied. Includes broken-tweak repair and shader-cache-safe temp cleanup.
+* **Core Tweaks (10 modules):** Only modules with `AutoRecommended == true` for your detected hardware enter **"Apply Recommended"** (previewed first in the shared Dry-Run modal). Inapplicable modules stay collapsed under *"Not needed on this PC"*.
+* **Optional (10 modules):** Never auto-applied. Includes Call Audio Ducking Off (`audio_comms_ducking`) and Bit-0-protected Accessibility Hotkeys Off (`accessibility_hotkeys_off`). Each requires explicit opt-in and documents its tradeoff.
+* **Maintenance (2 modules):** Never auto-applied. Includes Broken Tweak Repair and 5-category on-demand Temp File Cleanup (never scans at startup; protects shaders, Prefetch, Windows Update, thumbcache, and `CBS.log`; Kernel Crash Dumps are unchecked by default).
 
 <details>
-<summary>Full 20-module and hardware inspection rule breakdown</summary>
+<summary>Full 22-module and hardware inspection rule breakdown</summary>
 
 ### Hardware Inspection Rules (Win32 P/Invoke)
 Reads system state directly via `powrprof.dll`, `gdi32.dll` (`D3DKMTQueryAdapterInfo`), `cfgmgr32.dll`, `IOCTL_STORAGE_QUERY_PROPERTY`, `QueryDisplayConfig`, `GetSystemCpuSetInformation`, and SMBIOS Type 3 / Type 17:
@@ -99,19 +99,21 @@ Reads system state directly via `powrprof.dll`, `gdi32.dll` (`D3DKMTQueryAdapter
 9. `ethernet_eee_guard`: Disables `*EEE`, `AdvancedEEE`, `PowerSavingMode`, `EnableGreenEthernet`, `GigaLite`, `EEELinkAdvertisement`, `ULPMode`, and `ReduceSpeedOnPowerDown` on active physical Ethernet.
 10. `audio_pure_stereo`: `DisableSysFx=1` on default audio render endpoint (auto-excluded if third-party audio/EQ software or laptop internal speakers are detected; requires restart or Windows Audio service refresh).
 
-### Optional / Expert (8 Modules, 4x2, Never Auto-Applied)
+### Optional (10 Modules, Never Auto-Applied)
 11. `win_telemetry_edge_guard`: SKU-aware `AllowTelemetry` (`Home/Pro=1`, `Enterprise/Edu=0`), `DODownloadMode=0`, Edge `StartupBoostEnabled=0` and `BackgroundModeEnabled=0`. Official `HKLM` policies may show a "Managed by your organization" banner in Windows Settings or Edge until reverted.
 12. `global_timer_res`: `GlobalTimerResolutionRequests = 1` on Windows 11 (restart required; laptop idle power note).
 13. `nvidia_fvsvc_dgpu_sleep`: Disables and stops `FvSvc` on NVIDIA hybrid laptops (never force-kills running `NVIDIA Overlay`; preserves Instant Replay).
 14. `net_rsc_flowcontrol`: Disables `*RscIPv4`/`*RscIPv6` on active Wi-Fi/Ethernet.
 15. `win11_ai_widgets_brake`: Official `HKLM` policies `DisableClickToDo=1`, `DisableAIDataAnalysis=1`, primary Widgets policy `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests=0`, secondary `HKCU\...\TaskbarDa=0` (skipped on cross-account elevation or access-denied errors), and `WSAIFabricSvc=Manual` (preserves `Disabled`). May show a "Managed by your organization" banner in Windows Settings until reverted.
-16. `dwm_mpo_toggle`: `OverlayTestMode = 5` (MPO toggle for mixed-Hz setups).
+16. `dwm_mpo_toggle`: `OverlayTestMode = 5` (Display Stutter Protection / MPO toggle for flicker or stutter troubleshooting).
 17. `desktop_core_parking_off`: AC `CPMINCORES=100%`, `CPMINCORES1=100%`, `PCIe ASPM=0` (laptop heat/fan warning; automatically marked `Not Needed` on Dual-CCD Ryzen `7900X3D`/`7950X3D`/`9900X3D`/`9950X3D` CPUs to protect 3D V-Cache core parking).
 18. `os_services_faststartup`: `HiberbootEnabled=0`, `NtfsDisableLastAccessUpdate`, `DiagTrack`/`WerSvc`/`InventorySvc`, and `SysMain` only when `IOCTL_STORAGE_QUERY_PROPERTY` confirms an SSD.
+19. `audio_comms_ducking`: Sets `HKCU\Software\Microsoft\Multimedia\Audio\UserDuckingPreference = 3` so Windows stops lowering game/media volume when a call or voice app starts (no Admin required).
+20. `accessibility_hotkeys_off`: Clears only the hotkey trigger bit (Bit 2) on Sticky, Toggle, and Filter Keys with live `SystemParametersInfoW` sync, while strictly protecting users who have accessibility features active (Bit-0 safety shield; no Admin required).
 
 ### Maintenance (2 Modules, Never Auto-Applied)
-19. `broken_tweak_repair`: Cleans obsolete `IoPageLockLimit=1`, repairs `<100` mouse/keyboard queue sizes, restores `NetworkThrottlingIndex=0xFFFFFFFF` to Windows default `10`, and repairs stale `GameDVR_DXGIHonorFSEWindowsCompatible=1` with backups.
-20. `safe_temp_cleanup`: Permanently deletes unlocked files in `%LOCALAPPDATA%\Temp` and `%LOCALAPPDATA%\CrashDumps` (non-reversible maintenance tool) using bounded inspection (`1200 ms` / `25,000`-file preview budget + verification cache, uncapped cleanup) while strictly excluding `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, active NVIDIA capture/Highlights temp folders, reparse points (symlinks/junctions), and locked files.
+21. `broken_tweak_repair`: Cleans obsolete `IoPageLockLimit=1`, repairs `<100` mouse/keyboard queue sizes, restores `NetworkThrottlingIndex=0xFFFFFFFF` to Windows default `10`, and repairs stale `GameDVR_DXGIHonorFSEWindowsCompatible=1` with backups.
+22. `safe_temp_cleanup`: On-demand 5-category cleanup (User Temp with strict root/reparse validation, Application Crash Dumps, User + ProgramData WER, Admin System Temp, and default-unchecked Admin Kernel Crash Dumps with BSOD evidence warning). Strictly excludes `Prefetch`, `SoftwareDistribution`, `Delivery Optimization`, `thumbcache`, `CBS.log`, GPU shader caches, and active NVIDIA capture folders.
 
 </details>
 
@@ -159,12 +161,12 @@ Export and import privacy-clean `.truetick.json` profiles (module IDs and option
 Requirements: Windows 11 (`x64`) and the `.NET 10 SDK`.
 
 ```powershell
-# Build solution (0 errors, 0 warnings) and run all 104 deterministic tests
+# Build solution (0 errors, 0 warnings) and run all 117 deterministic tests
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
 # Publish a single-file portable build
-dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.4_Portable
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.3.0_Portable
 ```
 
 ---

@@ -1131,7 +1131,7 @@ public sealed class OptimizationEngine
             : (IsAdministrator() ? (en ? "Administrator" : "Yönetici (Admin)") : (en ? "Standard User" : "Standart Kullanıcı"));
 
         var rebar = ProofSnapshotService.DetectPrimaryGpuReBar(hw);
-        var timer = GameLabService.QueryTimerResolution();
+        var timer = ProofSnapshotService.QueryTimerResolution();
         string timerSummary = timer.IsSupported
             ? $"{Strings.FormatDecimal(timer.CurrentMs, "0.###")} ms ({Strings.FormatDecimal(timer.MaxMs, "0.###")}–{Strings.FormatDecimal(timer.MinMs, "0.###")} ms)"
             : Strings.ProofUnavailable;

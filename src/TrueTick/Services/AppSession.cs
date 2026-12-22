@@ -72,9 +72,7 @@ public sealed class AppSession
     public OverviewBriefing? Briefing { get; private set; }
     public IReadOnlyList<InstalledGameEntry> InstalledGames { get; private set; } = Array.Empty<InstalledGameEntry>();
     public string? SelectedGameId { get; private set; }
-    public GameReadinessReport? LastReadinessReport { get; private set; }
     public bool IsScanningGames { get; private set; }
-    public bool IsCheckingReadiness { get; private set; }
     public StartupAuditSnapshot? StartupAudit { get; private set; }
     public bool IsScanningStartup { get; private set; }
     public IReadOnlyList<MsiDeviceDiagnostic> MsiDiagnostics { get; private set; } = Array.Empty<MsiDeviceDiagnostic>();
@@ -93,9 +91,10 @@ public sealed class AppSession
     public TimerJitterProgress? LastTimerJitterProgress { get; private set; }
     public EventAndDriverDiagnosticReport? LastEventDriverReport { get; private set; }
     public bool IsScanningEventDriver { get; private set; }
-    public TimerResolutionSnapshot? LastTimerResolution { get; private set; }
-    public GatewayPingResult? LastGatewayPingResult { get; private set; }
-    public bool IsPingingGateway { get; private set; }
+    public IReadOnlyList<Modules.TempCleanupCategorySnapshot> TempCleanupCategories { get; private set; } = Array.Empty<Modules.TempCleanupCategorySnapshot>();
+    public bool IsScanningTempCleanup { get; private set; }
+    public DisplayColorInfo? LastDisplayColorInfo { get; private set; }
+    public DefaultAudioEndpointInfo? LastAudioEndpointInfo { get; private set; }
     public ReBarStatus? LastReBarStatus { get; private set; }
     public IReadOnlyList<string> LastProofLines { get; private set; } = Array.Empty<string>();
     public InitialRecommendationSnapshot? InitialRecommendations { get; private set; }
@@ -555,23 +554,10 @@ public sealed class AppSession
         RaiseChanged();
     }
 
-    public void SetReadinessReport(GameReadinessReport? report)
-    {
-        LastReadinessReport = report;
-        RaiseChanged();
-    }
-
     public void SetScanningGames(bool scanning)
     {
         if (IsScanningGames == scanning) return;
         IsScanningGames = scanning;
-        RaiseChanged();
-    }
-
-    public void SetCheckingReadiness(bool checking)
-    {
-        if (IsCheckingReadiness == checking) return;
-        IsCheckingReadiness = checking;
         RaiseChanged();
     }
 
@@ -726,31 +712,24 @@ public sealed class AppSession
         return new MeasurementDelta(delta, within, IsImproved: !within && delta < 0);
     }
 
-    public void SetTimerResolution(TimerResolutionSnapshot snapshot, bool forceNotify = false)
+    public void SetScanningTempCleanup(bool scanning)
     {
-        if (!forceNotify && LastTimerResolution is { } prev
-            && prev.IsSupported == snapshot.IsSupported
-            && prev.Min100Ns == snapshot.Min100Ns
-            && prev.Max100Ns == snapshot.Max100Ns
-            && prev.Current100Ns == snapshot.Current100Ns)
-        {
-            return;
-        }
-        LastTimerResolution = snapshot;
+        if (IsScanningTempCleanup == scanning) return;
+        IsScanningTempCleanup = scanning;
         RaiseChanged();
     }
 
-    public void SetPingingGateway(bool pinging)
+    public void UpdateTempCleanupCategories(IReadOnlyList<Modules.TempCleanupCategorySnapshot> categories)
     {
-        if (IsPingingGateway == pinging) return;
-        IsPingingGateway = pinging;
+        TempCleanupCategories = categories ?? Array.Empty<Modules.TempCleanupCategorySnapshot>();
+        IsScanningTempCleanup = false;
         RaiseChanged();
     }
 
-    public void SetGatewayPingResult(GatewayPingResult result)
+    public void SetDiagnosticsStripExtras(DisplayColorInfo? colorInfo, DefaultAudioEndpointInfo? audioEndpoint)
     {
-        LastGatewayPingResult = result;
-        IsPingingGateway = false;
+        LastDisplayColorInfo = colorInfo;
+        LastAudioEndpointInfo = audioEndpoint;
         RaiseChanged();
     }
 
@@ -773,8 +752,8 @@ public sealed class AppSession
             Briefing = AdvisorEngine.BuildOverviewBriefing(Hardware, Modules, Elevation);
             if (LastReBarStatus is not null)
                 LastReBarStatus = ProofSnapshotService.EvaluateReBarStatus(LastReBarStatus.MaxBarMemoryMb);
-            if (LastReadinessReport is not null)
-                LastReadinessReport = GameReadinessService.RunLiveCheck(Hardware, GetSelectedGame(), Elevation);
+            if (LastDisplayColorInfo is { IsSupported: true } c)
+                LastDisplayColorInfo = ProofSnapshotService.EvaluateDisplayColorInfo(c.IsAdvancedColorSupported, c.IsAdvancedColorEnabled, c.BitsPerColorChannel);
         }
         RaiseChanged();
     }

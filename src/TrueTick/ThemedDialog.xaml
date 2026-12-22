@@ -11,7 +11,7 @@
         WindowStartupLocation="CenterOwner"
         Topmost="True">
     <Border Background="{StaticResource BgSurface}"
-            BorderBrush="{StaticResource BorderStrong}"
+            BorderBrush="{StaticResource CardBorderGradient}"
             BorderThickness="1"
             CornerRadius="8"
             Padding="20,18">
@@ -24,8 +24,8 @@
                 <Border x:Name="AccentBar"
                         Grid.Column="0"
                         Width="3"
-                        CornerRadius="1.5"
-                        Background="{StaticResource AccentBrush}"
+                        CornerRadius="2"
+                        Background="{StaticResource EmeraldAccent}"
                         Margin="0,2,10,2"/>
                 <TextBlock x:Name="TxtTitle"
                            Grid.Column="1"

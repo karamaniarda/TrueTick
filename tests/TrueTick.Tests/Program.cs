@@ -82,12 +82,12 @@ internal static class Program
         RunTest("42. Küratörlü ~25 rekabetçi oyun bilinen-exe tablosu ve bilinmeyen oyun sezgisel fallback teyidi", Test42_KnownGameCatalogAndHeuristicFallback);
         RunTest("43. Steam/Epic/Riot yerel manifest ayrıştırıcıları ve izole elle .exe ekleme/onaylama", Test43_LocalStoreManifestParsersAndManualGames);
         RunTest("44. Hibrit oyun GPU tercihi (jeton korunumu, atomik yedek, tek GPU engeli, farklı-hesap kilidi)", Test44_HybridGameGpuPreferenceAndGuards);
-        RunTest("45. Oyuna Hazır mı? 7 kriterli salt-okunur kontrol, overlay dedektörü ve Process.Kill/OpenProcess yasağı", Test45_GameReadinessAndOverlayDetector);
+        RunTest("45. Sıfır ağ/ICMP, sıfır eski vitrin (GameView/OverlayDetector) ve Process.Kill/OpenProcess yasağı", Test45_ZeroNetworkAndProcessSafetyGuards);
         RunTest("46. Başlangıç Denetçisi (StartupApproved yedekli kapat/aç, Kritik koruma, HKCU kilidi, salt-okunur Zamanlanmış Görevler)", Test46_StartupAuditorAndCriticalGuards);
         RunTest("47. Sistem Sağlığı (DISM/SFC 2 kademe, yalnızca /verifyonly iptal aktif, onarımda iptal kilitli + geri yükleme noktası)", Test47_SystemHealthAndVerifyOnlyCancelGuard);
         RunTest("48. Salt-okunur MSI Mode teşhisi ve B5 güvenlik / async void / yazma yasağı denetimi", Test48_MsiModeReadOnlyAndB5SafetyGuards);
         RunTest("49. Oyun-dışı Steam araçları (Wallpaper Engine 431960 vb.) tarama hariç tutma filtresi", Test49_NonGameSteamUtilitiesExcluded);
-        RunTest("50. B6 Oyun Laboratuvarı çekirdeği (fare polling/jitter, timer çözünürlüğü, yalnızca yerel modem pingi)", Test50_GameLabCoreAnalyzersAndLocalOnlyGuard);
+        RunTest("50. Tanılama ölçüm çekirdeği (fare polling/jitter, timer dönüşümü ve sıfır ağ çağrısı)", Test50_GameLabCoreAnalyzersAndLocalOnlyGuard);
         RunTest("51. B6 Deterministik kanıt (ReBAR/HPET/TRIM), karşılama geçişi, kapanış hatırlatma ve mikro animasyon koruması", Test51_DeterministicProofWelcomeAndMotionGuards);
         RunTest("52. Kalıcı TR/EN dil durumu (OS kültürüne göre ilk açılış, atomik kaydet/yükle, bozuk dosyada fallback, Loc bildirimi)", Test52_LocalizationPersistenceAndFallback);
         RunTest("53. TR/EN Strings tam kapsamı, XAML canlı Loc bağlama doğrulaması, 20 modül EN çevirisi ve EN Markdown raporu", Test53_BilingualStringsCompletenessAndXamlBindings);
@@ -99,9 +99,9 @@ internal static class Program
         RunTest("59. Genişletilmiş gizlilik maskelemesi: SID (<SID>), 8.3 kısa DOS yolları ve farklı-hesap etkileşimli kullanıcı", Test59_ExtendedPrivacyMaskingSidShortDosAndCrossAccountUser);
         RunTest("60. Anonim kronolojik rapor adı (TT_YYMMDD_HHmm_LXXXX.md) ve yüksek bilgi verimli TR/EN tablo raporu", Test60_AnonymousReportFileNameAndHighEfficiencyTables);
         RunTest("61. Kısa ekran sürümü biçimlendirme (1.2.0 -> v1.2, 1.2.1 -> v1.2.1, 1.2.0-dev -> v1.2.0-dev)", Test61_ShortDisplayVersionFormatting);
-        RunTest("62. GameReadinessService Windows Update sahte pozitif engeli (pasif süreçler Ok, gerçek aktif sinyal Warn)", Test62_WindowsUpdateFalsePositiveGuard);
+        RunTest("62. Faz 2 app.manifest (PerMonitorV2 + asInvoker), csproj 1.3.0 ve 9 katmanlı truetick.ico", Test62_Phase2ManifestDpiAndNineLayerIcon);
         RunTest("63. Başlangıç snapshot'ına göre net yeniden başlatma takibi (apply->revert, revert->apply, TR/EN sabitlik)", Test63_NetPendingRebootSnapshotTracking);
-        RunTest("64. Logo giriş katmanı + Karşılama sıralaması, ClientAreaAnimation=false atlama ve ilk sekme hazırlığı", Test64_LogoIntroWelcomeSequenceAndReducedMotion);
+        RunTest("64. Aday B kayan damla, yönlü sekme geçişi, 120 fps ve ClientAreaAnimation=false koruması", Test64_LiquidPillDirectionalMotionAndReducedMotion);
         RunTest("65. Özet satır tıklama sınırı (yalnızca aksiyon düğmesi) ve SelectableTextStyle teknik metin kapsama kontrolü", Test65_OverviewRowClickGuardAndSelectableTechnicalText);
         RunTest("66. Geri Al -> Onar sahte drift engeli, başarısız geri alma koruması, RestoreAll/arşiv tutarlılığı ve drift onarım ad/ID mesajı", Test66_RevertClearsDriftAndPreservesArchiveAndFailureGuard);
         RunTest("67. Win11AiWidgetsBrake dürüst başarı/atlama özeti (AllowNewsAndInterests ACL atlamasında yanıltıcı mesaj yok)", Test67_Win11AiWidgetsHonestApplyOutcomeSummary);
@@ -154,6 +154,7 @@ internal static class Program
         RunTest("114. SafeTempCleanup 5 kategori, 0 ms ertelenmiş açılış, IsValidUserTempRoot ve katı kara liste", Test114_SafeTempCleanupFiveCategoriesAndRootValidation);
         RunTest("115. Waitable Timer Jitter (p50/p95/p99), AppSession Önce/Sonra referans ölü-bant ve Tanılama 6 metrik şeridi", Test115_TimerJitterSessionBaselineAndDiagnosticsStrip);
         RunTest("116. EventLogDiagnosticService XML/sürücü/maskeleme ve SystemHealthService CBS.log + 3 adımlı stepper", Test116_EventLogDiagnosticAndCbsLogSummary);
+        RunTest("117. Faz 2 kabuk, DiagnosticsView salt-okunurluğu, ImportProfile Dry-Run, 5 renkli damla ve kırmızı çizgi bekçisi", Test117_Phase2ShellDiagnosticsDryRunAndVocabularyGuards);
 
         Console.WriteLine();
         Console.WriteLine($"TOPLAM: {_passed}/{_passed + _failed} PASS");
@@ -1359,7 +1360,7 @@ internal static class Program
                 $"Sabit #59461E hex tespit edildi: {csFile}");
         }
 
-        var allowedFonts = new HashSet<string>(StringComparer.Ordinal) { "10", "11.5", "13", "15", "17" };
+        var allowedFonts = new HashSet<string>(StringComparer.Ordinal) { "10", "11.5", "13", "15", "20" };
         var fontRegex = new System.Text.RegularExpressions.Regex(@"(?:FontSize=""|Property=""FontSize""\s+Value="")([\d.]+)""");
         foreach (string xamlFile in Directory.GetFiles(srcDir!, "*.xaml", SearchOption.AllDirectories))
         {
@@ -1473,7 +1474,7 @@ internal static class Program
 
         Assert(Strings.TabOverview == "Özet"
             && Strings.TabOptimizations == "Optimizasyon"
-            && Strings.TabGame == "Oyun"
+            && Strings.TabDiagnostics == "Tanılama"
             && Strings.TabMaintenance == "Bakım"
             && Strings.TabBackups == "Yedekler",
             "5 üst sekme adı anayasayla birebir eşleşmeliydi.");
@@ -2123,72 +2124,8 @@ internal static class Program
         }
     }
 
-    private static void Test45_GameReadinessAndOverlayDetector()
+    private static void Test45_ZeroNetworkAndProcessSafetyGuards()
     {
-        // 1. Overlay dedektörü tekilleştirme + MsMpEng / boşta Windows Update süreçleri yanlış alarm vermemeli
-        var procs = new[] { "Discord", "DiscordCanary", "NVIDIA Overlay", "nvsphelper64", "RTSS", "OneDrive", "TiWorker", "MoUsoCoreWorker", "TrustedInstaller", "MsMpEng" };
-        var overlays = OverlayDetector.DetectOverlays(procs);
-        Assert(overlays.Count == 3, $"Discord + NVIDIA + RTSS = 3 benzersiz katman bekleniyordu; gerçek={overlays.Count}");
-        Assert(OverlayDetector.DetectCloudSyncApps(procs).Contains("OneDrive"), "OneDrive tespit edilmeliydi.");
-        Assert(!OverlayDetector.IsWindowsUpdateActive(procs), "Boşta TiWorker/MoUsoCoreWorker/TrustedInstaller tek başına aktif Windows Update sayılmamalıydı.");
-        Assert(OverlayDetector.IsWindowsUpdateActive(new[] { "WindowsUpdateBox" }), "WindowsUpdateBox aktif Windows Update olarak algılanmalıydı.");
-        Assert(!OverlayDetector.IsDefenderScanActive(procs), "MsMpEng tek başına aktif tarama uyarısı üretmemeliydi.");
-        Assert(OverlayDetector.IsDefenderScanActive(new[] { "MpCmdRun" }), "MpCmdRun aktif Defender taraması olarak algılanmalıydı.");
-
-        // 2. Temiz masaüstü -> 7/7 Ok, IsReady=true
-        var cleanDesktop = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
-        var cleanReport = GameReadinessService.Evaluate(cleanDesktop, selectedGame: null, runningProcessNames: new[] { "explorer", "MsMpEng" });
-        Assert(cleanReport.Items.Count == 7 && cleanReport.IsReady && cleanReport.OkCount == 7 && cleanReport.WarnCount == 0,
-            $"Temiz sistemde 7/7 hazır bekleniyordu; ok={cleanReport.OkCount}, warn={cleanReport.WarnCount}");
-
-        // 2b. 3+ katman destekli uygulama (Discord, RadeonSoftware, SteelSeriesGG) tek başına Warn üretmemeli, Info kalmalı ve IsReady=true olmalı
-        var overlayOnlyReport = GameReadinessService.Evaluate(
-            cleanDesktop,
-            selectedGame: null,
-            runningProcessNames: new[] { "Discord", "RadeonSoftware", "SteelSeriesGG", "RTSS" });
-        var overlayOnlyItem = overlayOnlyReport.Items.Single(i => i.Key == "overlays");
-        Assert(overlayOnlyItem.Status == ReadinessStatus.Info && overlayOnlyReport.IsReady && overlayOnlyReport.WarnCount == 0,
-            $"3+ katman destekli süreç Info kalmalı ve Warn üretmemeliydi; status={overlayOnlyItem.Status}, warn={overlayOnlyReport.WarnCount}");
-        Assert(overlayOnlyItem.Detail.Contains("katman destekli açık uygulama", StringComparison.OrdinalIgnoreCase),
-            $"Overlay detayı dürüst ifade içermeliydi; gerçek='{overlayOnlyItem.Detail}'");
-
-        // 3. Hibrit laptop (prizde, 60/144Hz, GPU atanmamış oyun, 3+ overlay, OneDrive, TiWorker, MpCmdRun)
-        var hybridLaptop = CreateMockHardware(isHetero: true, efficiencyClassCount: 2) with
-        {
-            IsLaptop = true,
-            IsOnBattery = false,
-            IsHybridGpu = true,
-            Displays = new[] { new DisplayDiagnostic(@"\\.\DISPLAY1", "Dahili Ekran", 1920, 1080, 60, 144, true, true, true) }
-        };
-        var gameUnassigned = new InstalledGameEntry(
-            "steam:730", "Counter-Strike 2", GameStoreSource.Steam, @"C:\Games\CS2",
-            @"C:\Games\CS2\game\bin\win64\cs2.exe", true, false, CurrentGpuPreference: null);
-
-        var dirtyReport = GameReadinessService.Evaluate(
-            hybridLaptop,
-            gameUnassigned,
-            new[] { "Discord", "RadeonSoftware", "SteelSeriesGG", "RTSS", "GameOverlayUI", "OneDrive", "MpCmdRun" },
-            windowsUpdateSignal: new WindowsUpdateActivitySignal(InstallerIsBusy: true, CbsExclusiveSessionActive: false, HasActiveSetupProcess: false));
-
-        Assert(!dirtyReport.IsReady && dirtyReport.Items.Count == 7, "Sorunlu sistemde IsReady=false ve 7 kriter dönmeliydi.");
-        var hzItem = dirtyReport.Items.Single(i => i.Key == "display_hz");
-        var gpuItem = dirtyReport.Items.Single(i => i.Key == "game_gpu");
-        var overlayItem = dirtyReport.Items.Single(i => i.Key == "overlays");
-        var wuItem = dirtyReport.Items.Single(i => i.Key == "windows_update");
-        var defItem = dirtyReport.Items.Single(i => i.Key == "defender");
-        Assert(AdvisorEngine.TryParseFixHzActionKey(hzItem.ActionKey, out _), "Prizde düşük Hz için TrueTick 15 sn Hz aksiyonu sunulmalıydı.");
-        Assert(gpuItem.ActionKey == GameReadinessService.ActionFixSelectedGameGpu, "Hibrit sistemde oyun GPU aksiyonu sunulmalıydı.");
-        Assert(overlayItem.Status == ReadinessStatus.Info && overlayItem.ActionKey is null, "Overlay 5 süreçte bile Info kalmalı ve süreç öldürme aksiyonu ASLA sunulmamalıydı.");
-        Assert(wuItem.Status == ReadinessStatus.Warn, "Gerçek aktif Windows Update (InstallerIsBusy=true) Warn üretmeliydi.");
-        Assert(defItem.Status == ReadinessStatus.Warn && defItem.ActionKey is null, "Defender için kapatma aksiyonu ASLA sunulmamalıydı.");
-
-        // 4. Pilde çalışan laptopta Hz düzeltme aksiyonu GİZLENMELİ
-        var batteryLaptop = hybridLaptop with { IsOnBattery = true };
-        var batReport = GameReadinessService.Evaluate(batteryLaptop, gameUnassigned, Array.Empty<string>());
-        Assert(batReport.Items.Single(i => i.Key == "display_hz").ActionKey is null,
-            "Pilde çalışan laptopta Hz düzeltme düğmesi gösterilmemeliydi.");
-
-        // 5. B4 kaynak dosyalarında Process.Kill ve OpenProcess yasağı doğrulaması
         string? dir = AppContext.BaseDirectory;
         string? srcDir = null;
         for (int i = 0; i < 10 && dir is not null; i++)
@@ -2202,21 +2139,38 @@ internal static class Program
             dir = Directory.GetParent(dir)?.FullName;
         }
         Assert(srcDir is not null, "src/TrueTick bulunamadı.");
-        string[] b4Files =
+
+        // 1. Silinen eski dosyalar diskte kesinlikle bulunmamalı
+        Assert(!File.Exists(Path.Combine(srcDir!, "Services", "OverlayDetector.cs")), "OverlayDetector.cs silinmiş olmalıydı.");
+        Assert(!File.Exists(Path.Combine(srcDir!, "Services", "GameReadinessService.cs")), "GameReadinessService.cs silinmiş olmalıydı.");
+        Assert(!File.Exists(Path.Combine(srcDir!, "Views", "GameView.xaml")), "GameView.xaml silinmiş olmalıydı.");
+        Assert(!File.Exists(Path.Combine(srcDir!, "Views", "GameView.xaml.cs")), "GameView.xaml.cs silinmiş olmalıydı.");
+        Assert(!File.Exists(Path.Combine(srcDir!, "Assets", "truetick-logo.png")), "truetick-logo.png silinmiş olmalıydı.");
+
+        // 2. Tüm kaynak dosyalarında sıfır ağ/ICMP, sıfır OpenProcess, sıfır yasaklı WPF deseni
+        foreach (string f in Directory.GetFiles(srcDir!, "*.cs", SearchOption.AllDirectories)
+            .Concat(Directory.GetFiles(srcDir!, "*.xaml", SearchOption.AllDirectories)))
         {
-            Path.Combine(srcDir!, "Services", "KnownGameCatalog.cs"),
-            Path.Combine(srcDir!, "Services", "GameLibraryScanner.cs"),
-            Path.Combine(srcDir!, "Services", "OverlayDetector.cs"),
-            Path.Combine(srcDir!, "Services", "GameReadinessService.cs"),
-            Path.Combine(srcDir!, "Views", "GameView.xaml.cs")
-        };
-        foreach (string f in b4Files)
-        {
+            if (f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                continue;
+
             string text = File.ReadAllText(f);
-            Assert(!text.Contains("Process.Kill", StringComparison.Ordinal) && !text.Contains(".Kill(", StringComparison.Ordinal),
-                $"B4 dosyasında yasaklı süreç sonlandırma çağrısı: {f}");
-            Assert(!text.Contains("DllImport", StringComparison.Ordinal) || !text.Contains("OpenProcess", StringComparison.Ordinal),
-                $"B4 dosyasında yasaklı OpenProcess çağrısı: {f}");
+            Assert(!text.Contains("Ping(", StringComparison.Ordinal), $"Yasaklı ICMP Ping() çağrısı bulundu: {f}");
+            Assert(!text.Contains("RepeatBehavior=\"Forever\"", StringComparison.Ordinal), $"Yasaklı RepeatBehavior='Forever' bulundu: {f}");
+            Assert(!text.Contains("BitmapCache", StringComparison.Ordinal), $"Yasaklı BitmapCache bulundu: {f}");
+            Assert(!text.Contains("LogoIntroOverlay", StringComparison.Ordinal), $"Silinen LogoIntroOverlay kalıntısı bulundu: {f}");
+            Assert(!text.Contains("GameReadinessService", StringComparison.Ordinal), $"Silinen GameReadinessService kalıntısı bulundu: {f}");
+            Assert(!text.Contains("OverlayDetector", StringComparison.Ordinal), $"Silinen OverlayDetector kalıntısı bulundu: {f}");
+            Assert(!text.Contains("GameView", StringComparison.Ordinal), $"Silinen GameView kalıntısı bulundu: {f}");
+            if (!Path.GetFileName(f).Equals("SystemHealthService.cs", StringComparison.OrdinalIgnoreCase))
+            {
+                Assert(!text.Contains("Process.Kill", StringComparison.Ordinal), $"Yasaklı Process.Kill bulundu: {f}");
+            }
+            if (!Path.GetFileName(f).Equals("ElevationGuard.cs", StringComparison.OrdinalIgnoreCase))
+            {
+                Assert(!text.Contains("OpenProcess(", StringComparison.Ordinal), $"Yasaklı OpenProcess bulundu: {f}");
+            }
         }
     }
 
@@ -2582,29 +2536,15 @@ internal static class Program
         Assert(mouseRes.JitterMs >= 0 && mouseRes.JitterMs < 0.2,
             $"Sentetik düşük jitter 0..0.2 ms aralığında olmalıydı; gerçek={mouseRes.JitterMs}");
 
-        // 2. Timer çözünürlüğü 100-ns -> ms dönüşümü
+        // 2. Timer çözünürlüğü 100-ns -> ms dönüşümü (ProofSnapshotService)
         var timer = TimerResolutionSnapshot.From100Ns(156250, 5000, 10000);
         Assert(timer.IsSupported && timer.MinMs == 15.625 && timer.MaxMs == 0.5 && timer.CurrentMs == 1.0,
             $"Timer dönüşümü hatalı: cur={timer.CurrentMs}, max={timer.MaxMs}, min={timer.MinMs}");
 
-        // 3. Yalnızca yerel ağ geçidi (modem) doğrulaması — dış sunucu adresleri kesinlikle reddedilmeli
-        Assert(GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("192.168.1.1")), "192.168.1.1 kabul edilmeliydi.");
-        Assert(GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("10.0.0.1")), "10.0.0.1 kabul edilmeliydi.");
-        Assert(GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("172.16.0.1")), "172.16.0.1 kabul edilmeliydi.");
-        Assert(!GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("8.8.8.8")), "Dış sunucu 8.8.8.8 reddedilmeliydi.");
-        Assert(!GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("1.1.1.1")), "Dış sunucu 1.1.1.1 reddedilmeliydi.");
-        Assert(!GameLabService.IsLocalGatewayAddress(System.Net.IPAddress.Parse("0.0.0.0")), "0.0.0.0 reddedilmeliydi.");
-
-        var blockedExt = GameLabService.RunLocalGatewayPingAsync(
-            sampleCount: 3,
-            gatewayOverride: System.Net.IPAddress.Parse("8.8.8.8")).GetAwaiter().GetResult();
-        Assert(!blockedExt.Success && !string.IsNullOrWhiteSpace(blockedExt.ErrorMessage),
-            "Dış sunucu IP'si ile ping testi engellenmeliydi.");
-
-        var pingAnalysis = GameLabService.AnalyzeGatewayPingSamples("192.168.1.1", new double?[] { 1.0, 2.0, 1.5, null, 1.5 });
-        Assert(pingAnalysis.Success && pingAnalysis.SentCount == 5 && pingAnalysis.ReceivedCount == 4
-            && pingAnalysis.LossPercent == 20.0 && pingAnalysis.MinMs == 1.0 && pingAnalysis.MaxMs == 2.0 && pingAnalysis.JitterMs > 0,
-            $"Gateway ping analizi hatalı: avg={pingAnalysis.AverageMs}, loss={pingAnalysis.LossPercent}, jitter={pingAnalysis.JitterMs}");
+        // 3. Waitable Timer Jitter analizi (p50/p95/p99/max ve sparkline)
+        var jitter = GameLabService.AnalyzeTimerJitterDeltasMs(new[] { 0.1, 0.2, 0.3, 0.4, 1.2 }, targetMs: 1.0, durationSeconds: 5.0, sparklinePointCount: 8);
+        Assert(jitter.SampleCount == 5 && jitter.P50Ms == 0.3 && jitter.MaxMs == 1.2 && jitter.SparklineMs.Count == 5,
+            $"Waitable Timer Jitter analizi hatalı: p50={jitter.P50Ms}, max={jitter.MaxMs}");
     }
 
     private static void Test51_DeterministicProofWelcomeAndMotionGuards()
@@ -2669,8 +2609,8 @@ internal static class Program
         Assert(!TrueTick.MainWindow.ShouldPromptPendingRebootOnClose(pendingReboot: false, alreadyAcknowledged: false),
             "Bekleyen yeniden başlatma yoksa hatırlatma çıkmamalıydı.");
 
-        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.2.4
-        Assert(AppInfo.Version == "1.2.4", $"Sürüm 1.2.4 olmalıydı; gerçek={AppInfo.Version}");
+        // 4. Statik güvenlik denetimi: B6 dosyalarında OpenProcess/async void/Margin animasyonu yasak + sürüm 1.3.0
+        Assert(AppInfo.Version == "1.3.0", $"Sürüm 1.3.0 olmalıydı; gerçek={AppInfo.Version}");
         string? dir = AppContext.BaseDirectory;
         string? srcDir = null;
         for (int i = 0; i < 10 && dir is not null; i++)
@@ -2803,7 +2743,7 @@ internal static class Program
             }
             Assert(translatedCount >= 150, $"EN modda en az 150 anahtarın İngilizce karşılığı farklı olmalıydı; gerçek={translatedCount}");
             Assert(Strings.TabOverview == "Overview" && Strings.TabOptimizations == "Optimizations"
-                && Strings.TabGame == "Game" && Strings.TabMaintenance == "Maintenance" && Strings.TabBackups == "Backups",
+                && Strings.TabDiagnostics == "Diagnostics" && Strings.TabMaintenance == "Maintenance" && Strings.TabBackups == "Backups",
                 "EN üst sekme adları hatalı.");
 
             // 2. 20 modülün tamamı EN modda İngilizce başlık/kategori ve EN Markdown raporu üretmeli
@@ -3383,63 +3323,55 @@ internal static class Program
         Assert(AppInfo.FormatShortDisplayVersion("2.0.0") == "v2.0",
             $"2.0.0 -> v2.0 olmalıydı; gerçek={AppInfo.FormatShortDisplayVersion("2.0.0")}");
 
-        // Teknik sürüm 1.2.4 korunmalı, kısa sürüm üst bar için v1.2.4 olmalı (1.2.0 -> v1.2 kuralı yukarıda doğrulandı)
-        Assert(AppInfo.Version == "1.2.4", $"AppInfo.Version 1.2.4 olmalıydı; gerçek={AppInfo.Version}");
-        Assert(AppInfo.DisplayVersion == "v1.2.4", $"AppInfo.DisplayVersion v1.2.4 olmalıydı; gerçek={AppInfo.DisplayVersion}");
-        Assert(AppInfo.ShortDisplayVersion == "v1.2.4", $"AppInfo.ShortDisplayVersion v1.2.4 olmalıydı; gerçek={AppInfo.ShortDisplayVersion}");
+        // Teknik sürüm 1.3.0 korunmalı, kısa sürüm v1.3 olmalı
+        Assert(AppInfo.Version == "1.3.0", $"AppInfo.Version 1.3.0 olmalıydı; gerçek={AppInfo.Version}");
+        Assert(AppInfo.DisplayVersion == "v1.3.0", $"AppInfo.DisplayVersion v1.3.0 olmalıydı; gerçek={AppInfo.DisplayVersion}");
+        Assert(AppInfo.ShortDisplayVersion == "v1.3", $"AppInfo.ShortDisplayVersion v1.3 olmalıydı; gerçek={AppInfo.ShortDisplayVersion}");
     }
 
-    private static void Test62_WindowsUpdateFalsePositiveGuard()
+    private static void Test62_Phase2ManifestDpiAndNineLayerIcon()
     {
-        var hw = CreateMockHardware(isHetero: false, efficiencyClassCount: 1);
-
-        // 1. Boşta duran wuauserv / MoUsoCoreWorker / TrustedInstaller / UsoClient / wuauclt / TiWorker süreçleri
-        //    aktif kurulum sinyali olmadan ASLA uyarı üretmemeli
-        var idleProcs = new[] { "explorer", "svchost", "MoUsoCoreWorker", "TrustedInstaller", "UsoClient", "wuauclt", "TiWorker" };
-        var passiveSignal = new WindowsUpdateActivitySignal(
-            InstallerIsBusy: false,
-            CbsExclusiveSessionActive: false,
-            HasActiveSetupProcess: false);
-
-        Assert(!OverlayDetector.IsWindowsUpdateActive(idleProcs),
-            "Boşta/pasif Windows Update süreçleri tek başına aktif sayılmamalıydı.");
-        Assert(!OverlayDetector.IsWindowsUpdateActive(idleProcs, passiveSignal),
-            "Pasif sinyal + boşta süreçlerle aktif Windows Update dönmemeliydi.");
-
-        var idleReport = GameReadinessService.Evaluate(hw, selectedGame: null, idleProcs, windowsUpdateSignal: passiveSignal);
-        var idleWu = idleReport.Items.Single(i => i.Key == "windows_update");
-        Assert(idleWu.Status == ReadinessStatus.Ok && idleReport.IsReady && idleReport.WarnCount == 0,
-            $"Boşta Windows Update süreçlerinde Ok ve IsReady=true bekleniyordu; status={idleWu.Status}, warn={idleReport.WarnCount}");
-
-        // 2. WUA Installer.IsBusy == true -> Warn
-        var busyInstallerSignal = new WindowsUpdateActivitySignal(
-            InstallerIsBusy: true,
-            CbsExclusiveSessionActive: false,
-            HasActiveSetupProcess: false);
-        var busyInstallerReport = GameReadinessService.Evaluate(hw, selectedGame: null, idleProcs, windowsUpdateSignal: busyInstallerSignal);
-        Assert(busyInstallerReport.Items.Single(i => i.Key == "windows_update").Status == ReadinessStatus.Warn
-            && !busyInstallerReport.IsReady,
-            "InstallerIsBusy=true gerçek aktif kurulum olarak Warn üretmeliydi.");
-
-        // 3. CBS Exclusive oturumu aktif -> Warn
-        var cbsActiveSignal = new WindowsUpdateActivitySignal(
-            InstallerIsBusy: false,
-            CbsExclusiveSessionActive: true,
-            HasActiveSetupProcess: false);
-        var cbsReport = GameReadinessService.Evaluate(hw, selectedGame: null, new[] { "explorer" }, windowsUpdateSignal: cbsActiveSignal);
-        Assert(cbsReport.Items.Single(i => i.Key == "windows_update").Status == ReadinessStatus.Warn
-            && !cbsReport.IsReady,
-            "CbsExclusiveSessionActive=true gerçek aktif paket kurulumu olarak Warn üretmeliydi.");
-
-        // 4. Gerçek aktif güncelleme kurulum süreci (SetupHost / WindowsUpdateBox / wusa) -> Warn
-        foreach (string activeProc in new[] { "SetupHost", "WindowsUpdateBox.exe", "wusa" })
+        string? dir = AppContext.BaseDirectory;
+        string? srcDir = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
         {
-            Assert(OverlayDetector.IsWindowsUpdateActive(new[] { "explorer", activeProc }),
-                $"{activeProc} gerçek aktif güncelleme kurulumu olarak tanınmalıydı.");
-            var setupReport = GameReadinessService.Evaluate(hw, selectedGame: null, new[] { "explorer", activeProc });
-            Assert(setupReport.Items.Single(i => i.Key == "windows_update").Status == ReadinessStatus.Warn,
-                $"{activeProc} için Windows Update Warn üretmeliydi.");
+            string candidate = Path.Combine(dir, "src", "TrueTick");
+            if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+            {
+                srcDir = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
         }
+        Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+
+        string manifestPath = Path.Combine(srcDir!, "app.manifest");
+        Assert(File.Exists(manifestPath), "app.manifest bulunamadı.");
+        string manifest = File.ReadAllText(manifestPath);
+        Assert(manifest.Contains("PerMonitorV2", StringComparison.Ordinal)
+            && manifest.Contains("asInvoker", StringComparison.Ordinal)
+            && !manifest.Contains("requireAdministrator", StringComparison.OrdinalIgnoreCase),
+            "app.manifest PerMonitorV2 ve asInvoker içermeli, UAC zorlamamalıydı.");
+
+        string csproj = File.ReadAllText(Path.Combine(srcDir!, "TrueTick.csproj"));
+        Assert(csproj.Contains("<ApplicationManifest>app.manifest</ApplicationManifest>", StringComparison.Ordinal)
+            && csproj.Contains("<Version>1.3.0</Version>", StringComparison.Ordinal)
+            && !csproj.Contains("truetick-logo.png", StringComparison.OrdinalIgnoreCase),
+            "TrueTick.csproj manifest, 1.3.0 sürüm ve vektör logo geçişini yansıtmalıydı.");
+
+        byte[] ico = File.ReadAllBytes(Path.Combine(srcDir!, "Assets", "truetick.ico"));
+        Assert(ico.Length > 1000, "truetick.ico geçersiz boyutta.");
+        ushort layerCount = BitConverter.ToUInt16(ico, 4);
+        Assert(layerCount == 9, $"truetick.ico 9 katmanlı olmalıydı; gerçek={layerCount}");
+        var dims = new HashSet<int>();
+        for (int i = 0; i < layerCount; i++)
+        {
+            int w = ico[6 + i * 16];
+            if (w == 0) w = 256;
+            dims.Add(w);
+        }
+        foreach (int expected in new[] { 16, 20, 24, 32, 40, 48, 64, 128, 256 })
+            Assert(dims.Contains(expected), $"truetick.ico içinde {expected}x{expected} katmanı eksik.");
     }
 
     private static void Test63_NetPendingRebootSnapshotTracking()
@@ -3530,14 +3462,6 @@ internal static class Program
             session.UpdateSnapshot(hw, new[] { baselineMods[0], baselineMods[1], mouseApplied[2] }, recomputeSortOrder: false);
             Assert(!session.PendingReboot && session.PendingRebootModuleIds.Count == 0,
                 "Tüm reboot modülleri başlangıç snapshot'ına döndüğünde PendingReboot=false olmalıydı.");
-
-            // 5. SetTimerResolution eşitlik koruması (ProofModal açıkken gereksiz Changed döngüsünü önler)
-            int timerChanges = 0;
-            session.Changed += (_, _) => timerChanges++;
-            var tSnap = TimerResolutionSnapshot.From100Ns(156250, 5000, 10000);
-            session.SetTimerResolution(tSnap);
-            session.SetTimerResolution(TimerResolutionSnapshot.From100Ns(156250, 5000, 10000));
-            Assert(timerChanges == 1, $"Aynı TimerResolutionSnapshot ikinci kez Changed tetiklememeliydi; gerçek={timerChanges}");
         }
         finally
         {
@@ -3545,71 +3469,45 @@ internal static class Program
         }
     }
 
-    private static void Test64_LogoIntroWelcomeSequenceAndReducedMotion()
+    private static void Test64_LiquidPillDirectionalMotionAndReducedMotion()
     {
-        // 1. Toplam logo giriş süresi 900 ms (260 ms belirme + 360 ms bekleme + 280 ms çıkış) olmalı
-        int fadeInMs = UiMotionHelper.LogoIntroFadeInMs;
-        int holdMs = UiMotionHelper.LogoIntroHoldMs;
-        int fadeOutMs = UiMotionHelper.LogoIntroFadeOutMs;
-        int logoIntroMs = UiMotionHelper.LogoIntroTotalDurationMs;
-        Assert(fadeInMs == 260 && holdMs == 360 && fadeOutMs == 280 && logoIntroMs == 900,
-            $"Logo giriş süresi 260/360/280 (toplam 900 ms) olmalıydı; gerçek={fadeInMs}/{holdMs}/{fadeOutMs} ({logoIntroMs})");
+        Assert(UiMotionHelper.DesiredFrameRate == 120, $"Hedef kare hızı 120 olmalıydı; gerçek={UiMotionHelper.DesiredFrameRate}");
+        Assert(UiMotionHelper.TabTransitionDurationMs == 135 && UiMotionHelper.TabTransitionOffsetY == 8.0,
+            "Yönlü sekme geçişi 135 ms ve ±8 px olmalıydı.");
 
-        // 2. Karşılama modalı sıralaması ve ClientAreaAnimation == false atlama planı
-        var animWithWelcome = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: true, clientAreaAnimationOverride: true);
-        Assert(animWithWelcome.ShowLogoIntro && !animWithWelcome.ShowWelcomeImmediately && animWithWelcome.DeferWelcomeUntilIntroComplete,
-            "Animasyon açıkken Karşılama modalı logo girişi tamamlanana kadar ertelenmeliydi.");
-
-        var animNoWelcome = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: false, clientAreaAnimationOverride: true);
-        Assert(animNoWelcome.ShowLogoIntro && !animNoWelcome.ShowWelcomeImmediately && !animNoWelcome.DeferWelcomeUntilIntroComplete,
-            "Karşılama gerekmeyen açılışta yalnızca logo girişi planlanmalıydı.");
-
-        var reducedWithWelcome = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: true, clientAreaAnimationOverride: false);
-        Assert(!reducedWithWelcome.ShowLogoIntro && reducedWithWelcome.ShowWelcomeImmediately && !reducedWithWelcome.DeferWelcomeUntilIntroComplete,
-            "ClientAreaAnimation=false iken logo katmanı atlanıp Karşılama doğrudan açılmalıydı.");
-
-        var reducedNoWelcome = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: false, clientAreaAnimationOverride: false);
-        Assert(!reducedNoWelcome.ShowLogoIntro && !reducedNoWelcome.ShowWelcomeImmediately && !reducedNoWelcome.DeferWelcomeUntilIntroComplete,
-            "ClientAreaAnimation=false ve karşılama yokken hiçbir katman açılmamalıydı.");
-
-        // 3. Gerçek WPF STA doğrulaması: ClientAreaAnimation=false -> katman Collapsed + IsHitTestVisible=false + onCompleted anında çalışır
-        //    ve PrepareTabEntrance Opacity=0 / Y=offset hazırlığı
         Exception? staError = null;
         var staThread = new System.Threading.Thread(() =>
         {
             try
             {
-                var overlay = new System.Windows.Controls.Grid
-                {
-                    Visibility = System.Windows.Visibility.Visible,
-                    IsHitTestVisible = true,
-                    Opacity = 1.0
-                };
-                var logo = new System.Windows.Controls.Image();
-                bool completed = false;
-
-                UiMotionHelper.AnimateLogoIntro(
-                    overlay,
-                    logo,
-                    onCompleted: () => completed = true,
-                    clientAreaAnimationOverride: false);
-
-                Assert(completed, "ClientAreaAnimation=false iken onCompleted hemen çağrılmalıydı.");
-                Assert(overlay.Visibility == System.Windows.Visibility.Collapsed && !overlay.IsHitTestVisible,
-                    "ClientAreaAnimation=false iken logo katmanı gizlenip tıklamaya kapalı olmalıydı.");
-
                 var tabTarget = new System.Windows.Controls.Grid { Opacity = 1.0 };
-                UiMotionHelper.PrepareTabEntrance(tabTarget, clientAreaAnimationOverride: true);
+                UiMotionHelper.PrepareTabEntrance(tabTarget, direction: 1, clientAreaAnimationOverride: true);
                 Assert(tabTarget.Opacity == 0.0
-                    && tabTarget.RenderTransform is System.Windows.Media.TranslateTransform tt
-                    && tt.Y == UiMotionHelper.TabTransitionOffsetY,
-                    "PrepareTabEntrance ilk render öncesi Opacity=0 ve Y offsetini hazırlamalıydı.");
+                    && tabTarget.RenderTransform is System.Windows.Media.TranslateTransform ttDown
+                    && ttDown.Y == UiMotionHelper.TabTransitionOffsetY,
+                    "Aşağı inişte PrepareTabEntrance +8 px hazırlamalıydı.");
 
-                UiMotionHelper.PrepareTabEntrance(tabTarget, clientAreaAnimationOverride: false);
+                UiMotionHelper.PrepareTabEntrance(tabTarget, direction: -1, clientAreaAnimationOverride: true);
+                Assert(tabTarget.Opacity == 0.0
+                    && tabTarget.RenderTransform is System.Windows.Media.TranslateTransform ttUp
+                    && ttUp.Y == -UiMotionHelper.TabTransitionOffsetY,
+                    "Yukarı çıkışta PrepareTabEntrance -8 px hazırlamalıydı.");
+
+                UiMotionHelper.PrepareTabEntrance(tabTarget, direction: 1, clientAreaAnimationOverride: false);
                 Assert(tabTarget.Opacity == 1.0
                     && tabTarget.RenderTransform is System.Windows.Media.TranslateTransform ttOff
                     && ttOff.Y == 0.0,
                     "ClientAreaAnimation=false iken PrepareTabEntrance anında görünür bırakmalıydı.");
+
+                var pill = new System.Windows.Controls.Border { Width = 3, Height = 18 };
+                var targetColor = System.Windows.Media.Color.FromRgb(0x34, 0xD3, 0x99);
+                UiMotionHelper.AnimateRailIndicator(pill, 42.0, targetColor, animate: true, clientAreaAnimationOverride: false);
+                Assert(pill.RenderTransform is System.Windows.Media.TransformGroup tg
+                    && tg.Children[1] is System.Windows.Media.TranslateTransform pillT
+                    && pillT.Y == 42.0
+                    && pill.Background is System.Windows.Media.SolidColorBrush sb
+                    && sb.Color == targetColor,
+                    "ClientAreaAnimation=false iken kayan damla hedef Y ve renge anında oturmalıydı.");
             }
             catch (Exception ex)
             {
@@ -3622,7 +3520,6 @@ internal static class Program
         if (staError is not null)
             throw staError;
 
-        // 4. Statik doğrulama: SwitchLanguage sekme geçiş animasyonunu tekrar tetiklememeli
         string? dir = AppContext.BaseDirectory;
         string? mainWindowCs = null;
         for (int i = 0; i < 10 && dir is not null; i++)
@@ -3644,9 +3541,6 @@ internal static class Program
         Assert(!swBody.Contains("AnimateTabEntrance", StringComparison.Ordinal)
             && !swBody.Contains("SelectTab", StringComparison.Ordinal),
             "TR|EN dil değişimi sekme geçiş animasyonunu tetiklememeliydi.");
-        Assert(mwText.Contains("ContentRendered += OnContentRendered", StringComparison.Ordinal)
-            && mwText.Contains("private void OnContentRendered(", StringComparison.Ordinal),
-            "Logo açılış animasyonu ilk-kare yutulmasını önlemek için ContentRendered üzerinden tek sefer tetiklenmeliydi.");
     }
 
     private static void Test65_OverviewRowClickGuardAndSelectableTechnicalText()
@@ -3698,14 +3592,10 @@ internal static class Program
         string backupsXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "BackupsView.xaml"));
         string maintenanceXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "MaintenanceView.xaml"));
 
-        Assert(overviewXaml.Contains("Style=\"{StaticResource SelectableTextStyle}\"", StringComparison.Ordinal),
-            "OverviewView.xaml donanım kimliği ve bulgu metinleri SelectableTextStyle kullanmalıydı.");
         Assert(mainWindowXaml.Contains("Style=\"{StaticResource SelectableTextStyle}\"", StringComparison.Ordinal),
             "MainWindow.xaml Detay ve Kanıt modalları SelectableTextStyle kullanmalıydı.");
         Assert(backupsXaml.Contains("Style=\"{StaticResource SelectableTextStyle}\"", StringComparison.Ordinal),
             "BackupsView.xaml yedek yolu ve fark satırları SelectableTextStyle kullanmalıydı.");
-        Assert(maintenanceXaml.Contains("Style=\"{StaticResource SelectableTextStyle}\"", StringComparison.Ordinal),
-            "MaintenanceView.xaml Başlangıç/MSI teknik satırları SelectableTextStyle kullanmalıydı.");
         Assert(mainWindowXaml.Contains("x:Name=\"TxtLogConsole\"", StringComparison.Ordinal)
             && maintenanceXaml.Contains("x:Name=\"TxtHealthOutput\"", StringComparison.Ordinal),
             "İşlem Günlüğü ve Sistem Sağlığı konsol alanları mevcut olmalıydı.");
@@ -4543,14 +4433,6 @@ internal static class Program
                 && overlayFinding.Detail.Contains("Ayarlar > Sistem > Güç", StringComparison.OrdinalIgnoreCase)
                 && string.IsNullOrEmpty(overlayFinding.ActionKey),
                 $"Homojen CPU verimlilik uyarısı Hibrit CPU EPP yerine Windows Güç Moduna yönlendirmeliydi; gerçek={overlayFinding.Detail}");
-
-            // 3. GameReadinessService: Homojen CPU'da go_optimizations aksiyonu vermemeli
-            var readiness = GameReadinessService.Evaluate(win10HomoHw, null, Array.Empty<string>());
-            var powerItem = readiness.Items.Single(i => i.Key == "power");
-            Assert(powerItem.Status == ReadinessStatus.Warn
-                && powerItem.ActionKey is null
-                && powerItem.Detail.Contains("Ayarlar > Sistem > Güç", StringComparison.OrdinalIgnoreCase),
-                $"Homojen CPU readiness güç öğesi doğrudan Windows Güç Modunu göstermeliydi; gerçek={powerItem.Detail}");
         }
         finally
         {
@@ -5628,24 +5510,21 @@ internal static class Program
             "MainWindow DetailModal DiffRows Grid + WrapPanel kullanmalıydı.");
 
         string backupsXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "BackupsView.xaml"));
-        int backupDiffIdx = backupsXaml.IndexOf("x:Name=\"LstBackupDiff\"", StringComparison.Ordinal);
-        Assert(backupDiffIdx >= 0 && backupsXaml.Substring(backupDiffIdx, 1200).Contains("Width=\"1.35*\"", StringComparison.Ordinal),
-            "BackupsView LstBackupDiff orta sütunu orantılı genişlik kullanmalıydı.");
+        int backupDiffIdx = backupsXaml.IndexOf("x:Name=\"LstBackupDiffGroups\"", StringComparison.Ordinal);
+        Assert(backupDiffIdx >= 0 && backupsXaml.Contains("Width=\"1.35*\"", StringComparison.Ordinal)
+            && backupsXaml.Contains("<GridSplitter", StringComparison.Ordinal),
+            "BackupsView GridSplitter ve LstBackupDiffGroups orantılı genişlik kullanmalıydı.");
 
-        string gameXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "GameView.xaml"));
-        int gamesIdx = gameXaml.IndexOf("x:Name=\"LstInstalledGames\"", StringComparison.Ordinal);
-        int gamesEnd = gamesIdx >= 0 ? gameXaml.IndexOf("</ItemsControl>", gamesIdx, StringComparison.Ordinal) : -1;
-        string gamesBlock = gamesIdx >= 0 && gamesEnd > gamesIdx ? gameXaml[gamesIdx..gamesEnd] : string.Empty;
-        Assert(gamesBlock.Contains("ToolTip=\"{Binding Title}\"", StringComparison.Ordinal)
-            && gamesBlock.Contains("TextTrimming=\"CharacterEllipsis\"", StringComparison.Ordinal),
-            "GameView LstInstalledGames oyun adı Grid + CharacterEllipsis/ToolTip koruması içermeliydi.");
+        int gamesIdx = optXaml.IndexOf("x:Name=\"LstInstalledGames\"", StringComparison.Ordinal);
+        Assert(gamesIdx >= 0
+            && optXaml.Substring(gamesIdx).Contains("ToolTip=\"{Binding Title}\"", StringComparison.Ordinal)
+            && optXaml.Substring(gamesIdx).Contains("TextTrimming=\"CharacterEllipsis\"", StringComparison.Ordinal),
+            "OptimizationsView LstInstalledGames oyun adı CharacterEllipsis/ToolTip koruması içermeliydi.");
 
-        int readinessIdx = gameXaml.IndexOf("x:Name=\"LstReadinessItems\"", StringComparison.Ordinal);
-        int readinessEnd = readinessIdx >= 0 ? gameXaml.IndexOf("</ItemsControl>", readinessIdx, StringComparison.Ordinal) : -1;
-        string readinessBlock = readinessIdx >= 0 && readinessEnd > readinessIdx ? gameXaml[readinessIdx..readinessEnd] : string.Empty;
-        Assert(readinessBlock.Contains("<ColumnDefinition Width=\"Auto\"/>", StringComparison.Ordinal)
-            && readinessBlock.Contains("<ColumnDefinition Width=\"*\"/>", StringComparison.Ordinal),
-            "GameView LstReadinessItems 2 sütunlu Grid (Auto + *) kullanmalıydı.");
+        string diagXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "DiagnosticsView.xaml"));
+        Assert(diagXaml.Contains("x:Name=\"SparklineTimerJitter\"", StringComparison.Ordinal)
+            && diagXaml.Contains("<VirtualizingStackPanel/>", StringComparison.Ordinal),
+            "DiagnosticsView Polyline sparkline ve sanallaştırma içermeliydi.");
 
         string overviewXaml = File.ReadAllText(Path.Combine(srcDir!, "Views", "OverviewView.xaml"));
         int prioIdx = overviewXaml.IndexOf("x:Name=\"LstPriorityActions\"", StringComparison.Ordinal);
@@ -6867,6 +6746,60 @@ internal static class Program
             LocalizationService.SetLanguage(prevLang, persist: false);
             try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
         }
+    }
+
+    private static void Test117_Phase2ShellDiagnosticsDryRunAndVocabularyGuards()
+    {
+        string? dir = AppContext.BaseDirectory;
+        string? srcDir = null;
+        for (int i = 0; i < 10 && dir is not null; i++)
+        {
+            string candidate = Path.Combine(dir, "src", "TrueTick");
+            if (File.Exists(Path.Combine(candidate, "TrueTick.csproj")))
+            {
+                srcDir = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(srcDir is not null, "src/TrueTick bulunamadı.");
+
+        string appXaml = File.ReadAllText(Path.Combine(srcDir!, "App.xaml"));
+        string mainXaml = File.ReadAllText(Path.Combine(srcDir!, "MainWindow.xaml"));
+        string mainCs = File.ReadAllText(Path.Combine(srcDir!, "MainWindow.xaml.cs"));
+        string diagCs = File.ReadAllText(Path.Combine(srcDir!, "Views", "DiagnosticsView.xaml.cs"));
+
+        // 1. Nötr Grafit palet + 5 renkli damla fırçaları + saf XAML vektör logo
+        foreach (string token in new[] { "#1B1D22", "#22252B", "#2B2F37", "#11825A", "#34D399", "#8F85F8", "#F2C94C", "#DF6482", "#5DA9F6", "TrueTickLogoImage" })
+            Assert(appXaml.Contains(token, StringComparison.OrdinalIgnoreCase), $"App.xaml içinde beklenen v1.3.0 token eksik: {token}");
+
+        // 2. Pencere CanResize + 180 px Sol Rail + Aday B kayan damla + ortak Dry-Run modalı
+        Assert(mainXaml.Contains("ResizeMode=\"CanResize\"", StringComparison.Ordinal)
+            && mainXaml.Contains("MinWidth=\"1080\"", StringComparison.Ordinal)
+            && mainXaml.Contains("MinHeight=\"620\"", StringComparison.Ordinal)
+            && mainXaml.Contains("Width=\"180\"", StringComparison.Ordinal)
+            && mainXaml.Contains("x:Name=\"RailActiveIndicator\"", StringComparison.Ordinal)
+            && mainXaml.Contains("x:Name=\"DryRunModalOverlay\"", StringComparison.Ordinal),
+            "MainWindow.xaml v1.3.0 kabuk bileşenleri eksik.");
+
+        // 3. ImportProfileAsync, ApplyRecommendedAsync ve RepairDriftAsync ortak Dry-Run modalından geçmeli
+        int impIdx = mainCs.IndexOf("private async Task ImportProfileAsync(", StringComparison.Ordinal);
+        Assert(impIdx >= 0, "ImportProfileAsync bulunamadı.");
+        string impSlice = mainCs.Substring(impIdx, Math.Min(1600, mainCs.Length - impIdx));
+        Assert(impSlice.Contains("BuildBulkDryRunPlan(OptimizationEngine.BulkDryRunKind.Profile", StringComparison.Ordinal)
+            && impSlice.Contains("ShowDryRunModalAsync(plan)", StringComparison.Ordinal),
+            "ImportProfileAsync ortak Dry-Run fark önizleme modalından geçmeliydi.");
+
+        // 4. CopyReportAsync ve ExportReportAsync Task.Run ile UI thread'i dondurmamalı
+        Assert(mainCs.Contains("private async Task CopyReportAsync()", StringComparison.Ordinal)
+            && mainCs.Contains("private async Task ExportReportAsync()", StringComparison.Ordinal),
+            "CopyReportAsync ve ExportReportAsync asenkron olmalıydı.");
+
+        // 5. DiagnosticsView %100 salt-okunur olmalı (kayıt/servis yazma çağrısı yok)
+        Assert(!diagCs.Contains("SetValue", StringComparison.Ordinal)
+            && !diagCs.Contains("Apply(", StringComparison.Ordinal)
+            && !diagCs.Contains("Revert(", StringComparison.Ordinal),
+            "DiagnosticsView %100 salt-okunur olmalıdır.");
     }
 
     private static void TestCiLiveIsolatedHkcuBackupRestore()

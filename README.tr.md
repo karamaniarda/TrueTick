@@ -7,11 +7,11 @@
 
 [English](README.md) · [Türkçe](README.tr.md)
 
-TrueTick, 64-bit Windows 11 (`x64`) için `.NET 10` ve `WPF` ile harici NuGet paketi olmadan yazılmış, kurulumsuz tek dosya taşınabilir bir masaüstü ve CLI aracıdır. Salt-okunur başlar, arka plan servisi bırakmaz ve dış ağa veri göndermez.
+TrueTick, 64-bit Windows 11 (`x64`) için `.NET 10` ve `WPF` ile harici NuGet paketi olmadan yazılmış, kurulumsuz tek dosya taşınabilir bir masaüstü ve CLI aracıdır. Salt-okunur başlar, arka plan servisi bırakmaz ve sıfır ağ çağrısı yapar.
 
-Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya sisteminiz zaten sağlıklıysa bunu *"Gerekmez"* olarak işaretler ve dokunmaz. Değişiklik yapmadan önce her modül sade özetini, dürüst yan etkisini ve kesin `Mevcut → Hedef` Kayıt Defteri, Servis veya PowerCfg yolunu gösterir.
+Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya sisteminiz zaten sağlıklıysa bunu *"Gerekmez"* olarak işaretler ve dokunmaz. Değişiklik yapmadan önce her modül sade özetini, dürüst yan etkisini ve kesin `Mevcut → Hedef` Kayıt Defteri, Servis veya PowerCfg yolunu gösterir; toplu işlemler ortak Dry-Run penceresinde tüm farkları onayınıza sunar.
 
-**[TrueTick.exe İndir (`v1.2.4`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.2.4/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.2.4) · [Değişiklik Günlüğü (`v1.2.4`)](CHANGELOG.tr.md)
+**[TrueTick.exe İndir (`v1.3.0`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.3.0/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.3.0) · [Değişiklik Günlüğü (`v1.3.0`)](CHANGELOG.tr.md)
 
 *Ticari kod imzası taşımayan açık kaynaklı ikili dosya: Windows SmartScreen ilk açılışta uyarı gösterebilir. Çalıştırmadan önce SHA-256 özetini ve GitHub Build Provenance kaydını kontrol edin; bkz. [Dosya Doğrulama ve SmartScreen](#dosya-doğrulama-ve-smartscreen).*
 
@@ -30,13 +30,13 @@ Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya s
 
 ## Ne Yapar?
 
-TrueTick araçlarını beş sekmede toplar:
+TrueTick araçlarını yeniden boyutlandırılabilir, `PerMonitorV2` DPI-farkında Nötr Grafit çalışma alanında beş sekmede toplar:
 
-* **Özet:** Salt-okunur donanım ve güç özeti, makinenize özel öncelikli bulgular, Güvenli Temel hazırlık sayacı ve tek tıkla anonim teşhis raporu dışa aktarımı (`.md` veya `.txt`).
-* **Optimizasyon:** Önerilen, İsteğe Bağlı ve Bakım katmanlarında 20 donanım farkındalıklı modül; her biri için üç bölümlü bilgi (`ⓘ`) detay penceresi.
-* **Oyun:** Steam, Epic ve Riot yerel oyun taraması, oyun bazlı hibrit GPU tercihi yönetimi, salt-okunur Oyuna Hazır mı kontrolü ve Oyun Laboratuvarı ölçümleri (Raw Input fare yoklama hızı, sistem zamanlayıcı çözünürlüğü, isteğe bağlı yerel modem ICMP pingi).
-* **Bakım:** Başlangıç uygulamaları denetçisi (Windows `StartupApproved` ile), salt-okunur zamanlanmış görev listesi, iki kademeli Windows Sistem Sağlığı (`DISM` / `SFC`) ve salt-okunur PCIe MSI Mode teşhisi.
-* **Yedekler:** Atomik JSON yedeklerinin kronolojik listesi, tekil modül geri alma ve toplu **Tümünü Geri Yükle**.
+* **Özet:** İki sütunlu çalışma alanı — solda 6 satırlı birleşik donanım listesi (çift GPU alt satırları, laptop pil sağlığı, 100 Mbps Ethernet darboğaz tespiti), sağda 10 çentikli Temel Ayarlar sayacı, en fazla 3 öncelikli adım ve tek tıkla anonim rapor dışa aktarımı (`.md` veya `.txt`).
+* **Optimizasyon:** Temel Ayarlar, İsteğe Bağlı ve Oyun Bazlı DirectX (`GpuPreference`, `SwapEffectUpgradeEnable`, `AutoHDREnable`) segmentlerinde 22 donanım farkındalıklı modül, toplu işlemler ve profil içe aktarma için ortak Dry-Run fark önizleme penceresi ve tek tık fark kopyalamalı üç bölümlü bilgi (`ⓘ`) penceresi.
+* **Tanılama:** %100 salt-okunur, isteğe bağlı ölçümler (açılışta `0 ms`, sıfır ağ çağrısı): 6 kartlı donanım/ses/HDR şeridi, 5 sn yüksek çözünürlüklü Zamanlayıcı Sapması (`p50/p95/p99` + sparkline) ve 5 sn Raw Input fare yoklama testi (oturum içi Önce/Sonra referans farkıyla), 30 günlük Windows Olay Günlüğü (`WHEA`, GPU TDR, `KP41`, `BugCheck`, `Minidump`) ve aktif sürücü yaşı tarayıcısı, ayrıca salt-okunur PCIe MSI Mode tablosu.
+* **Bakım:** Başlangıç uygulamaları denetçisi (`StartupFolder` uyumlu `StartupApproved` + salt-okunur zamanlanmış görevler), Temizlik ve Onarım (shader/Prefetch/Windows Update korumalı 5 kategorili on-demand temizlik + Bozuk Ayar Onarımı) ve 3 adımlı Sistem Sağlığı (`DISM` / `SFC` + salt-okunur `CBS.log` özeti).
+* **Yedekler:** `GridSplitter` ile yeniden boyutlandırılabilir bölme, atomik JSON yedekleri, paket içi tekil modül geri alma ve toplu **Tümünü Eski Haline Döndür**.
 
 Donanıma göre şekillenen somut karar örnekleri:
 
@@ -50,7 +50,7 @@ Donanıma göre şekillenen somut karar örnekleri:
 ## Ne Yapmaz ve Sınırlar
 
 * **Arka plan servisi veya başlangıç ajanı bırakmaz:** Aç, uygula, kapat. Pencere kapandığında çalışan daemon, Windows servisi, zamanlanmış görev veya başlangıç kaydı kalmaz; ayar kayması kontrolü yalnızca uygulamayı açtığınızda yapılır.
-* **İnternet trafiği ve telemetri yoktur:** Makinenizden dış ağa veri çıkmaz; tek ağ işlemi Oyun sekmesindeki isteğe bağlı, kullanıcı tetiklemeli yerel modem ICMP pingidir. Dışa aktarılan `.md` / `.txt` raporları yerelde kalır, tek yönlü SHA-256 anonim donanım kodu kullanır ve `%USERPROFILE%`, kullanıcı adları (OEM marka yollarını koruyarak), 8.3 kısa yollar, Windows/AzureAD SID dizeleri (`<SID>`), bilgisayar adı ile IPv4/IPv6 adreslerini (`<GATEWAY>` / `<IP>`) maskeler.
+* **Sıfır internet trafiği, soket ve telemetri:** Bilgisayarınızdan dışarıya hiçbir veri çıkmaz — yerel ICMP ping çağrısı dahi yoktur. Dışa aktarılan `.md` / `.txt` raporları yerelde kalır, tek yönlü SHA-256 anonim donanım kodu kullanır ve `%USERPROFILE%`, kullanıcı adları (OEM marka yollarını koruyarak), 8.3 kısa yollar, Windows/AzureAD SID dizeleri (`<SID>`), bilgisayar adı ile IPv4/IPv6 adreslerini (`<GATEWAY>` / `<IP>`) maskeler.
 * **Debloat veya uygulama kaldırma yoktur:** Windows Store uygulamalarını silmez, üçüncü parti paket kurmaz ve debloat betikleri çalıştırmaz. Uygulama içinde geri alınamayan tek işlem isteğe bağlı `safe_temp_cleanup` bakım aracıdır.
 * **Çekirdek sürücüsü yoktur (yalnızca kullanıcı modu):** Çekirdek sürücüsü yüklemez; bu nedenle SMBus SPD bellek verisi okumaz, fan eğrisi yönetmez ve BIOS/UEFI ayarlarına dokunmaz. Yalnızca 64-bit Windows 11 (`x64`) hedefler.
 * **Anti-cheat dürüstlük notu:** `OpenProcess` çağırmaz, çekirdek sürücüsü yüklemez, DLL enjeksiyonu yapmaz, üçüncü parti süreçleri öldürmez (`Process.Kill`), oyun `.ini`/`.cfg` dosyalarını düzenlemez, GPU shader önbelleklerini (`DXCache`/`D3DSCache`) silmez ve `HVCI`/`VBS` güvenlik sınırlarını zayıflatmaz. Yine de hiçbir araç her anti-cheat sisteminin her Windows ayarından memnun kalacağını %100 garanti edemez; bir oyun veya anti-cheat itiraz ederse değişikliği **Yedekler** sekmesinden tek tıkla geri alabilirsiniz.
@@ -67,16 +67,16 @@ Donanıma göre şekillenen somut karar örnekleri:
 
 ---
 
-## Üç Katmanda 20 Modül
+## Üç Katmanda 22 Modül
 
-TrueTick, 20 donanım farkındalıklı modülü üç katmanda toplar:
+TrueTick, 22 donanım farkındalıklı modülü üç katmanda toplar:
 
-* **Önerilen (10 modül):** **"Önerilenleri Uygula"** yalnızca algılanan donanım için `AutoRecommended == true` olan modülleri çalıştırır; sisteminize uymayanlar *"Sistemin için gerekmez"* altında kapalı kalır.
-* **İsteğe Bağlı / Uzman (8 modül):** Otomatik pakete asla girmez. Her biri açık kullanıcı onayı gerektirir ve yan etkisini açıkça belirtir.
-* **Bakım (2 modül):** Otomatik pakete asla girmez. Bozuk ayar onarımı ve shader önbelleğini koruyan geçici dosya temizliğini içerir.
+* **Temel Ayarlar (10 modül):** **"Önerilenleri Uygula"** yalnızca algılanan donanım için `AutoRecommended == true` olan modülleri ortak Dry-Run önizlemesiyle çalıştırır; sisteminize uymayanlar *"Bu sistemde gerek yok"* altında kapalı kalır.
+* **İsteğe Bağlı (10 modül):** Otomatik pakete asla girmez. Görüşmede Ses Kısma Kapalı (`audio_comms_ducking`) ve Bit-0 erişilebilirlik kalkanlı Yapışkan Tuş Kısayolları Kapalı (`accessibility_hotkeys_off`) dahil her biri açık onay gerektirir ve yan etkisini belirtir.
+* **Bakım (2 modül):** Otomatik pakete asla girmez. Bozuk Ayar Onarımı ve açılışta taranmayan 5 kategorili Geçici Dosya Temizliğini içerir.
 
 <details>
-<summary>20 modül ve donanım denetim kurallarının tam dökümü</summary>
+<summary>22 modül ve donanım denetim kurallarının tam dökümü</summary>
 
 ### Donanım Denetim Kuralları (Win32 P/Invoke)
 Sistem durumunu doğrudan `powrprof.dll`, `gdi32.dll` (`D3DKMTQueryAdapterInfo`), `cfgmgr32.dll`, `IOCTL_STORAGE_QUERY_PROPERTY`, `QueryDisplayConfig`, `GetSystemCpuSetInformation` ve SMBIOS Type 3 / Type 17 üzerinden okur:
@@ -99,19 +99,21 @@ Sistem durumunu doğrudan `powrprof.dll`, `gdi32.dll` (`D3DKMTQueryAdapterInfo`)
 9. `ethernet_eee_guard`: Aktif fiziksel Ethernet üzerinde `*EEE`, `AdvancedEEE`, `PowerSavingMode`, `EnableGreenEthernet`, `GigaLite`, `EEELinkAdvertisement`, `ULPMode` ve `ReduceSpeedOnPowerDown` kapatılır.
 10. `audio_pure_stereo`: Varsayılan ses çıkışında `DisableSysFx=1` (üçüncü parti ses/EQ yazılımları veya laptop dahili hoparlörü algılanırsa otomatik hariç; yeniden başlatma veya Windows Ses servisi yenilemesi gerekir).
 
-### İsteğe Bağlı / Uzman (8 Modül, 4x2, Asla Otomatik Uygulanmaz)
+### İsteğe Bağlı (10 Modül, Asla Otomatik Uygulanmaz)
 11. `win_telemetry_edge_guard`: SKU uyumlu `AllowTelemetry` (`Home/Pro=1`, `Enterprise/Edu=0`), `DODownloadMode=0`, Edge `StartupBoostEnabled=0` ve `BackgroundModeEnabled=0`. Resmi `HKLM` politikaları geri alınana kadar Windows Ayarları/Edge'de "Kuruluşunuz tarafından yönetiliyor" bandı gösterebilir.
 12. `global_timer_res`: Windows 11'de `GlobalTimerResolutionRequests = 1` (yeniden başlatma gerekir; laptop boşta güç notu).
 13. `nvidia_fvsvc_dgpu_sleep`: NVIDIA hibrit laptoplarda `FvSvc` servisini devre dışı bırakır ve durdurur (çalışan `NVIDIA Overlay` sürecini zorla kapatmaz; Instant Replay korunur).
 14. `net_rsc_flowcontrol`: Aktif Wi-Fi/Ethernet üzerinde `*RscIPv4`/`*RscIPv6` kapatır.
 15. `win11_ai_widgets_brake`: Resmi `HKLM` politikaları `DisableClickToDo=1`, `DisableAIDataAnalysis=1`, birincil Widgets politikası `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests=0`, ikincil `HKCU\...\TaskbarDa=0` (farklı-hesap yükseltmede veya erişim engeli durumunda atlanır) ve `WSAIFabricSvc=Elle` (`Devre Dışı` korunur). Geri alınana kadar Windows Ayarları'nda "Kuruluşunuz tarafından yönetiliyor" bandı gösterebilir.
-16. `dwm_mpo_toggle`: `OverlayTestMode = 5` (karma-Hz kurulumlar için MPO anahtarı).
+16. `dwm_mpo_toggle`: `OverlayTestMode = 5` (Ekran Takılma Koruması / MPO anahtarı).
 17. `desktop_core_parking_off`: AC `CPMINCORES=%100`, `CPMINCORES1=%100`, `PCIe ASPM=0` (laptop ısı/fan uyarısı; Dual-CCD Ryzen `7900X3D`/`7950X3D`/`9900X3D`/`9950X3D` işlemcilerde 3D V-Cache çekirdek parkını korumak için otomatik `Gerekmez` olur).
 18. `os_services_faststartup`: `HiberbootEnabled=0`, `NtfsDisableLastAccessUpdate`, `DiagTrack`/`WerSvc`/`InventorySvc` ve yalnızca `IOCTL_STORAGE_QUERY_PROPERTY` SSD doğruladığında `SysMain`.
+19. `audio_comms_ducking`: `HKCU\Software\Microsoft\Multimedia\Audio\UserDuckingPreference = 3` ile sesli görüşme başladığında Windows'un oyun/medya sesini kısmasını kapatır (yönetici gerektirmez).
+20. `accessibility_hotkeys_off`: Yapışkan, Geçiş ve Filtre Tuşları kısayol tetikleyicilerini (`Bit 2`) canlı `SystemParametersInfoW` ile kapatır; erişilebilirlik özelliği aktifse (`Bit 0` kalkanı) kesinlikle dokunmaz (yönetici gerektirmez).
 
 ### Bakım (2 Modül, Asla Otomatik Uygulanmaz)
-19. `broken_tweak_repair`: Eski/etkisiz `IoPageLockLimit=1` kaydını temizler, `<100` fare/klavye kuyruk boyutlarını, `NetworkThrottlingIndex=0xFFFFFFFF → 10` ve eski `GameDVR_DXGIHonorFSEWindowsCompatible=1` kayıtlarını yedekli onarır.
-20. `safe_temp_cleanup`: `%LOCALAPPDATA%\Temp` ve `%LOCALAPPDATA%\CrashDumps` içindeki kilitli olmayan dosyaları sınırlı önizleme (`1200 ms` / `25.000` dosya tavanı + doğrulama önbelleği, sınırsız temizlik) ile kalıcı siler (geri alınmayan bakım aracı); `NVIDIA\DXCache`, `AMD\DxCache`, `D3DSCache`, aktif NVIDIA geçici kayıt/Highlights klasörleri, symlink/junction (`ReparsePoint`) noktaları ve kilitli dosyaları kesinlikle hariç tutar.
+21. `broken_tweak_repair`: Eski/etkisiz `IoPageLockLimit=1` kaydını temizler, `<100` fare/klavye kuyruk boyutlarını, `NetworkThrottlingIndex=0xFFFFFFFF → 10` ve eski `GameDVR_DXGIHonorFSEWindowsCompatible=1` kayıtlarını yedekli onarır.
+22. `safe_temp_cleanup`: On-demand 5 şeffaf kategori (katı kök/reparse doğrulamalı Kullanıcı Temp, Uygulama Çökme Dökümleri, Kullanıcı+ProgramData WER, Admin Sistem Temp ve varsayılan işaretsiz Admin `MEMORY.DMP`/`Minidump` mavi ekran dökümü uyarısıyla). `Prefetch`, `SoftwareDistribution`, `Delivery Optimization`, `thumbcache`, `CBS.log`, GPU shader önbellekleri ve aktif NVIDIA kayıt klasörleri kesinlikle hariçtir.
 
 </details>
 
@@ -159,12 +161,12 @@ Arayüzden gizlilik temiz `.truetick.json` profilleri dışa/içe aktarabilir (y
 Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
 
 ```powershell
-# Çözümü derle (0 hata, 0 uyarı) ve 104 deterministik testi çalıştır
+# Çözümü derle (0 hata, 0 uyarı) ve 117 deterministik testi çalıştır
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
 # Tek dosya taşınabilir sürüm üret
-dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.2.4_Portable
+dotnet publish src/TrueTick/TrueTick.csproj -p:PublishProfile=PortableWinX64 -o dist/TrueTick_v1.3.0_Portable
 ```
 
 ---

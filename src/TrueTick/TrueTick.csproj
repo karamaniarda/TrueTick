@@ -9,17 +9,17 @@
     <AssemblyName>TrueTick</AssemblyName>
     <RootNamespace>TrueTick</RootNamespace>
     <Product>TrueTick</Product>
-    <Version>1.2.4</Version>
+    <Version>1.3.0</Version>
     <Authors>İlhami Arda Karaman</Authors>
     <Company>karamaniarda</Company>
     <Copyright>Copyright (c) 2026 İlhami Arda Karaman</Copyright>
     <RepositoryUrl>https://github.com/karamaniarda/TrueTick</RepositoryUrl>
     <Description>Windows 11 gaming diagnostics and reversible system optimization utility</Description>
     <ApplicationIcon>Assets\truetick.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\truetick.ico" />
-    <Resource Include="Assets\truetick-logo.png" />
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
       <_Parameter1>TrueTick.Tests</_Parameter1>
     </AssemblyAttribute>

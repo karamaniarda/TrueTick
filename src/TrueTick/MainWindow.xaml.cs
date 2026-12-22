@@ -20,31 +20,78 @@ public partial class MainWindow : Window
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     private const int DWMWCP_ROUND = 2;
+    private const int WM_GETMINMAXINFO = 0x0024;
+    private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT ptReserved;
+        public POINT ptMaxSize;
+        public POINT ptMaxPosition;
+        public POINT ptMinTrackSize;
+        public POINT ptMaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+    }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFO lpmi);
+
     private readonly AppSession _session;
     private readonly DispatcherTimer _toastTimer;
     private readonly DispatcherTimer _recentAppliedTimer;
+    private readonly DispatcherTimer _detailCopyResetTimer;
     private readonly List<string> _logLines = new();
     private readonly SemaphoreSlim _opLock = new(1, 1);
     private readonly SystemHealthService _healthService = new();
     private readonly List<double> _mouseTestTimestampsUs = new();
     private DispatcherTimer? _mouseTestTimer;
     private HwndSource? _hwndSource;
-    private bool _mouseRawInputHooked;
+    private bool _wndProcHooked;
     private bool _mouseRawInputActive;
     private int _mouseTestRemaining;
     private int _activeTabIndex = -1;
     private int _tabAnimationGeneration;
     private bool _pendingRebootCloseAcknowledged;
-    private bool _logoIntroStarted;
-    private StartupOverlayPlan? _startupOverlayPlan;
+    private CancellationTokenSource? _timerJitterCts;
 
     private string? _openDetailModuleId;
+    private TaskCompletionSource<bool>? _dryRunTcs;
     private bool _hasScannedGames;
-    private bool _hasScannedMaintenance;
+    private bool _hasScannedStartup;
+    private bool _hasScannedMsi;
+    private bool _hasScannedTempCategories;
+    private bool _hasScannedDiagnosticsExtras;
     private int _lastPostActionCount;
     private bool _lastPostActionRequiresReboot;
     private int _shellRenderPending;
@@ -52,16 +99,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        TxtAppVersion.Text = AppInfo.ShortDisplayVersion;
-        TxtAppVersion.ToolTip = AppInfo.DisplayVersion;
-
-        if (UiMotionHelper.ShouldAnimate())
-        {
-            LogoIntroOverlay.Opacity = 1.0;
-            LogoIntroOverlay.IsHitTestVisible = true;
-            LogoIntroOverlay.Visibility = Visibility.Visible;
-            ImgLogoIntro.Opacity = 0.0;
-        }
+        TxtRailVersionFooter.Text = Strings.RailPortableFooterFormat(AppInfo.ShortDisplayVersion);
+        TxtRailVersionFooter.ToolTip = AppInfo.DisplayVersion;
 
         _session = new AppSession();
         _session.Changed += OnSessionChanged;
@@ -82,9 +121,16 @@ public partial class MainWindow : Window
             _session.SetRecentApplied(null, isBulk: false);
         };
 
+        _detailCopyResetTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        _detailCopyResetTimer.Tick += (_, _) =>
+        {
+            _detailCopyResetTimer.Stop();
+            BtnDetailCopyDiff.Content = Strings.DetailCopyDiffButton;
+        };
+
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
-        ContentRendered += OnContentRendered;
+        StateChanged += OnWindowStateChanged;
         Closing += OnWindowClosing;
     }
 
@@ -93,8 +139,12 @@ public partial class MainWindow : Window
         OverviewViewControl.BindSession(_session);
         OverviewViewControl.RescanRequested += () =>
             SafeAsync.Run("MainWindow.Rescan", () => RunFullRefreshAsync(Strings.LogTriggerManualScan), OnAsyncError, Dispatcher);
-        OverviewViewControl.CopyReportRequested += CopyReport;
-        OverviewViewControl.ExportReportRequested += ExportReport;
+        OverviewViewControl.CopyReportRequested += () =>
+            SafeAsync.Run("MainWindow.CopyReport", CopyReportAsync, OnAsyncError, Dispatcher);
+        OverviewViewControl.ExportReportRequested += () =>
+            SafeAsync.Run("MainWindow.ExportReport", ExportReportAsync, OnAsyncError, Dispatcher);
+        OverviewViewControl.ApplyRecommendedRequested += () =>
+            SafeAsync.Run("MainWindow.ApplyRecommended", ApplyRecommendedAsync, OnAsyncError, Dispatcher);
         OverviewViewControl.FindingActionRequested += ExecuteFindingAction;
 
         OptimizationsViewControl.BindSession(_session);
@@ -108,32 +158,37 @@ public partial class MainWindow : Window
         OptimizationsViewControl.ExportProfileRequested += ExportProfile;
         OptimizationsViewControl.ImportProfileRequested += () =>
             SafeAsync.Run("MainWindow.ImportProfile", ImportProfileAsync, OnAsyncError, Dispatcher);
-
-        GameViewControl.BindSession(_session);
-        GameViewControl.CheckReadinessRequested += () =>
-            SafeAsync.Run("MainWindow.GameReadiness", RunGameReadinessCheckAsync, OnAsyncError, Dispatcher);
-        GameViewControl.ReadinessActionRequested += ExecuteReadinessAction;
-        GameViewControl.ScanGamesRequested += () =>
+        OptimizationsViewControl.DirectXSegmentSelected += () =>
+        {
+            if (!_hasScannedGames)
+                SafeAsync.Run("MainWindow.InitialGameScan", () => ScanInstalledGamesAsync(showToast: false), OnAsyncError, Dispatcher);
+        };
+        OptimizationsViewControl.ScanGamesRequested += () =>
             SafeAsync.Run("MainWindow.ScanGames", () => ScanInstalledGamesAsync(showToast: true), OnAsyncError, Dispatcher);
-        GameViewControl.AddGameFolderRequested += () =>
+        OptimizationsViewControl.AddGameFolderRequested += () =>
             SafeAsync.Run("MainWindow.AddGameFolder", AddGameFolderAsync, OnAsyncError, Dispatcher);
-        GameViewControl.AddManualGameRequested += () =>
+        OptimizationsViewControl.AddManualGameRequested += () =>
             SafeAsync.Run("MainWindow.AddManualGame", AddManualGameAsync, OnAsyncError, Dispatcher);
-        GameViewControl.SelectGameRequested += gameId => _session.SelectGame(gameId);
-        GameViewControl.ConfirmGameExeRequested += gameId =>
-            SafeAsync.Run("MainWindow.ConfirmGameExe", () => ConfirmGameExeAsync(gameId), OnAsyncError, Dispatcher);
-        GameViewControl.ChangeGameExeRequested += gameId =>
+        OptimizationsViewControl.ChangeGameExeRequested += gameId =>
             SafeAsync.Run("MainWindow.ChangeGameExe", () => ChangeGameExeAsync(gameId), OnAsyncError, Dispatcher);
-        GameViewControl.AssignHighPerfGpuRequested += gameId =>
-            SafeAsync.Run("MainWindow.AssignGameGpu", () => AssignHighPerfGpuAsync(gameId), OnAsyncError, Dispatcher);
-        GameViewControl.RevertGameGpuRequested += gameId =>
-            SafeAsync.Run("MainWindow.RevertGameGpu", () => RevertGameGpuAsync(gameId), OnAsyncError, Dispatcher);
-        GameViewControl.RemoveManualGameRequested += gameId =>
+        OptimizationsViewControl.RemoveManualGameRequested += gameId =>
             SafeAsync.Run("MainWindow.RemoveManualGame", () => RemoveManualGameAsync(gameId), OnAsyncError, Dispatcher);
-        GameViewControl.StartMousePollingTestRequested += StartMousePollingTest;
-        GameViewControl.MeasureTimerResolutionRequested += MeasureTimerResolution;
-        GameViewControl.MeasureGatewayPingRequested += () =>
-            SafeAsync.Run("MainWindow.MeasureGatewayPing", MeasureGatewayPingAsync, OnAsyncError, Dispatcher);
+        OptimizationsViewControl.ToggleGameDirectXFlagRequested += (gameId, tokenKey) =>
+            SafeAsync.Run("MainWindow.ToggleDirectXFlag", () => ToggleGameDirectXFlagAsync(gameId, tokenKey), OnAsyncError, Dispatcher);
+
+        DiagnosticsViewControl.BindSession(_session);
+        DiagnosticsViewControl.StartTimerJitterTestRequested += () =>
+            SafeAsync.Run("MainWindow.TimerJitter", RunTimerJitterTestAsync, OnAsyncError, Dispatcher);
+        DiagnosticsViewControl.StartMousePollingTestRequested += StartMousePollingTest;
+        DiagnosticsViewControl.ScanEventDriverRequested += () =>
+            SafeAsync.Run("MainWindow.EventDriverScan", ScanEventAndDriverDiagnosticsAsync, OnAsyncError, Dispatcher);
+        DiagnosticsViewControl.RefreshMsiRequested += () =>
+            SafeAsync.Run("MainWindow.RefreshMsi", () => ScanMsiDiagnosticsAsync(showToast: true), OnAsyncError, Dispatcher);
+        DiagnosticsViewControl.MsiSegmentSelected += () =>
+        {
+            if (!_hasScannedMsi)
+                SafeAsync.Run("MainWindow.InitialMsiScan", () => ScanMsiDiagnosticsAsync(showToast: false), OnAsyncError, Dispatcher);
+        };
 
         MaintenanceViewControl.BindSession(_session);
         MaintenanceViewControl.ApplyModuleRequested += moduleId =>
@@ -145,6 +200,15 @@ public partial class MainWindow : Window
             SafeAsync.Run("MainWindow.RefreshStartup", () => ScanStartupAuditAsync(showToast: true), OnAsyncError, Dispatcher);
         MaintenanceViewControl.ToggleStartupEntryRequested += (entry, enable) =>
             SafeAsync.Run("MainWindow.ToggleStartup", () => ToggleStartupEntryAsync(entry, enable), OnAsyncError, Dispatcher);
+        MaintenanceViewControl.CleanupSegmentSelected += () =>
+        {
+            if (!_hasScannedTempCategories)
+                SafeAsync.Run("MainWindow.InitialTempScan", () => ScanTempCleanupCategoriesAsync(showToast: false), OnAsyncError, Dispatcher);
+        };
+        MaintenanceViewControl.ScanTempCategoriesRequested += () =>
+            SafeAsync.Run("MainWindow.ScanTempCategories", () => ScanTempCleanupCategoriesAsync(showToast: true), OnAsyncError, Dispatcher);
+        MaintenanceViewControl.CleanSelectedTempRequested += selected =>
+            SafeAsync.Run("MainWindow.CleanSelectedTemp", () => CleanSelectedTempCategoriesAsync(selected), OnAsyncError, Dispatcher);
         MaintenanceViewControl.RunHealthQuickCheckRequested += () =>
             SafeAsync.Run("MainWindow.HealthQuickCheck", RunHealthQuickCheckAsync, OnAsyncError, Dispatcher);
         MaintenanceViewControl.RunHealthDeepVerifyRequested += () =>
@@ -152,14 +216,14 @@ public partial class MainWindow : Window
         MaintenanceViewControl.CancelHealthVerifyRequested += CancelHealthVerifyOnly;
         MaintenanceViewControl.RunHealthRepairRequested += () =>
             SafeAsync.Run("MainWindow.HealthRepair", RunHealthRepairAsync, OnAsyncError, Dispatcher);
-        MaintenanceViewControl.RefreshMsiRequested += () =>
-            SafeAsync.Run("MainWindow.RefreshMsi", () => ScanMsiDiagnosticsAsync(showToast: true), OnAsyncError, Dispatcher);
 
         BackupsViewControl.BindSession(_session);
         BackupsViewControl.RestoreSelectedRequested += selected =>
             SafeAsync.Run("MainWindow.RestoreSelected", () => RestoreSelectedBackupAsync(selected), OnAsyncError, Dispatcher);
         BackupsViewControl.RestoreAllRequested += () =>
             SafeAsync.Run("MainWindow.RestoreAll", RestoreAllBackupsAsync, OnAsyncError, Dispatcher);
+        BackupsViewControl.RevertSingleModuleRequested += moduleId =>
+            SafeAsync.Run("MainWindow.RevertSingleFromBackup", () => RevertSingleModuleAsync(moduleId), OnAsyncError, Dispatcher);
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -174,67 +238,68 @@ public partial class MainWindow : Window
 
             int cornerPref = DWMWCP_ROUND;
             _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+
+            if (!_wndProcHooked)
+            {
+                _hwndSource = HwndSource.FromHwnd(hwnd);
+                _hwndSource?.AddHook(WndProc);
+                _wndProcHooked = _hwndSource is not null;
+            }
+
+            ApplyDpiTextFormatting(VisualTreeHelper.GetDpi(this));
         }
         catch { }
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        ApplyDpiTextFormatting(newDpi);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionRailIndicatorForTab(_activeTabIndex, animate: false));
+    }
+
+    private void ApplyDpiTextFormatting(DpiScale dpi)
+    {
+        var mode = Math.Abs(dpi.DpiScaleX - 1.0) < 0.01
+            ? TextFormattingMode.Display
+            : TextFormattingMode.Ideal;
+        TextOptions.SetTextFormattingMode(this, mode);
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        WindowOuterBorder.BorderThickness = maximized ? new Thickness(7) : new Thickness(1);
+        BtnMaximizeRestore.Content = maximized ? "\uE923" : "\uE922";
+        BtnMaximizeRestore.ToolTip = maximized ? Strings.RestoreDownToolTip : Strings.MaximizeToolTip;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PositionRailIndicatorForTab(_activeTabIndex, animate: false));
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         UpdateRoleIndicator();
         UpdateLanguageToggleVisuals();
-        TxtStatusLogLabel.Text = Strings.StatusLogFormat(_logLines.Count);
+        TxtStatusLogLabel.Text = Strings.RailLogButtonFormat(_logLines.Count);
+        TxtRailVersionFooter.Text = Strings.RailPortableFooterFormat(AppInfo.ShortDisplayVersion);
 
-        var welcomeState = WelcomeStateService.LoadState();
-        bool shouldShowWelcome = WelcomeStateService.ShouldShowWelcome(welcomeState.LastWelcomeVersion, AppInfo.Version);
-        var introPlan = UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome);
-        _startupOverlayPlan = introPlan;
-
-        SelectTab(0, animate: !introPlan.ShowLogoIntro);
-        OptimizationsViewControl.SelectTier(ModuleTier.Recommended);
+        SelectTab(0, animate: false);
+        OptimizationsViewControl.SelectSegment(0);
         Activate();
+
         if (_session.Elevation.IsCrossAccountElevation)
         {
             AppendLog(Strings.LogWarnPrefixFormat(Strings.CrossAccountHkcuLockReason));
             ShowToast(Strings.CrossAccountHkcuLockReason, isError: false, isWarning: true);
         }
 
-        // İlk tarama logo giriş animasyonu ile paralel başlar
         SafeAsync.Run("MainWindow.OnLoaded", () => RunFullRefreshAsync(Strings.LogTriggerStartupScan), OnAsyncError, Dispatcher);
 
-        if (!introPlan.ShowLogoIntro)
+        var welcomeState = WelcomeStateService.LoadState();
+        if (WelcomeStateService.ShouldShowWelcome(welcomeState.LastWelcomeVersion, AppInfo.Version))
         {
-            _logoIntroStarted = true;
-            LogoIntroOverlay.Visibility = Visibility.Collapsed;
-            LogoIntroOverlay.IsHitTestVisible = false;
-            if (introPlan.ShowWelcomeImmediately)
-                ShowWelcomeModal();
+            WelcomeModalOverlay.Visibility = Visibility.Visible;
+            UiMotionHelper.AnimateFadeIn(WelcomeModalOverlay);
         }
-    }
-
-    private void OnContentRendered(object? sender, EventArgs e)
-    {
-        if (_logoIntroStarted)
-            return;
-
-        _logoIntroStarted = true;
-        var introPlan = _startupOverlayPlan ?? UiMotionHelper.PlanStartupOverlaySequence(shouldShowWelcome: false);
-        if (!introPlan.ShowLogoIntro)
-            return;
-
-        UiMotionHelper.AnimateLogoIntro(
-            LogoIntroOverlay,
-            ImgLogoIntro,
-            onCompleted: () =>
-            {
-                if (introPlan.DeferWelcomeUntilIntroComplete)
-                    ShowWelcomeModal();
-            });
-    }
-
-    private void ShowWelcomeModal()
-    {
-        WelcomeModalOverlay.Visibility = Visibility.Visible;
-        UiMotionHelper.AnimateFadeIn(WelcomeModalOverlay);
     }
 
     private void OnSessionChanged(object? sender, EventArgs e)
@@ -255,25 +320,38 @@ public partial class MainWindow : Window
 
     private void RenderShellFromSession()
     {
-        var (ready, total) = _session.GetSafeBaselineProgress();
-        TxtStatusSummary.Text = Strings.StatusSummaryFormat(ready, total);
+        TxtRailVersionFooter.Text = Strings.RailPortableFooterFormat(AppInfo.ShortDisplayVersion);
+
+        int availableOptCount = _session.Modules.Count(m =>
+            m.Tier == ModuleTier.Recommended && m.AutoRecommended && !m.IsHkcuLocked && m.State == ModuleState.Improvable);
+        if (availableOptCount > 0)
+        {
+            TxtOptCountBadge.Text = availableOptCount.ToString();
+            BadgeOptCount.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            BadgeOptCount.Visibility = Visibility.Collapsed;
+        }
 
         var drifted = _session.GetDriftedModules();
         if (drifted.Count > 0)
         {
             TxtStatusDriftLabel.Text = Strings.StatusDriftCountFormat(drifted.Count);
             BtnStatusRepairDrift.IsEnabled = !_session.IsOperationBusy;
-            PanelStatusDrift.Visibility = Visibility.Visible;
+            PanelRailDrift.Visibility = Visibility.Visible;
         }
         else
         {
-            PanelStatusDrift.Visibility = Visibility.Collapsed;
+            PanelRailDrift.Visibility = Visibility.Collapsed;
         }
+
+        PanelRailReboot.Visibility = _session.PendingReboot ? Visibility.Visible : Visibility.Collapsed;
 
         if (!string.IsNullOrWhiteSpace(_openDetailModuleId) && DetailModalOverlay.Visibility == Visibility.Visible)
             PopulateDetailModal(_openDetailModuleId);
         if (ProofModalOverlay.Visibility == Visibility.Visible)
-            PopulateProofModal(syncSessionTimer: false);
+            PopulateProofModal();
 
         if (!_session.PendingReboot)
         {
@@ -297,14 +375,41 @@ public partial class MainWindow : Window
             TxtPostActionSummary.ToolTip = _session.BuildPostActionToolTip();
             BtnPostActionRestart.Visibility = _lastPostActionRequiresReboot ? Visibility.Visible : Visibility.Collapsed;
         }
-        TxtStatusLogLabel.Text = Strings.StatusLogFormat(_logLines.Count);
+
+        TxtStatusLogLabel.Text = Strings.RailLogButtonFormat(_logLines.Count);
+        RefreshBackupCountBadgeAsync();
+    }
+
+    private void RefreshBackupCountBadgeAsync()
+    {
+        var mgr = _session.BackupManager;
+        _ = Task.Run(() =>
+        {
+            int activeCount = mgr.ListBackups().Count(b => !b.IsRestored);
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                    return;
+                if (activeCount > 0)
+                {
+                    TxtBackupCountBadge.Text = activeCount.ToString();
+                    BadgeBackupCount.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    BadgeBackupCount.Visibility = Visibility.Collapsed;
+                }
+            });
+        });
     }
 
     private void UpdateLanguageToggleVisuals()
     {
         bool isEn = LocalizationService.IsEnglish;
-        var activeBg = (Brush)FindResource("AccentSubtleBg");
-        var activeFg = (Brush)FindResource("AccentBrush");
+        var activeBg = (Brush)FindResource("BgHover");
+        var activeFg = (Brush)FindResource("TextPrimary");
         var inactiveFg = (Brush)FindResource("TextMuted");
 
         BtnLangTr.Background = isEn ? Brushes.Transparent : activeBg;
@@ -342,9 +447,56 @@ public partial class MainWindow : Window
         BtnTopAdminPill.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    private Button GetRailButton(int index) => index switch
+    {
+        0 => BtnTabOverview,
+        1 => BtnTabOptimizations,
+        2 => BtnTabDiagnostics,
+        3 => BtnTabMaintenance,
+        _ => BtnTabBackups
+    };
+
+    private TextBlock GetRailIcon(int index) => index switch
+    {
+        0 => TxtIconOverview,
+        1 => TxtIconOptimizations,
+        2 => TxtIconDiagnostics,
+        3 => TxtIconMaintenance,
+        _ => TxtIconBackups
+    };
+
+    private Color GetTabAccentColor(int index) => index switch
+    {
+        0 => (Color)FindResource("TabColorOverview"),
+        1 => (Color)FindResource("TabColorOptimizations"),
+        2 => (Color)FindResource("TabColorDiagnostics"),
+        3 => (Color)FindResource("TabColorMaintenance"),
+        _ => (Color)FindResource("TabColorBackups")
+    };
+
+    private void PositionRailIndicatorForTab(int index, bool animate)
+    {
+        if (index < 0 || index > 4)
+            return;
+
+        var btn = GetRailButton(index);
+        if (!btn.IsLoaded || btn.ActualHeight <= 0 || !RailNavContainer.IsLoaded)
+            return;
+
+        try
+        {
+            var pt = btn.TransformToAncestor(RailNavContainer).Transform(new Point(0, 0));
+            double targetY = pt.Y + Math.Max(0, (btn.ActualHeight - RailActiveIndicator.Height) / 2.0);
+            UiMotionHelper.AnimateRailIndicator(RailActiveIndicator, targetY, GetTabAccentColor(index), animate: animate);
+        }
+        catch { }
+    }
+
     private void SelectTab(int index, bool animate = true)
     {
-        bool changed = _activeTabIndex != index;
+        int prevIndex = _activeTabIndex;
+        bool changed = prevIndex != index;
+        int direction = prevIndex < 0 ? 1 : (index >= prevIndex ? 1 : -1);
         _activeTabIndex = index;
 
         if (_mouseRawInputActive && index != 2)
@@ -352,15 +504,32 @@ public partial class MainWindow : Window
 
         OverviewViewControl.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
         OptimizationsViewControl.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
-        GameViewControl.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
+        DiagnosticsViewControl.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
         MaintenanceViewControl.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
         BackupsViewControl.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
 
-        ApplyTopTabStyle(BtnTabOverview, index == 0);
-        ApplyTopTabStyle(BtnTabOptimizations, index == 1);
-        ApplyTopTabStyle(BtnTabGame, index == 2);
-        ApplyTopTabStyle(BtnTabMaintenance, index == 3);
-        ApplyTopTabStyle(BtnTabBackups, index == 4);
+        var activeRailBg = (Brush)FindResource("BgRailActive");
+        var primaryFg = (Brush)FindResource("TextPrimary");
+        var secondaryFg = (Brush)FindResource("TextSecondary");
+        var inactiveIconColor = (Color)FindResource("RailIconInactiveColor");
+
+        for (int i = 0; i < 5; i++)
+        {
+            bool isActive = i == index;
+            var btn = GetRailButton(i);
+            var icon = GetRailIcon(i);
+            btn.Background = isActive ? activeRailBg : Brushes.Transparent;
+            btn.Foreground = isActive ? primaryFg : secondaryFg;
+            btn.FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal;
+            UiMotionHelper.AnimateIconForeground(icon, isActive ? GetTabAccentColor(i) : inactiveIconColor, animate: animate && changed);
+        }
+
+        int generation = ++_tabAnimationGeneration;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (_tabAnimationGeneration == generation && _activeTabIndex == index)
+                PositionRailIndicatorForTab(index, animate: animate && changed);
+        });
 
         if (changed && animate)
         {
@@ -368,48 +537,38 @@ public partial class MainWindow : Window
             {
                 0 => OverviewViewControl,
                 1 => OptimizationsViewControl,
-                2 => GameViewControl,
+                2 => DiagnosticsViewControl,
                 3 => MaintenanceViewControl,
                 _ => BackupsViewControl
             };
 
-            int generation = ++_tabAnimationGeneration;
             if (!UiMotionHelper.ShouldAnimate())
             {
-                UiMotionHelper.AnimateTabEntrance(activeControl);
+                UiMotionHelper.AnimateTabEntrance(activeControl, direction);
             }
             else
             {
-                // İlk açılışta layout/measure maliyetinin animasyonu yutmasını önlemek için
-                // öğeyi Opacity=0 hazırlayıp Loaded önceliğinde geçişi başlat.
-                UiMotionHelper.PrepareTabEntrance(activeControl);
+                UiMotionHelper.PrepareTabEntrance(activeControl, direction);
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
                 {
                     if (_tabAnimationGeneration == generation
                         && _activeTabIndex == index
                         && activeControl.Visibility == Visibility.Visible)
                     {
-                        UiMotionHelper.AnimateTabEntrance(activeControl);
+                        UiMotionHelper.AnimateTabEntrance(activeControl, direction);
                     }
                 });
             }
         }
 
-        if (index == 2 && !_hasScannedGames)
-            SafeAsync.Run("MainWindow.InitialGameScan", () => ScanInstalledGamesAsync(showToast: false), OnAsyncError, Dispatcher);
+        if (index == 2 && !_hasScannedDiagnosticsExtras)
+            SafeAsync.Run("MainWindow.DiagExtras", RefreshDiagnosticsStripExtrasAsync, OnAsyncError, Dispatcher);
 
-        if (index == 3 && !_hasScannedMaintenance)
-            SafeAsync.Run("MainWindow.InitialMaintenanceScan", InitialMaintenanceScanAsync, OnAsyncError, Dispatcher);
+        if (index == 3 && !_hasScannedStartup)
+            SafeAsync.Run("MainWindow.InitialStartupScan", () => ScanStartupAuditAsync(showToast: false), OnAsyncError, Dispatcher);
 
         if (index == 4)
             BackupsViewControl.RefreshBackups();
-    }
-
-    private void ApplyTopTabStyle(Button btn, bool active)
-    {
-        btn.Foreground = (Brush)FindResource(active ? "TextPrimary" : "TextSecondary");
-        btn.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
-        btn.BorderBrush = active ? (Brush)FindResource("AccentBrush") : Brushes.Transparent;
     }
 
     private void AppendLog(string message, bool foldConsecutive = false)
@@ -431,7 +590,7 @@ public partial class MainWindow : Window
 
         TxtLogConsole.Text = string.Join(Environment.NewLine, _logLines);
         TxtLogConsole.ScrollToEnd();
-        TxtStatusLogLabel.Text = Strings.StatusLogFormat(_logLines.Count);
+        TxtStatusLogLabel.Text = Strings.RailLogButtonFormat(_logLines.Count);
     }
 
     private void ShowToast(string message, bool isError = false, bool isWarning = false)
@@ -458,7 +617,6 @@ public partial class MainWindow : Window
             _session.SetLastProofLines(res.ProofSummaryLines);
             TxtProofTitle.Text = Strings.ProofModalTitleFormat(res.ProofSummaryLines.Count);
             LstProofLines.ItemsSource = res.ProofSummaryLines;
-            BtnShowProofLink.Visibility = Visibility.Visible;
         }
     }
 
@@ -481,6 +639,64 @@ public partial class MainWindow : Window
         _recentAppliedTimer.Stop();
         _recentAppliedTimer.Start();
     }
+
+    // ---- Shared Dry-Run Diff Preview Modal ----
+
+    private Task<bool> ShowDryRunModalAsync(OptimizationEngine.BulkDryRunPlan plan)
+    {
+        _dryRunTcs?.TrySetResult(false);
+        _dryRunTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        TxtDryRunTitle.Text = plan.PlanTitle;
+        TxtDryRunToApply.Text = Strings.DryRunSummaryToApplyFormat(plan.ToApply.Count);
+        TxtDryRunAlreadyActive.Text = Strings.DryRunSummaryAlreadyActiveFormat(plan.AlreadyActive.Count);
+        TxtDryRunNotApplicable.Text = Strings.DryRunSummaryNotApplicableFormat(plan.NotApplicable.Count);
+
+        if (plan.SkippedLocked.Count > 0)
+        {
+            TxtDryRunLocked.Text = Strings.DryRunSummaryLockedFormat(plan.SkippedLocked.Count);
+            BadgeDryRunLocked.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            BadgeDryRunLocked.Visibility = Visibility.Collapsed;
+        }
+
+        if (plan.DiffItems.Count == 0)
+        {
+            TxtDryRunNoChanges.Visibility = Visibility.Visible;
+            LstDryRunDiffRows.Visibility = Visibility.Collapsed;
+            LstDryRunDiffRows.ItemsSource = null;
+        }
+        else
+        {
+            TxtDryRunNoChanges.Visibility = Visibility.Collapsed;
+            LstDryRunDiffRows.Visibility = Visibility.Visible;
+            LstDryRunDiffRows.ItemsSource = plan.DiffItems
+                .Select(d => new DryRunDiffRowView(d.ModuleTitle, d.Row.Label, d.Row.CurrentValue, d.Row.TargetValue, d.Row.SourcePath))
+                .ToList();
+        }
+
+        BtnDryRunConfirm.IsEnabled = plan.HasActionableChanges;
+        DryRunModalOverlay.Visibility = Visibility.Visible;
+        UiMotionHelper.AnimateFadeIn(DryRunModalOverlay);
+
+        return _dryRunTcs.Task;
+    }
+
+    private void CloseDryRunModal(bool confirmed)
+    {
+        DryRunModalOverlay.Visibility = Visibility.Collapsed;
+        var tcs = _dryRunTcs;
+        _dryRunTcs = null;
+        tcs?.TrySetResult(confirmed);
+    }
+
+    private void BtnConfirmDryRun_Click(object sender, RoutedEventArgs e) => CloseDryRunModal(confirmed: true);
+    private void BtnCancelDryRun_Click(object sender, RoutedEventArgs e) => CloseDryRunModal(confirmed: false);
+    private void DryRunModalBackdrop_MouseDown(object sender, MouseButtonEventArgs e) => CloseDryRunModal(confirmed: false);
+
+    // ---- Scanning & Mutation Core ----
 
     private async Task RunFullRefreshAsync(string trigger, bool recomputeSortOrder = true)
     {
@@ -511,20 +727,17 @@ public partial class MainWindow : Window
 
         try
         {
-            var (hw, mods, rebar, timer) = await Task.Run(() =>
+            var (hw, mods, rebar) = await Task.Run(() =>
             {
                 var snap = HardwareProbe.Probe();
                 var inspected = _session.Engine.InspectAll(snap, useCachedMaintenanceScan);
                 var rebarStatus = ProofSnapshotService.DetectPrimaryGpuReBar(snap);
-                var timerSnap = GameLabService.QueryTimerResolution();
-                return (snap, inspected, rebarStatus, timerSnap);
+                return (snap, inspected, rebarStatus);
             });
             sw.Stop();
 
             _session.SetReBarStatus(rebar);
-            _session.SetTimerResolution(timer);
             _session.UpdateSnapshot(hw, mods, recomputeSortOrder);
-            BtnShowProofLink.Visibility = Visibility.Visible;
             AppendLog(Strings.LogScanCompletedFormat(trigger, sw.ElapsedMilliseconds, mods.Count));
         }
         finally
@@ -741,12 +954,18 @@ public partial class MainWindow : Window
         var hw = _session.Hardware;
         if (hw is null) return;
 
-        var pendingMods = _session.Modules
-            .Where(m => m.Tier == ModuleTier.Recommended && m.AutoRecommended && m.State == ModuleState.Improvable)
-            .ToList();
-        var pendingIds = pendingMods.Select(m => m.Id).ToList();
+        var plan = _session.Engine.BuildBulkDryRunPlan(OptimizationEngine.BulkDryRunKind.Recommended, _session.Modules);
+        if (!plan.HasActionableChanges)
+        {
+            ShowToast(Strings.EngineAllRecommendedOptimal, isError: false);
+            return;
+        }
 
-        if (pendingMods.Any(m => m.RequiresAdmin) && TryPromptAdminRestartIfNeeded(true, Strings.ApplyRecommendedButton))
+        bool confirmed = await ShowDryRunModalAsync(plan);
+        if (!confirmed)
+            return;
+
+        if (plan.RequiresAdmin && TryPromptAdminRestartIfNeeded(true, Strings.ApplyRecommendedButton))
             return;
 
         bool succeeded = false;
@@ -770,10 +989,10 @@ public partial class MainWindow : Window
             _session.RecordAppliedAction(Strings.ApplyRecommendedButton, res.Message, res.Success);
             HandleOperationFeedback(res);
 
-            if (res.Success && pendingIds.Count > 0)
+            if (res.Success)
             {
                 succeeded = true;
-                appliedCount = res.ProofSummaryLines is { Count: > 0 } ? res.ProofSummaryLines.Count : pendingIds.Count;
+                appliedCount = res.ProofSummaryLines is { Count: > 0 } ? res.ProofSummaryLines.Count : plan.ToApply.Count;
             }
             return true;
         }, Strings.LogTriggerBulkVerify);
@@ -796,8 +1015,18 @@ public partial class MainWindow : Window
         var hw = _session.Hardware;
         if (hw is null) return;
 
-        if (_session.Modules.Any(m => m.IsDrifted && m.RequiresAdmin)
-            && TryPromptAdminRestartIfNeeded(true, Strings.StatusRepairDrift))
+        var plan = _session.Engine.BuildBulkDryRunPlan(OptimizationEngine.BulkDryRunKind.DriftRepair, _session.Modules);
+        if (!plan.HasActionableChanges)
+        {
+            ShowToast(Strings.EngineNoDriftFound, isError: false);
+            return;
+        }
+
+        bool confirmed = await ShowDryRunModalAsync(plan);
+        if (!confirmed)
+            return;
+
+        if (plan.RequiresAdmin && TryPromptAdminRestartIfNeeded(true, Strings.StatusRepairDrift))
             return;
 
         bool succeeded = false;
@@ -894,10 +1123,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Ortak Dry-Run fark önizleme modalı ("Uygulanacak / Zaten Aktif / Bu donanımda gerek yok")
+        var plan = _session.Engine.BuildBulkDryRunPlan(OptimizationEngine.BulkDryRunKind.Profile, _session.Modules, profile);
+        bool confirmed = await ShowDryRunModalAsync(plan);
+        if (!confirmed || !plan.HasActionableChanges)
+            return;
+
         string profileActionName = $"{Strings.ProfileButton}: {profile.ProfileName}";
-        bool profileNeedsAdmin = profile.ModuleIds.Any(id =>
-            _session.TryGetModule(id, out var pm) && pm is not null && pm.RequiresAdmin);
-        if (TryPromptAdminRestartIfNeeded(profileNeedsAdmin, profileActionName))
+        if (TryPromptAdminRestartIfNeeded(plan.RequiresAdmin, profileActionName))
             return;
 
         bool succeeded = false;
@@ -1023,7 +1256,7 @@ public partial class MainWindow : Window
             ShowPostActionBar(Math.Max(1, _session.PendingRebootModuleIds.Count), requiresReboot: true);
     }
 
-    // ---- Detail Modal ----
+    // ---- Detail Modal (+ One-Click Diff Copy) ----
 
     private void PopulateDetailModal(string moduleId)
     {
@@ -1031,6 +1264,7 @@ public partial class MainWindow : Window
             return;
 
         _openDetailModuleId = m.Id;
+        BtnDetailCopyDiff.Content = Strings.DetailCopyDiffButton;
         TxtDetailIcon.Text = m.IconGlyph;
         TxtDetailTitle.Text = m.Title;
         TxtDetailState.Text = ModuleLocalization.TranslateStateLabel(
@@ -1064,7 +1298,7 @@ public partial class MainWindow : Window
         var (guidanceHeader, guidanceBody, isAmber) = ViewPresentationHelper.BuildPersonalImpactGuidance(m);
         BorderDetailGuidance.Background = (Brush)FindResource(isAmber ? "StatusWarnBg" : "AccentSubtleBg");
         BorderDetailGuidance.BorderBrush = (Brush)FindResource(isAmber ? "StatusWarnBorder" : "AccentSubtleBorder");
-        TxtDetailGuidanceHeader.Foreground = (Brush)FindResource(isAmber ? "StatusWarnFg" : "AccentBrush");
+        TxtDetailGuidanceHeader.Foreground = (Brush)FindResource(isAmber ? "StatusWarnFg" : "EmeraldAccent");
         TxtDetailGuidanceHeader.Text = guidanceHeader;
         TxtDetailGuidanceBody.Text = guidanceBody;
 
@@ -1100,7 +1334,31 @@ public partial class MainWindow : Window
         DetailModalOverlay.Visibility = Visibility.Visible;
     }
 
-    // ---- Shell Actions & Reports ----
+    private void BtnDetailCopyDiff_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_openDetailModuleId)
+            || !_session.TryGetModule(_openDetailModuleId, out var m)
+            || m is null)
+            return;
+
+        try
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"{m.Title} ({m.Id})");
+            foreach (var r in m.DiffRows)
+                sb.AppendLine($"- {r.Label}: {r.CurrentValue} -> {r.TargetValue} [{r.SourcePath}]");
+            Clipboard.SetText(sb.ToString().TrimEnd());
+            BtnDetailCopyDiff.Content = Strings.CopiedCheckLabel;
+            _detailCopyResetTimer.Stop();
+            _detailCopyResetTimer.Start();
+        }
+        catch (Exception ex)
+        {
+            ShowToast(Strings.ClipboardErrorToastFormat(ex.Message), isError: true);
+        }
+    }
+
+    // ---- Shell Actions & Reports (Task.Run Offload) ----
 
     private void ExecuteFindingAction(string? actionKey)
     {
@@ -1124,11 +1382,12 @@ public partial class MainWindow : Window
                 TryLaunchUri("ms-settings:storage", Strings.LogOpenedStorageSettings);
                 break;
             case AdvisorEngine.ActionOpenStartup:
-                TryLaunchUri("ms-settings:startupapps", Strings.LogOpenedStartupSettings);
+                SelectTab(3);
+                MaintenanceViewControl.SelectSubTab(0);
                 break;
             case AdvisorEngine.ActionGoOptimizations:
                 SelectTab(1);
-                OptimizationsViewControl.SelectTier(ModuleTier.Recommended);
+                OptimizationsViewControl.SelectSegment(0);
                 break;
         }
     }
@@ -1191,45 +1450,7 @@ public partial class MainWindow : Window
         }, Strings.LogTriggerHzVerify);
     }
 
-    // ---- B4 Oyun Sekmesi İşlemleri ----
-
-    private void ExecuteReadinessAction(string? actionKey)
-    {
-        if (string.IsNullOrWhiteSpace(actionKey)) return;
-
-        if (string.Equals(actionKey, GameReadinessService.ActionFixSelectedGameGpu, StringComparison.OrdinalIgnoreCase))
-        {
-            var selected = _session.GetSelectedGame();
-            if (selected is not null)
-                SafeAsync.Run("MainWindow.ReadinessFixGameGpu", () => AssignHighPerfGpuAsync(selected.Id), OnAsyncError, Dispatcher);
-            return;
-        }
-
-        ExecuteFindingAction(actionKey);
-    }
-
-    private async Task RunGameReadinessCheckAsync()
-    {
-        var hw = _session.Hardware;
-        if (hw is null || _session.IsCheckingReadiness) return;
-
-        _session.SetCheckingReadiness(true);
-        try
-        {
-            var selected = _session.GetSelectedGame();
-            var report = await Task.Run(() => GameReadinessService.RunLiveCheck(hw, selected, _session.Elevation));
-            _session.SetReadinessReport(report);
-            var nonOkTitles = report.Items
-                .Where(i => i.Status != ReadinessStatus.Ok)
-                .Select(i => i.Title)
-                .ToList();
-            AppendLog(Strings.LogReadinessDoneFormat(report.ElapsedMs, report.OkCount, report.Items.Count, report.DetectedOverlays.Count, nonOkTitles));
-        }
-        finally
-        {
-            _session.SetCheckingReadiness(false);
-        }
-    }
+    // ---- Per-Game DirectX Operations (Optimizasyon -> Segment 3) ----
 
     private async Task ScanInstalledGamesAsync(bool showToast, string? preferredSelectedId = null)
     {
@@ -1260,10 +1481,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dlg = new OpenFolderDialog
-        {
-            Title = Strings.GameLibraryFolderPickerTitle
-        };
+        var dlg = new OpenFolderDialog { Title = Strings.GameLibraryFolderPickerTitle };
         if (dlg.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dlg.FolderName))
             return;
 
@@ -1303,27 +1521,6 @@ public partial class MainWindow : Window
         AppendLog(Strings.LogGameManualAddedFormat(added.Title, added.ExecutableFileName));
         ShowToast(Strings.GameManualAddedFormat(added.Title));
         await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: added.Id);
-    }
-
-    private async Task ConfirmGameExeAsync(string gameId)
-    {
-        if (!GameLibraryScanner.CanModifyUserGameConfig(_session.Elevation.IsCrossAccountElevation, out string? blockReason))
-        {
-            ShowToast(blockReason ?? Strings.CrossAccountGameConfigBlocked, isError: false, isWarning: true);
-            return;
-        }
-
-        var game = _session.InstalledGames.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
-        if (game is null || string.IsNullOrWhiteSpace(game.ExecutablePath))
-            return;
-
-        await Task.Run(() => GameLibraryScanner.ConfirmGameExecutable(
-            game.Id,
-            game.ExecutablePath,
-            isCrossAccountElevation: _session.Elevation.IsCrossAccountElevation));
-        AppendLog(Strings.LogGameExeConfirmedFormat(game.Title, game.ExecutableFileName));
-        ShowToast(Strings.GameExeConfirmedFormat(game.Title, game.ExecutableFileName));
-        await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
     }
 
     private async Task ChangeGameExeAsync(string gameId)
@@ -1374,59 +1571,152 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task AssignHighPerfGpuAsync(string gameId)
+    private async Task ToggleGameDirectXFlagAsync(string gameId, string tokenKey)
     {
         var hw = _session.Hardware;
         var game = _session.InstalledGames.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
         if (hw is null || game is null || string.IsNullOrWhiteSpace(game.ExecutablePath))
             return;
 
-        await RunExclusiveMutationAsync("__game_gpu__", isRevert: false, async () =>
+        if (string.Equals(tokenKey, UserGpuPreferencesHelper.GpuPreferenceKey, StringComparison.OrdinalIgnoreCase) && !hw.IsHybridGpu)
         {
-            var res = await Task.Run(() => GameLibraryScanner.ApplyHighPerformanceGpu(
+            ShowToast(Strings.GameGpuHybridOnlyNote, isError: false, isWarning: true);
+            return;
+        }
+
+        if (game.NeedsExecutableConfirmation)
+        {
+            bool confirmed = ThemedDialog.ShowConfirm(
+                this,
+                Strings.DirectXExeConfirmTitle,
+                Strings.DirectXExeConfirmBodyFormat(game.Title, game.ExecutableFileName));
+            if (!confirmed)
+                return;
+
+            await Task.Run(() => GameLibraryScanner.ConfirmGameExecutable(
+                game.Id,
+                game.ExecutablePath,
+                isCrossAccountElevation: _session.Elevation.IsCrossAccountElevation));
+        }
+
+        int? nextValue = tokenKey switch
+        {
+            UserGpuPreferencesHelper.GpuPreferenceKey => game.HasHighPerformanceGpu ? null : 2,
+            UserGpuPreferencesHelper.SwapEffectUpgradeEnableKey => game.HasWindowedFlipOptimization ? null : 1,
+            UserGpuPreferencesHelper.AutoHdrEnableKey => game.CurrentAutoHdr switch
+            {
+                null => 1,
+                1 => 0,
+                _ => null
+            },
+            _ => null
+        };
+
+        await RunExclusiveMutationAsync("__game_dx__", isRevert: nextValue is null, async () =>
+        {
+            var res = await Task.Run(() => GameLibraryScanner.SetGameDirectXFlag(
                 game.Title,
                 game.ExecutablePath,
+                tokenKey,
+                nextValue,
                 _session.BackupManager,
-                hw.IsHybridGpu,
                 _session.Elevation.IsCrossAccountElevation));
+
             AppendLog(Strings.LogGameGpuApplyFormat(game.Title, res.Message));
             _session.RecordAppliedAction($"{Strings.GameGpuBackupTitle}: {game.Title}", res.Message, res.Success);
             HandleOperationFeedback(res);
             await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
-            if (_session.LastReadinessReport is not null)
-                await RunGameReadinessCheckAsync();
         }, Strings.LogTriggerGameGpuVerify);
     }
 
-    private async Task RevertGameGpuAsync(string gameId)
-    {
-        var game = _session.InstalledGames.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
-        if (game is null || string.IsNullOrWhiteSpace(game.ExecutablePath))
-            return;
+    // ---- On-Demand Diagnostics Operations (Tanılama) ----
 
-        await RunExclusiveMutationAsync("__game_gpu__", isRevert: true, async () =>
+    private async Task RefreshDiagnosticsStripExtrasAsync()
+    {
+        _hasScannedDiagnosticsExtras = true;
+        var (color, audio) = await Task.Run(() =>
         {
-            var res = await Task.Run(() => GameLibraryScanner.RevertGameGpuPreference(
-                game.Title,
-                game.ExecutablePath,
-                _session.Elevation.IsCrossAccountElevation));
-            AppendLog(Strings.LogGameGpuRevertFormat(game.Title, res.Message));
-            _session.RecordRevertedAction($"{Strings.GameGpuBackupTitle}: {game.Title}", res.Message, res.Success);
-            HandleOperationFeedback(res);
-            await ScanInstalledGamesAsync(showToast: false, preferredSelectedId: game.Id);
-            if (_session.LastReadinessReport is not null)
-                await RunGameReadinessCheckAsync();
-        }, Strings.LogTriggerGameGpuRevertVerify);
+            var c = ProofSnapshotService.QueryPrimaryDisplayColorInfo();
+            var a = NativeAudioHelper.GetDefaultRenderEndpoint();
+            return (c, a);
+        });
+        _session.SetDiagnosticsStripExtras(color, audio);
     }
 
-    // ---- B5 Bakım Sekmesi İşlemleri (Başlangıç Denetçisi, Sistem Sağlığı, Salt-Okunur MSI Mode) ----
-
-    private async Task InitialMaintenanceScanAsync()
+    private async Task RunTimerJitterTestAsync()
     {
-        _hasScannedMaintenance = true;
-        await ScanStartupAuditAsync(showToast: false);
-        await ScanMsiDiagnosticsAsync(showToast: false);
+        if (_session.IsTimerJitterTesting) return;
+
+        _timerJitterCts?.Cancel();
+        _timerJitterCts?.Dispose();
+        _timerJitterCts = new CancellationTokenSource();
+        var ct = _timerJitterCts.Token;
+
+        _session.SetTimerJitterTesting(true);
+        try
+        {
+            var res = await GameLabService.RunWaitableTimerJitterAsync(
+                GameLabService.TimerJitterDurationSeconds,
+                prog =>
+                {
+                    if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+                        _session.SetTimerJitterTesting(true, prog);
+                },
+                ct);
+
+            if (!ct.IsCancellationRequested)
+            {
+                _session.SetTimerJitterResult(res);
+                AppendLog(Strings.DiagTimerResultFormat(res.P50Ms, res.P95Ms, res.P99Ms, res.MaxMs, res.SampleCount));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _session.SetTimerJitterTesting(false);
+        }
     }
+
+    private async Task ScanEventAndDriverDiagnosticsAsync()
+    {
+        if (_session.IsScanningEventDriver) return;
+        _session.SetScanningEventDriver(true);
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            var report = await EventLogDiagnosticService.ScanAsync(_session.Hardware);
+            sw.Stop();
+            _session.SetEventDriverReport(report);
+            AppendLog($"Olay & Sürücü taraması ({sw.ElapsedMilliseconds} ms): {report.TotalCriticalEventCount} kritik olay, {report.Drivers.Count} sürücü.");
+        }
+        finally
+        {
+            _session.SetScanningEventDriver(false);
+        }
+    }
+
+    private async Task ScanMsiDiagnosticsAsync(bool showToast)
+    {
+        if (_session.IsScanningMsi) return;
+        _session.SetScanningMsi(true);
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            var devices = await Task.Run(MsiModeDiagnosticService.ReadPciMsiDiagnostics);
+            sw.Stop();
+            _hasScannedMsi = true;
+            _session.UpdateMsiDiagnostics(devices);
+            int enabled = devices.Count(d => d.MsiState == MsiInterruptState.MsiEnabled);
+            AppendLog(Strings.LogMsiScannedFormat(sw.ElapsedMilliseconds, enabled, devices.Count));
+            if (showToast)
+                ShowToast(Strings.MsiSummaryCountFormat(enabled, devices.Count));
+        }
+        finally
+        {
+            _session.SetScanningMsi(false);
+        }
+    }
+
+    // ---- Maintenance Operations (Başlangıç, 5-Kategori Temizlik, DISM/SFC) ----
 
     private async Task ScanStartupAuditAsync(bool showToast)
     {
@@ -1437,15 +1727,14 @@ public partial class MainWindow : Window
             var sw = Stopwatch.StartNew();
             var snapshot = await Task.Run(StartupAuditorService.ScanAll);
             sw.Stop();
+            _hasScannedStartup = true;
             _session.UpdateStartupAudit(snapshot);
             int enabledCount = snapshot.StartupEntries.Count(e => e.IsEnabled);
             AppendLog(Strings.LogStartupScannedFormat(sw.ElapsedMilliseconds, snapshot.StartupEntries.Count, enabledCount, snapshot.ScheduledTasks.Count));
             if (snapshot.GetLocalizedScheduledTasksWarning() is { } taskWarn)
                 AppendLog(Strings.LogWarnPrefixFormat(taskWarn));
             if (showToast)
-                ShowToast(Strings.StartupSummaryCountFormat(
-                    snapshot.StartupEntries.Count(e => e.IsEnabled),
-                    snapshot.StartupEntries.Count));
+                ShowToast(Strings.StartupSummaryCountFormat(enabledCount, snapshot.StartupEntries.Count));
         }
         finally
         {
@@ -1487,25 +1776,53 @@ public partial class MainWindow : Window
             PromptAdminRestartDialog(elevationAction);
     }
 
-    private async Task ScanMsiDiagnosticsAsync(bool showToast)
+    private async Task ScanTempCleanupCategoriesAsync(bool showToast)
     {
-        if (_session.IsScanningMsi) return;
-        _session.SetScanningMsi(true);
+        if (_session.IsScanningTempCleanup) return;
+        _session.SetScanningTempCleanup(true);
         try
         {
+            bool isAdmin = OptimizationEngine.IsAdministrator();
+            bool isCross = _session.Elevation.IsCrossAccountElevation;
             var sw = Stopwatch.StartNew();
-            var devices = await Task.Run(MsiModeDiagnosticService.ReadPciMsiDiagnostics);
+            var cats = await SafeTempCleanupModule.ScanCategoriesAsync(isAdmin, isCross);
             sw.Stop();
-            _session.UpdateMsiDiagnostics(devices);
-            int enabled = devices.Count(d => d.MsiState == MsiInterruptState.MsiEnabled);
-            AppendLog(Strings.LogMsiScannedFormat(sw.ElapsedMilliseconds, enabled, devices.Count));
+            _hasScannedTempCategories = true;
+            _session.UpdateTempCleanupCategories(cats);
+            double totalMb = Math.Round(cats.Where(c => !c.IsLockedByPrivilege).Sum(c => c.TotalBytes) / (1024.0 * 1024.0), 1);
+            AppendLog($"{Strings.TempCleanupHeader} ({sw.ElapsedMilliseconds} ms): {Strings.FormatDecimal(totalMb, "0.#")} MB.");
             if (showToast)
-                ShowToast(Strings.MsiSummaryCountFormat(enabled, devices.Count));
+                ShowToast($"{Strings.FormatDecimal(totalMb, "0.#")} MB");
         }
         finally
         {
-            _session.SetScanningMsi(false);
+            _session.SetScanningTempCleanup(false);
         }
+    }
+
+    private async Task CleanSelectedTempCategoriesAsync(IReadOnlySet<TempCleanupCategoryId> selected)
+    {
+        bool isAdmin = OptimizationEngine.IsAdministrator();
+        bool isCross = _session.Elevation.IsCrossAccountElevation;
+
+        if ((selected.Contains(TempCleanupCategoryId.SystemTemp) || selected.Contains(TempCleanupCategoryId.KernelCrashDumps))
+            && TryPromptAdminRestartIfNeeded(true, Strings.TempCleanupHeader))
+            return;
+
+        await RunExclusiveMutationAsync(SafeTempCleanupModule.ModuleId, isRevert: false, async () =>
+        {
+            var proof = new List<string>();
+            var sw = Stopwatch.StartNew();
+            var res = await Task.Run(() => SafeTempCleanupModule.CleanSelectedCategories(selected, isAdmin, isCross, proof));
+            sw.Stop();
+
+            AppendLog(Strings.LogApplyModuleFormat(SafeTempCleanupModule.ModuleId, sw.ElapsedMilliseconds, res.Message));
+            _session.RecordAppliedAction(Strings.TempCleanupHeader, res.Message, res.Success);
+            HandleOperationFeedback(res with { ProofSummaryLines = proof.Count > 0 ? proof : res.ProofSummaryLines });
+            var updatedCats = await SafeTempCleanupModule.ScanCategoriesAsync(isAdmin, isCross);
+            _session.UpdateTempCleanupCategories(updatedCats);
+            return false; // No need for full hardware rescan after temp cleanup
+        }, Strings.LogTriggerVerifyRead);
     }
 
     private async Task RunHealthQuickCheckAsync()
@@ -1519,7 +1836,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        // UI thread üzerinde önceki çıktıyı anında temizle ve butonları hemen kilitle
         _session.SetHealthProgress(new SystemHealthProgress(
             SystemHealthOperationMode.QuickCheck,
             Strings.HealthQuickCheckRunningElapsedFormat(TimeSpan.Zero),
@@ -1705,7 +2021,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---- B6 Oyun Laboratuvarı, Deterministik Kanıt & Kapanış Hatırlatması ----
+    // ---- Raw Input Mouse Polling & Win32 WM_GETMINMAXINFO ----
 
     private void StartMousePollingTest()
     {
@@ -1714,11 +2030,11 @@ public partial class MainWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
 
-        if (!_mouseRawInputHooked)
+        if (!_wndProcHooked)
         {
             _hwndSource = HwndSource.FromHwnd(hwnd);
-            _hwndSource?.AddHook(WndProcRawInput);
-            _mouseRawInputHooked = _hwndSource is not null;
+            _hwndSource?.AddHook(WndProc);
+            _wndProcHooked = _hwndSource is not null;
         }
 
         if (!GameLabService.RegisterWindowMouseRawInput(hwnd, out int win32Error))
@@ -1741,13 +2057,9 @@ public partial class MainWindow : Window
         {
             _mouseTestRemaining--;
             if (_mouseTestRemaining <= 0)
-            {
                 StopMousePollingTest(finalizeResult: true);
-            }
             else
-            {
                 _session.SetMouseTesting(true, _mouseTestRemaining);
-            }
         };
         _mouseTestTimer.Start();
         AppendLog(Strings.LogLabMouseStarted);
@@ -1776,53 +2088,50 @@ public partial class MainWindow : Window
         }
     }
 
-    private IntPtr WndProcRawInput(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == WM_GETMINMAXINFO)
+        {
+            WmGetMinMaxInfo(hwnd, lParam);
+            handled = true;
+            return IntPtr.Zero;
+        }
+
         if (msg == GameLabService.WmInputMessage && _mouseRawInputActive && GameLabService.IsMouseRawInputHandle(lParam))
         {
             double us = Stopwatch.GetTimestamp() * 1_000_000.0 / Stopwatch.Frequency;
             _mouseTestTimestampsUs.Add(us);
         }
+
         return IntPtr.Zero;
     }
 
-    private void MeasureTimerResolution()
+    private static void WmGetMinMaxInfo(IntPtr hwnd, IntPtr lParam)
     {
-        var snap = GameLabService.QueryTimerResolution();
-        _session.SetTimerResolution(snap, forceNotify: true);
-        AppendLog(
-            snap.IsSupported
-                ? Strings.LogLabTimerResultFormat(snap.CurrentMs, snap.MaxMs, snap.MinMs)
-                : Strings.LogLabTimerUnavailable,
-            foldConsecutive: true);
+        var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+        IntPtr monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (monitor != IntPtr.Zero)
+        {
+            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfoW(monitor, ref info))
+            {
+                RECT work = info.rcWork;
+                RECT mon = info.rcMonitor;
+                mmi.ptMaxPosition.X = Math.Abs(work.Left - mon.Left);
+                mmi.ptMaxPosition.Y = Math.Abs(work.Top - mon.Top);
+                mmi.ptMaxSize.X = Math.Abs(work.Right - work.Left);
+                mmi.ptMaxSize.Y = Math.Abs(work.Bottom - work.Top);
+            }
+        }
+        Marshal.StructureToPtr(mmi, lParam, fDeleteOld: true);
     }
 
-    private async Task MeasureGatewayPingAsync()
-    {
-        if (_session.IsPingingGateway) return;
-        _session.SetPingingGateway(true);
-        try
-        {
-            var res = await Task.Run(() => GameLabService.RunLocalGatewayPingAsync(GameLabService.GatewayPingSampleCount));
-            _session.SetGatewayPingResult(res);
-            AppendLog(res.Success
-                ? Strings.LogLabGatewayResultFormat(res.GatewayIp, res.AverageMs, res.JitterMs, res.LossPercent)
-                : Strings.LogLabGatewayErrorFormat(res.GetLocalizedErrorMessage()));
-        }
-        finally
-        {
-            _session.SetPingingGateway(false);
-        }
-    }
-
-    private void PopulateProofModal(bool syncSessionTimer = true)
+    private void PopulateProofModal()
     {
         var hw = _session.Hardware;
         if (hw is not null)
         {
-            var timer = GameLabService.QueryTimerResolution();
-            if (syncSessionTimer)
-                _session.SetTimerResolution(timer);
+            var timer = ProofSnapshotService.QueryTimerResolution();
             var rebar = _session.LastReBarStatus ?? ProofSnapshotService.DetectPrimaryGpuReBar(hw);
             var metrics = ProofSnapshotService.BuildDeterministicMetrics(hw, _session.GetSafeBaselineProgress(), timer, rebar);
 
@@ -1869,11 +2178,12 @@ public partial class MainWindow : Window
         if (ShouldCancelVerifyOnClose(_healthService.ActiveMode))
             _healthService.TryCancelVerifyOnly();
 
+        _timerJitterCts?.Cancel();
         StopMousePollingTest(finalizeResult: false);
-        if (_mouseRawInputHooked && _hwndSource is not null)
+        if (_wndProcHooked && _hwndSource is not null)
         {
-            _hwndSource.RemoveHook(WndProcRawInput);
-            _mouseRawInputHooked = false;
+            _hwndSource.RemoveHook(WndProc);
+            _wndProcHooked = false;
         }
 
         if (!ShouldPromptPendingRebootOnClose(_session.PendingReboot, _pendingRebootCloseAcknowledged))
@@ -1906,16 +2216,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private void CopyReport()
+    private async Task CopyReportAsync()
     {
-        if (_session.Hardware is null) return;
+        var hw = _session.Hardware;
+        if (hw is null) return;
+        var mods = _session.Modules;
+        var ctx = _session.BuildReportSessionContext(60);
+
         try
         {
-            string md = _session.Engine.BuildDiagnosticMarkdownReport(
-                _session.Hardware,
-                _session.Modules,
-                _session.BuildReportSessionContext(60));
+            string md = await Task.Run(() => _session.Engine.BuildDiagnosticMarkdownReport(hw, mods, ctx));
             Clipboard.SetText(md);
+            OverviewViewControl.ShowCopySuccessFeedback();
             AppendLog(Strings.OverviewReportCopiedLog);
             ShowToast(Strings.OverviewReportCopiedToast);
         }
@@ -1925,28 +2237,37 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ExportReport()
+    private async Task ExportReportAsync()
     {
-        if (_session.Hardware is null) return;
+        var hw = _session.Hardware;
+        if (hw is null) return;
+
         var dlg = new SaveFileDialog
         {
             Title = Strings.DialogReportSaveTitle,
             Filter = Strings.DialogReportFilter,
-            FileName = OptimizationEngine.BuildDefaultReportFileName(_session.Hardware)
+            FileName = OptimizationEngine.BuildDefaultReportFileName(hw)
         };
         if (dlg.ShowDialog(this) != true)
             return;
 
+        var mods = _session.Modules;
+        var ctx = _session.BuildReportSessionContext(60);
+        string targetPath = dlg.FileName;
+        bool isPlainText = string.Equals(Path.GetExtension(targetPath), ".txt", StringComparison.OrdinalIgnoreCase);
+
         try
         {
-            var ctx = _session.BuildReportSessionContext(60);
-            bool isPlainText = string.Equals(Path.GetExtension(dlg.FileName), ".txt", StringComparison.OrdinalIgnoreCase);
-            string reportContent = isPlainText
-                ? _session.Engine.BuildDiagnosticPlainTextReport(_session.Hardware, _session.Modules, ctx)
-                : _session.Engine.BuildDiagnosticMarkdownReport(_session.Hardware, _session.Modules, ctx);
-            File.WriteAllText(dlg.FileName, reportContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            AppendLog(Strings.LogReportSavedFormat(Path.GetFileName(dlg.FileName)));
-            ShowToast(Strings.ReportSavedToastFormat(Path.GetFileName(dlg.FileName)));
+            await Task.Run(() =>
+            {
+                string content = isPlainText
+                    ? _session.Engine.BuildDiagnosticPlainTextReport(hw, mods, ctx)
+                    : _session.Engine.BuildDiagnosticMarkdownReport(hw, mods, ctx);
+                File.WriteAllText(targetPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            });
+
+            AppendLog(Strings.LogReportSavedFormat(Path.GetFileName(targetPath)));
+            ShowToast(Strings.ReportSavedToastFormat(Path.GetFileName(targetPath)));
         }
         catch (Exception ex)
         {
@@ -1957,11 +2278,15 @@ public partial class MainWindow : Window
     // ---- Shell Event Handlers ----
 
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void BtnMaximizeRestore_Click(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
     private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
 
     private void BtnTabOverview_Click(object sender, RoutedEventArgs e) => SelectTab(0);
     private void BtnTabOptimizations_Click(object sender, RoutedEventArgs e) => SelectTab(1);
-    private void BtnTabGame_Click(object sender, RoutedEventArgs e) => SelectTab(2);
+    private void BtnTabDiagnostics_Click(object sender, RoutedEventArgs e) => SelectTab(2);
     private void BtnTabMaintenance_Click(object sender, RoutedEventArgs e) => SelectTab(3);
     private void BtnTabBackups_Click(object sender, RoutedEventArgs e) => SelectTab(4);
 
@@ -2072,7 +2397,7 @@ public partial class MainWindow : Window
         _logLines.Clear();
         _session.ClearSessionLogLines();
         TxtLogConsole.Clear();
-        TxtStatusLogLabel.Text = Strings.StatusLogFormat(0);
+        TxtStatusLogLabel.Text = Strings.RailLogButtonFormat(0);
     }
 
     private void BtnRestartAdmin_Click(object sender, RoutedEventArgs e)
@@ -2085,17 +2410,17 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (LogoIntroOverlay.Visibility == Visibility.Visible)
-        {
-            e.Handled = true;
-            return;
-        }
-
         if (WelcomeModalOverlay.Visibility == Visibility.Visible)
             return;
 
         if (e.Key == Key.Escape)
         {
+            if (DryRunModalOverlay.Visibility == Visibility.Visible)
+            {
+                CloseDryRunModal(confirmed: false);
+                e.Handled = true;
+                return;
+            }
             if (DetailModalOverlay.Visibility == Visibility.Visible)
             {
                 DetailModalOverlay.Visibility = Visibility.Collapsed;
@@ -2156,7 +2481,7 @@ public partial class MainWindow : Window
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.C)
         {
             e.Handled = true;
-            CopyReport();
+            SafeAsync.Run("MainWindow.ShortcutCopyReport", CopyReportAsync, OnAsyncError, Dispatcher);
         }
     }
 }

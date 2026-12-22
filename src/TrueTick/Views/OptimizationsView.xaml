@@ -3,31 +3,29 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:svc="clr-namespace:TrueTick.Services">
     <UserControl.Resources>
-        <DataTemplate x:Key="OptModuleCardTemplate">
+        <DataTemplate x:Key="OptModuleRowTemplate">
             <Border Background="{StaticResource BgSurface}"
                     BorderBrush="{Binding CardBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="7"
+                    CornerRadius="8"
                     Opacity="{Binding CardOpacity}"
                     ClipToBounds="True"
-                    Margin="0,0,8,5">
+                    Margin="0,0,0,6">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="2"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0"
-                            Background="{Binding LeftStripeBrush}"
-                            CornerRadius="6,0,0,6"/>
+                    <Border Grid.Column="0" Background="{Binding LeftStripeBrush}"/>
 
-                    <Grid Grid.Column="1" Margin="10,6,10,6">
+                    <Grid Grid.Column="1" Margin="14,10,12,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
                             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Title}"
                                            FontSize="13"
@@ -38,22 +36,28 @@
                                 <TextBlock Text="{Binding CategoryLabel}"
                                            FontSize="10"
                                            Foreground="{StaticResource TextMuted}"
-                                           Margin="7,1,0,0"
+                                           Margin="8,1,0,0"
                                            VerticalAlignment="Center"/>
                                 <TextBlock Text="{Binding PackageLabelText}"
                                            Visibility="{Binding PackageLabelVisibility}"
                                            FontSize="10"
                                            FontWeight="SemiBold"
                                            Foreground="{Binding PackageLabelBrush}"
-                                           Margin="7,1,0,0"
+                                           Margin="8,1,0,0"
                                            VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding [CardDrifted], Source={x:Static svc:Loc.Current}}"
-                                           Visibility="{Binding DriftBadgeVisibility}"
-                                           FontSize="10"
-                                           FontWeight="SemiBold"
-                                           Foreground="{StaticResource StatusWarnFg}"
-                                           Margin="6,1,0,0"
-                                           VerticalAlignment="Center"/>
+                                <Border Visibility="{Binding DriftBadgeVisibility}"
+                                        Background="{StaticResource StatusWarnBg}"
+                                        BorderBrush="{StaticResource StatusWarnBorder}"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="6,1"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding [CardDrifted], Source={x:Static svc:Loc.Current}}"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource StatusWarnFg}"/>
+                                </Border>
                             </WrapPanel>
 
                             <TextBlock Text="{Binding ShortSummary}"
@@ -84,9 +88,12 @@
                                     Visibility="{Binding ApplyButtonVisibility}"
                                     IsEnabled="{Binding CanApply}"
                                     Tag="{Binding Id}"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    Padding="11,5"
+                                    Style="{StaticResource StandardButtonStyle}"
+                                    BorderBrush="{StaticResource AccentSubtleBorder}"
+                                    Foreground="{StaticResource EmeraldAccent}"
+                                    Padding="12,5"
                                     FontSize="11.5"
+                                    FontWeight="SemiBold"
                                     Margin="0,0,6,0"
                                     Click="BtnApplyModule_Click"/>
 
@@ -128,16 +135,17 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid>
+    <Grid MaxWidth="1220" HorizontalAlignment="Stretch">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Üst Eylem Satırı: Solda 2 Katman Hapı (Önerilen / İsteğe Bağlı), Sağda Profil + Önerilenleri Uygula -->
-        <DockPanel Grid.Row="0" Margin="0,0,0,6">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <!-- Sayfa Başlığı + Üst Aksiyonlar -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel x:Name="PanelModuleActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="BtnProfileMenu"
                         Style="{StaticResource StandardButtonStyle}"
                         Margin="0,0,8,0"
@@ -164,78 +172,328 @@
                 </Button>
             </StackPanel>
 
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel x:Name="PanelDirectXActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                <Button x:Name="BtnAddGameFolder"
+                        Style="{StaticResource StandardButtonStyle}"
+                        Content="{Binding [GameLibraryAddFolderButton], Source={x:Static svc:Loc.Current}}"
+                        FontSize="11.5"
+                        Margin="0,0,6,0"
+                        Click="BtnAddGameFolder_Click"/>
+                <Button x:Name="BtnAddManualGame"
+                        Style="{StaticResource StandardButtonStyle}"
+                        Content="{Binding [GameLibraryAddManualButton], Source={x:Static svc:Loc.Current}}"
+                        FontSize="11.5"
+                        Margin="0,0,6,0"
+                        Click="BtnAddManualGame_Click"/>
+                <Button x:Name="BtnScanGames"
+                        Style="{StaticResource StandardButtonStyle}"
+                        FontSize="11.5"
+                        Click="BtnScanGames_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <TextBlock x:Name="TxtScanGamesLabel" Text="{Binding [GameLibraryScanButton], Source={x:Static svc:Loc.Current}}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <TextBlock Text="{Binding [TabOptimizations], Source={x:Static svc:Loc.Current}}"
+                       FontSize="20"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource TextPrimary}"
+                       VerticalAlignment="Center"/>
+        </DockPanel>
+
+        <!-- 3 Segmentli Nötr Kontrol Çubuğu (Temel Ayarlar | İsteğe Bağlı | Oyun Bazlı DirectX) -->
+        <Border Grid.Row="1"
+                Background="{StaticResource BgRail}"
+                BorderBrush="{StaticResource BorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="3"
+                HorizontalAlignment="Left"
+                Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal">
                 <Button x:Name="BtnTierRecommended"
                         Content="{Binding [TierRecommendedLabel], Source={x:Static svc:Loc.Current}}"
-                        Style="{StaticResource TierPillButtonStyle}"
+                        Style="{StaticResource SegmentButtonStyle}"
                         Click="BtnTierRecommended_Click"/>
                 <Button x:Name="BtnTierOptional"
                         Content="{Binding [TierOptionalLabel], Source={x:Static svc:Loc.Current}}"
-                        Style="{StaticResource TierPillButtonStyle}"
+                        Style="{StaticResource SegmentButtonStyle}"
+                        Margin="2,0,0,0"
                         Click="BtnTierOptional_Click"/>
+                <Button x:Name="BtnTierDirectX"
+                        Content="{Binding [TierDirectXLabel], Source={x:Static svc:Loc.Current}}"
+                        Style="{StaticResource SegmentButtonStyle}"
+                        Margin="2,0,0,0"
+                        Click="BtnTierDirectX_Click"/>
             </StackPanel>
-        </DockPanel>
+        </Border>
 
-        <!-- Alt Sekme Tek Satırlık Sade Rehberlik Metni -->
+        <!-- Tek Satırlık Sade Rehberlik Metni -->
         <TextBlock x:Name="TxtTierGuidance"
-                   Grid.Row="1"
+                   Grid.Row="2"
                    Text=""
                    FontSize="11.5"
                    Foreground="{StaticResource TextSecondary}"
                    TextTrimming="CharacterEllipsis"
-                   Margin="2,0,0,6"/>
+                   Margin="2,0,0,8"/>
 
-        <!-- 2 Sütunlu Kart Izgarası + Kapalı "Sistemin için gerekmez (N)" Bölümü -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
-                <ItemsControl x:Name="LstActiveTierModules"
-                              ItemTemplate="{StaticResource OptModuleCardTemplate}"
-                              Margin="0,0,-8,0">
-                    <ItemsControl.ItemsPanel>
+        <!-- SEGMENT 1 & 2: Tek Sütun Sanallaştırılmış Ayar Satırları + Kapalı Akordeon -->
+        <Grid x:Name="PanelModulesList" Grid.Row="3" Visibility="Visible">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <ListBox x:Name="LstActiveTierModules"
+                     Grid.Row="0"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.CanContentScroll="True"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling"
+                     ItemTemplate="{StaticResource OptModuleRowTemplate}">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel/>
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="Margin" Value="0"/>
+                        <Setter Property="Focusable" Value="False"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+
+            <StackPanel x:Name="PanelNotNeededSection" Grid.Row="1" Visibility="Collapsed" Margin="0,6,0,2">
+                <Button x:Name="BtnToggleNotNeeded"
+                        Style="{StaticResource StandardButtonStyle}"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        Padding="12,7"
+                        Click="BtnToggleNotNeeded_Click">
+                    <DockPanel LastChildFill="True">
+                        <TextBlock x:Name="TxtNotNeededChevron"
+                                   DockPanel.Dock="Right"
+                                   Text="&#xE70D;"
+                                   FontFamily="{StaticResource IconFont}"
+                                   FontSize="10"
+                                   Foreground="{StaticResource TextMuted}"
+                                   RenderTransformOrigin="0.5,0.5"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center">
+                            <TextBlock.RenderTransform>
+                                <RotateTransform Angle="0"/>
+                            </TextBlock.RenderTransform>
+                        </TextBlock>
+                        <TextBlock x:Name="TxtNotNeededHeader"
+                                   Text=""
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Button>
+
+                <ListBox x:Name="LstNotNeededModules"
+                         Visibility="Collapsed"
+                         MaxHeight="210"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Margin="0,6,0,0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         ItemTemplate="{StaticResource OptModuleRowTemplate}">
+                    <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <UniformGrid Columns="2" VerticalAlignment="Top"/>
+                            <VirtualizingStackPanel/>
                         </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
-
-                <StackPanel x:Name="PanelNotNeededSection" Visibility="Collapsed" Margin="0,6,0,6">
-                    <Button x:Name="BtnToggleNotNeeded"
-                            Style="{StaticResource StandardButtonStyle}"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Stretch"
-                            Padding="10,6"
-                            Margin="0,0,0,7"
-                            Click="BtnToggleNotNeeded_Click">
-                        <DockPanel LastChildFill="True">
-                            <TextBlock x:Name="TxtNotNeededChevron"
-                                       DockPanel.Dock="Right"
-                                       Text="&#xE70D;"
-                                       FontFamily="{StaticResource IconFont}"
-                                       FontSize="10"
-                                       Foreground="{StaticResource TextMuted}"
-                                       Margin="10,0,0,0"
-                                       VerticalAlignment="Center"/>
-                            <TextBlock x:Name="TxtNotNeededHeader"
-                                       Text=""
-                                       FontSize="11.5"
-                                       FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextSecondary}"
-                                       VerticalAlignment="Center"/>
-                        </DockPanel>
-                    </Button>
-
-                    <ItemsControl x:Name="LstNotNeededModules"
-                                  Visibility="Collapsed"
-                                  ItemTemplate="{StaticResource OptModuleCardTemplate}"
-                                  Margin="0,0,-8,0">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Columns="2" VerticalAlignment="Top"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
-                </StackPanel>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0"/>
+                            <Setter Property="Focusable" Value="False"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter/>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
             </StackPanel>
-        </ScrollViewer>
+        </Grid>
+
+        <!-- SEGMENT 3: Oyun Bazlı DirectX (3 Bayrak: dGPU, Pencereli Flip, AutoHDR — Sarı .exe Şeridi YOK) -->
+        <Grid x:Name="PanelDirectXGames" Grid.Row="3" Visibility="Collapsed">
+            <TextBlock x:Name="TxtGamesEmpty"
+                       Text="{Binding [GameLibraryEmpty], Source={x:Static svc:Loc.Current}}"
+                       FontSize="13"
+                       Foreground="{StaticResource TextMuted}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap"
+                       Visibility="Visible"/>
+
+            <ListBox x:Name="LstInstalledGames"
+                     Visibility="Collapsed"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.CanContentScroll="True"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel/>
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="Margin" Value="0"/>
+                        <Setter Property="Focusable" Value="False"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="{StaticResource BgSurface}"
+                                BorderBrush="{StaticResource CardBorderGradient}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="14,10"
+                                Margin="0,0,0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding Title}"
+                                                   ToolTip="{Binding Title}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"/>
+                                        <Border Grid.Column="1"
+                                                Background="{StaticResource BgSurfaceSubtle}"
+                                                BorderBrush="{StaticResource BorderSubtle}"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="6,1"
+                                                Margin="8,0,0,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding StoreLabel}" FontSize="10" Foreground="{StaticResource TextSecondary}"/>
+                                        </Border>
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding ExeDisplay}"
+                                                   ToolTip="{Binding ExeDisplay}"
+                                                   FontFamily="{StaticResource MonoFont}"
+                                                   FontSize="11.5"
+                                                   Foreground="{StaticResource TextMuted}"
+                                                   VerticalAlignment="Center"/>
+                                        <Button Content="{Binding [GameExeChangeButton], Source={x:Static svc:Loc.Current}}"
+                                                Tag="{Binding Id}"
+                                                Style="{StaticResource StandardButtonStyle}"
+                                                Padding="7,2"
+                                                FontSize="10"
+                                                Margin="8,0,0,0"
+                                                Click="BtnChangeExe_Click"/>
+                                        <Button Content="{Binding [GameRemoveManualButton], Source={x:Static svc:Loc.Current}}"
+                                                Tag="{Binding Id}"
+                                                Visibility="{Binding RemoveManualVisibility}"
+                                                Style="{StaticResource StandardButtonStyle}"
+                                                Padding="7,2"
+                                                FontSize="10"
+                                                Margin="6,0,0,0"
+                                                Click="BtnRemoveManualGame_Click"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- 3 DirectX Bayrak Düğmesi -->
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Tag="{Binding Id}"
+                                            IsEnabled="{Binding CanModifyDirectX}"
+                                            ToolTip="{Binding DirectXLockToolTip}"
+                                            Style="{StaticResource StandardButtonStyle}"
+                                            Background="{Binding HighPerfGpuBg}"
+                                            Foreground="{Binding HighPerfGpuFg}"
+                                            Padding="9,5"
+                                            FontSize="11.5"
+                                            Margin="0,0,6,0"
+                                            Click="BtnToggleGameDgpu_Click">
+                                        <TextBlock Text="{Binding HighPerfGpuLabel}"/>
+                                    </Button>
+                                    <Button Tag="{Binding Id}"
+                                            IsEnabled="{Binding CanModifyDirectX}"
+                                            ToolTip="{Binding DirectXLockToolTip}"
+                                            Style="{StaticResource StandardButtonStyle}"
+                                            Background="{Binding FlipBg}"
+                                            Foreground="{Binding FlipFg}"
+                                            Padding="9,5"
+                                            FontSize="11.5"
+                                            Margin="0,0,6,0"
+                                            Click="BtnToggleGameFlip_Click">
+                                        <TextBlock Text="{Binding FlipLabel}"/>
+                                    </Button>
+                                    <Button Tag="{Binding Id}"
+                                            IsEnabled="{Binding CanModifyDirectX}"
+                                            ToolTip="{Binding DirectXLockToolTip}"
+                                            Style="{StaticResource StandardButtonStyle}"
+                                            Background="{Binding AutoHdrBg}"
+                                            Foreground="{Binding AutoHdrFg}"
+                                            Padding="9,5"
+                                            FontSize="11.5"
+                                            Click="BtnToggleGameAutoHdr_Click">
+                                        <TextBlock Text="{Binding AutoHdrLabel}"/>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
     </Grid>
 </UserControl>
