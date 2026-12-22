@@ -233,7 +233,9 @@ internal static class ViewPresentationHelper
                     ? Strings.AppliedCheckButton
                     : (m.Tier == ModuleTier.Maintenance ? Strings.CardRun : Strings.CardApply));
 
-            string optimalText = isRecentlyApplied ? Strings.AppliedCheckButton : Strings.CardActive;
+            string optimalText = (isRecentlyApplied ? Strings.AppliedCheckButton : Strings.CardActive)
+                .Replace("✓", string.Empty, StringComparison.Ordinal)
+                .Trim();
 
             Brush leftStripe = Brushes.Transparent;
             string packageText = string.Empty;

@@ -506,8 +506,8 @@ public static class Strings
     // Bakım Sekmesi (B5)
     public static string MaintenanceTitle => T("Bakım", "Maintenance");
     public static string MaintenanceSubtitle => T(
-        "Başlangıç denetimi, 2 kademeli sistem sağlığı, salt-okunur MSI Mode teşhisi ve güvenli bakım araçları.",
-        "Startup auditor, 2-tier system health, read-only MSI Mode diagnostics, and safe maintenance tools.");
+        "Başlangıç denetimi, güvenli geçici dosya temizliği ve 3 adımlı sistem sağlığı araçları.",
+        "Startup auditor, safe temporary cleanup, and 3-step system health tools.");
     public static string MaintenanceSubTabStartup => T("Başlangıç Denetçisi", "Startup Auditor");
     public static string MaintenanceSubTabHealth => T("Sistem Sağlığı", "System Health");
     public static string MaintenanceSubTabMsi => T("MSI Mode", "MSI Mode");

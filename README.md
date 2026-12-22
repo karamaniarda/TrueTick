@@ -11,28 +11,27 @@ TrueTick is a single-file portable desktop and CLI tool for 64-bit Windows 11 (`
 
 It is not a magic FPS booster. When a setting does not match your hardware or is already healthy, TrueTick marks it as not needed and leaves it alone. Before anything changes, every module shows a plain summary, honest tradeoffs, and the exact `Current -> Target` Registry, Service, or PowerCfg path — and bulk actions preview every change in a shared Dry-Run modal before writing.
 
-**[Download TrueTick.exe (`v1.3.0`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.3.0/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.3.0) · [Full Changelog (`v1.3.0`)](CHANGELOG.md)
+**[Download TrueTick.exe (`v1.3 · Portable`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.3.0/TrueTick.exe)** · [Release Notes & SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.3.0) · [Full Changelog (`v1.3`)](CHANGELOG.md)
 
 *Unsigned open-source binary: Windows SmartScreen may warn on first launch. Verify the SHA-256 hash and GitHub Build Provenance before running; see [File Verification and SmartScreen](#file-verification-and-smartscreen).*
 
-![TrueTick Overview showing hardware summary and prioritized checks](docs/screenshots/overview.png)
+![TrueTick Overview showing hardware summary, Core Tweaks bar, prioritized checks, and System Status strip](docs/screenshots/overview.png)
 
-![TrueTick Module Detail showing plain summary, tradeoff note, and exact Current to Target path](docs/screenshots/detail.png)
+| Optimizations | Module Detail (`ⓘ`) |
+| --- | --- |
+| ![TrueTick Optimizations showing tiered modules and hardware-filtered Not needed section](docs/screenshots/optimizations.png) | ![TrueTick Module Detail showing plain summary, tradeoff note, and exact Current to Target path](docs/screenshots/detail.png) |
 
-<details>
-<summary>More screenshots</summary>
-
-![TrueTick Optimizations showing tiered modules and hardware-filtered Not needed section](docs/screenshots/optimizations.png)
-
-</details>
+| Diagnostics | Maintenance |
+| --- | --- |
+| ![TrueTick Diagnostics showing 6-metric hardware strip and 5s Timer Jitter and Raw Input Mouse Polling tests](docs/screenshots/diagnostics.png) | ![TrueTick Maintenance showing Startup auditor, safe temp cleanup, and 3-step System Health](docs/screenshots/maintenance.png) |
 
 ---
 
 ## What It Does
 
-TrueTick organizes its tools across five tabs in a resizable, `PerMonitorV2` DPI-aware Neutral Graphite workspace:
+TrueTick organizes its tools across five tabs in a fixed `1160×720` (`CanMinimize`, `PerMonitorV2` DPI-aware with small-screen/high-DPI fit guard) Neutral Graphite workspace:
 
-* **Overview:** Two-column workbench with a unified 6-row hardware list (dual-GPU subrows, laptop battery health, 100 Mbps Ethernet bottleneck detection), a 10-tick Core Tweaks readiness bar, up to 3 prioritized actions, and one-click anonymous report export (`.md` or `.txt`).
+* **Overview:** Locked `2+1` workbench with a unified 6-row hardware list (dual-GPU subrows, laptop battery health, 100 Mbps Ethernet bottleneck detection), a 10-tick Core Tweaks readiness bar, up to 3 prioritized actions, a full-width bottom `4×1` System Status strip (`ReBAR`, `HVCI`, `TRIM`, `HPET` -> Diagnostics), and one-click anonymous report export (`.md` or `.txt`).
 * **Optimizations:** 22 hardware-aware modules across Core Tweaks, Optional, and Per-Game DirectX (`GpuPreference`, `SwapEffectUpgradeEnable`, `AutoHDREnable`) segments, shared Dry-Run diff preview for bulk actions and profile imports, and a three-part info (`ⓘ`) modal with one-click diff copy.
 * **Diagnostics:** 100% read-only, on-demand measurements (zero startup impact, zero network calls): 6-metric hardware/audio/HDR strip, 5s high-resolution Waitable Timer Jitter (`p50/p95/p99` + sparkline) and 5s Raw Input mouse polling with Before/After baseline comparison, 30-day Windows System Event Log (`WHEA`, GPU TDR, `KP41`, `BugCheck`, `Minidump`) & active driver age scanner, and read-only PCIe MSI Mode table.
 * **Maintenance:** Startup app auditor (`StartupApproved` including StartupFolder parity + read-only Scheduled Tasks), Cleanup & Repair (5-category on-demand temp cleanup with strict shader/Prefetch/Windows Update protection + Broken Tweak Repair), and 3-step System Health (`DISM` / `SFC` with read-only `CBS.log` summary).

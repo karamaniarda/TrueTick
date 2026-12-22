@@ -11,28 +11,27 @@ TrueTick, 64-bit Windows 11 (`x64`) için `.NET 10` ve `WPF` ile harici NuGet pa
 
 Sihirli bir FPS artırıcı değildir. Bir ayar donanımınıza uymuyorsa veya sisteminiz zaten sağlıklıysa bunu *"Gerekmez"* olarak işaretler ve dokunmaz. Değişiklik yapmadan önce her modül sade özetini, dürüst yan etkisini ve kesin `Mevcut → Hedef` Kayıt Defteri, Servis veya PowerCfg yolunu gösterir; toplu işlemler ortak Dry-Run penceresinde tüm farkları onayınıza sunar.
 
-**[TrueTick.exe İndir (`v1.3.0`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.3.0/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.3.0) · [Değişiklik Günlüğü (`v1.3.0`)](CHANGELOG.tr.md)
+**[TrueTick.exe İndir (`v1.3 · Portable`)](https://github.com/karamaniarda/TrueTick/releases/download/v1.3.0/TrueTick.exe)** · [Sürüm Notları ve SHA-256](https://github.com/karamaniarda/TrueTick/releases/tag/v1.3.0) · [Değişiklik Günlüğü (`v1.3`)](CHANGELOG.tr.md)
 
 *Ticari kod imzası taşımayan açık kaynaklı ikili dosya: Windows SmartScreen ilk açılışta uyarı gösterebilir. Çalıştırmadan önce SHA-256 özetini ve GitHub Build Provenance kaydını kontrol edin; bkz. [Dosya Doğrulama ve SmartScreen](#dosya-doğrulama-ve-smartscreen).*
 
-![TrueTick Özet ekranı: donanım özeti ve öncelikli kontroller](docs/screenshots/overview.png)
+![TrueTick Özet ekranı: donanım özeti, Temel Ayarlar çubuğu, öncelikli eylemler ve Sistem Durumu şeridi](docs/screenshots/overview.png)
 
-![TrueTick Modül Detayı: sade özet, yan etki notu ve kesin Mevcut-Hedef teknik yolu](docs/screenshots/detail.png)
+| Optimizasyon | Modül Detayı (`ⓘ`) |
+| --- | --- |
+| ![TrueTick Optimizasyon ekranı: katmanlı modüller ve donanıma göre filtrelenen Gerekmez bölümü](docs/screenshots/optimizations.png) | ![TrueTick Modül Detayı: sade özet, yan etki notu ve kesin Mevcut-Hedef teknik yolu](docs/screenshots/detail.png) |
 
-<details>
-<summary>Diğer ekran görüntüleri</summary>
-
-![TrueTick Optimizasyon ekranı: katmanlı modüller ve donanıma göre filtrelenen Gerekmez bölümü](docs/screenshots/optimizations.png)
-
-</details>
+| Tanılama | Bakım |
+| --- | --- |
+| ![TrueTick Tanılama ekranı: 6 kartlı donanım şeridi ve 5 sn Zamanlayıcı Sapması ile Fare Yoklama testleri](docs/screenshots/diagnostics.png) | ![TrueTick Bakım ekranı: Başlangıç denetçisi, güvenli geçici temizlik ve 3 adımlı Sistem Sağlığı](docs/screenshots/maintenance.png) |
 
 ---
 
 ## Ne Yapar?
 
-TrueTick araçlarını yeniden boyutlandırılabilir, `PerMonitorV2` DPI-farkında Nötr Grafit çalışma alanında beş sekmede toplar:
+TrueTick araçlarını sabit `1160×720` (`CanMinimize`, `PerMonitorV2` DPI-farkında, küçük/yüksek DPI ekranlara sığdırma korumalı) Nötr Grafit çalışma alanında beş sekmede toplar:
 
-* **Özet:** İki sütunlu çalışma alanı — solda 6 satırlı birleşik donanım listesi (çift GPU alt satırları, laptop pil sağlığı, 100 Mbps Ethernet darboğaz tespiti), sağda 10 çentikli Temel Ayarlar sayacı, en fazla 3 öncelikli adım ve tek tıkla anonim rapor dışa aktarımı (`.md` veya `.txt`).
+* **Özet:** `2+1` kilitli çalışma alanı — solda 6 satırlı birleşik donanım listesi (çift GPU alt satırları, laptop pil sağlığı, 100 Mbps Ethernet darboğaz tespiti), sağda 10 çentikli Temel Ayarlar sayacı ve en fazla 3 öncelikli adım, altta tam genişlik `4×1` Sistem Durumu şeridi (`ReBAR`, `HVCI`, `TRIM`, `HPET` -> Tanılama) ve tek tıkla anonim rapor dışa aktarımı (`.md` veya `.txt`).
 * **Optimizasyon:** Temel Ayarlar, İsteğe Bağlı ve Oyun Bazlı DirectX (`GpuPreference`, `SwapEffectUpgradeEnable`, `AutoHDREnable`) segmentlerinde 22 donanım farkındalıklı modül, toplu işlemler ve profil içe aktarma için ortak Dry-Run fark önizleme penceresi ve tek tık fark kopyalamalı üç bölümlü bilgi (`ⓘ`) penceresi.
 * **Tanılama:** %100 salt-okunur, isteğe bağlı ölçümler (açılışta `0 ms`, sıfır ağ çağrısı): 6 kartlı donanım/ses/HDR şeridi, 5 sn yüksek çözünürlüklü Zamanlayıcı Sapması (`p50/p95/p99` + sparkline) ve 5 sn Raw Input fare yoklama testi (oturum içi Önce/Sonra referans farkıyla), 30 günlük Windows Olay Günlüğü (`WHEA`, GPU TDR, `KP41`, `BugCheck`, `Minidump`) ve aktif sürücü yaşı tarayıcısı, ayrıca salt-okunur PCIe MSI Mode tablosu.
 * **Bakım:** Başlangıç uygulamaları denetçisi (`StartupFolder` uyumlu `StartupApproved` + salt-okunur zamanlanmış görevler), Temizlik ve Onarım (shader/Prefetch/Windows Update korumalı 5 kategorili on-demand temizlik + Bozuk Ayar Onarımı) ve 3 adımlı Sistem Sağlığı (`DISM` / `SFC` + salt-okunur `CBS.log` özeti).

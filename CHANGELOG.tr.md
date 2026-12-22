@@ -5,26 +5,27 @@
 Bu projedeki tüm önemli değişiklikler bu dosyada belgelenir.
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) standardını ve [Anlamsal Sürümleme (SemVer)](https://semver.org/) ilkelerini izler.
 
-## [1.3.0] - 2026-12-22
+## [1.3.0] - 2026-12-23
 
 ### Eklenenler
-* **Nötr Grafit Kabuk, `PerMonitorV2` DPI & `CanResize` (`1160×720`, Min `1080×620`):** `app.manifest` (`PerMonitorV2`, `asInvoker`), `WM_GETMINMAXINFO` görev çubuğu taşma koruması, `OnDpiChanged` (`Display`/`Ideal`) metin keskinliği, saf XAML vektör logo + 9 katmanlı `truetick.ico` (`16..256 px`), `180 px` Sol Rail ve 5 renkli kayan damla (`Özet` `#34D399` | `Optimizasyon` `#8F85F8` | `Tanılama` `#F2C94C` | `Bakım` `#DF6482` | `Yedekler` `#5DA9F6`), çizgisiz `36 px` sağ üst caption bandı (`0 px` yerli `Min/Max/Close`) ve boşta `%0 GPU` ile `120 fps` `ShouldAnimate()` kapılı mikro-animasyonlar eklendi.
+* **Nötr Grafit Kabuk, Sabit `1160×720` (`CanMinimize`), `PerMonitorV2` DPI & Dinamik `60–240 Hz` Hareket Sistemi:** `app.manifest` (`PerMonitorV2`, `asInvoker`), küçük/yüksek DPI ekranlara sığdırma korumalı `ApplyFixedWindowBounds()`, `OnDpiChanged` (`Display`/`Ideal`) metin keskinliği, saf XAML vektör logo + 9 katmanlı `truetick.ico` (`16..256 px`), `180 px` Sol Rail (`42 px` satırlar, `17 px` LED ikonlar, tek tık `Yedek Klasörü` kısayolu, `v1.3 · Portable` alt bilgisi) ve T-birleşimli sekme çizgileriyle `24 ms` yön-duyarlı 2 parçalı sıvı damla (`Özet` `#34D399` | `Optimizasyon` `#8F85F8` | `Tanılama` `#F2C94C` | `Bakım` `#DF6482` | `Yedekler` `#5DA9F6`), çizgisiz `36 px` sağ üst caption bandı (`Min/Close`), native `Segoe UI Variable Display` / `Text` + `Cascadia Mono` tipografi, dondurulmuş Direct3D `LinearGradientBrush` yüzeyler (`0 DrawingBrush`, `0 BlurEffect`, `0 BitmapCache`, boşta `%0 GPU`), Win32 aktif monitör yenileme hızına dinamik `60–240 Hz` animasyon senkronu, sıfır offscreen `Opacity` panel geçişleri ve açılış taramasına tam paralel `900 ms` (`260/360/280 ms`) vektör logo girişi (`0 ms` yapay bekleme) eklendi.
+* **`Özet` `2+1` Kilitli Izgara & 6 Tarama Butonunda Çizilen Tik Standardı:** Üstte dengeli `Donanım` + `Temel Ayarlar` + `Öncelikli Eylemler`, altta tam genişlik `4×1 Sistem Durumu` şeridi (`ReBAR`, `HVCI`, `TRIM`, `HPET` -> Tanılama) ve tüm 6 tarama/yenile butonunda ortak `ScanButtonFeedbackController` çizilen tik geri bildirimi kuruldu.
 * **Ortak Dry-Run Fark Önizleme Modalı:** `Önerilenleri Uygula`, `Değişmiş Ayarları Onar` ve `Profil İçe Aktar` akışları kayıt yazmadan önce tüm `Mevcut → Hedef` farklarını ve `"Uygulanacak / Zaten Aktif / Bu donanımda gerek yok"` özet dağılımını tek pencereden onaylatır.
 * **Yönetici Gerektirmeyen 2 Yeni İsteğe Bağlı Modül (20 → 22):**
   * `audio_comms_ducking`: Görüşme algılandığında Windows ses kısmasını kapatır (`HKCU UserDuckingPreference = 3`).
   * `accessibility_hotkeys_off`: Yapışkan / Geçiş / Filtre Tuşları kısayol tetikleyicilerini (`Bit 2`) canlı `SystemParametersInfoW` ile kapatır; erişilebilirlik özelliği aktifse (`Bit 0` kalkanı) kesinlikle dokunmaz.
 * **Ayrı %100 Salt-Okunur `Tanılama` Sekmesi (Açılışta `0 ms`, Sıfır Ağ):**
-  * 6 kartlı donanım/ses/HDR şeridi (`ReBAR`, `HPET`, `SSD TRIM`, Ses Formatı, `DISPLAYCONFIG` HDR/Bit, `HVCI ve BitLocker`).
-  * 5 sn yüksek çözünürlüklü Zamanlayıcı Sapması (`CreateWaitableTimerExW`, `p50/p95/p99/max`, `48 px` saf WPF `Polyline` sparkline) ve 5 sn Raw Input fare yoklama testi (`EnsureCapacity(40_000)`), her ikisinde oturum içi Önce/Sonra referans karşılaştırması (`0,05 ms` ölü-bant).
+  * Klasik yeşil (`#34D399`) sağlıklı değerler ve nötr gümüş (`#D6D9E0`) kategori/rol hiyerarşisiyle 6 kartlı donanım/ses/HDR şeridi (`ReBAR`, `HPET`, `SSD TRIM`, Ses Formatı, `DISPLAYCONFIG` HDR/Bit, `HVCI ve BitLocker`).
+  * 5 sn yüksek çözünürlüklü Zamanlayıcı Sapması (`CreateWaitableTimerExW`, `p50/p95/p99/max`, genişletilmiş `120+ px` saf WPF `Polyline` sparkline) ve 5 sn Raw Input fare yoklama testi (`EnsureCapacity(40_000)`), her ikisinde oturum içi Önce/Sonra referans karşılaştırması (`0,05 ms` ölü-bant).
   * Sıfır-NuGet yerel `wevtapi.dll` ile on-demand 30 günlük Windows Olay Günlüğü tarayıcısı (`WHEA-Logger`, GPU TDR `4101`/`nvlddmkm`/`amdkmdag`, `Kernel-Power 41`, `BugCheck 1001`, isteğe bağlı Admin `Minidump`) ve çevrimdışı aktif GPU/Ağ/Ses sürücü yaşı & çakışan yazılım özeti.
   * Salt-okunur PCIe MSI Mode tablosu Bakım'dan Tanılama sekmesine taşındı.
 * **Oyun Bazlı DirectX 3 Bayrak & Sade `.exe` Akışı:** `Optimizasyon -> Oyun Bazlı DirectX` altına taşındı; `GpuPreference`, `SwapEffectUpgradeEnable` ve `AutoHDREnable` bayraklarını kardeş jetonları koruyarak yönetir; sarı `.exe` onay şeridi kaldırılıp tek temiz onay diyaloğuna geçirildi.
 * **5 Kategorili On-Demand Güvenli Temizlik & `CBS.log` Özeti:** `safe_temp_cleanup` açılışta taranmayan 5 şeffaf kategoriye yükseltildi (katı `IsValidUserTempRoot` + `ReparsePoint` koruması; Kullanıcı Temp, CrashDumps, Kullanıcı+ProgramData WER, Admin Sistem Temp ve varsayılan işaretsiz Admin `MEMORY.DMP`/`Minidump` uyarısı). Sistem Sağlığına 3 adımlı görsel stepper ve salt-okunur `CBS.log` bozuk/onarılan dosya özeti eklendi.
 * **Paket İçi Tek Modül Geri Alma & `GridSplitter`:** `BackupDiffRow.SourceModuleId` ile `Yedekler` sekmesinde modül bazlı gruplama ve tek tık `Bu Modülü Geri Al` eklendi.
-* **CI Canlı İzole `HKCU` Testi & 117 Testlik Paket:** `ci-release.yml` içine izole `HKCU\Software\TrueTick_CI_Test_<guid>` yaz/doğrula/yedekle/geri-al/sil adımı eklendi; test paketi `117/117 PASS` oldu.
+* **CI Canlı İzole `HKCU` Testi & 121 Testlik Paket:** `ci-release.yml` içine izole `HKCU\Software\TrueTick_CI_Test_<guid>` yaz/doğrula/yedekle/geri-al/sil adımı eklendi; test paketi `121/121 PASS` oldu.
 
 ### Değişenler
-* **%100 Sıfır Ağ Çağrısı & Eski Vitrinin Kaldırılması:** `GameReadinessService`, `OverlayDetector`, `GameView`, `LogoIntroOverlay`, `truetick-logo.png`, yerel modem ICMP pingi ve anlık zamanlayıcı düğmesi tamamen kaldırıldı.
+* **%100 Sıfır Ağ Çağrısı & Eski Vitrinin Kaldırılması:** `GameReadinessService`, `OverlayDetector`, `GameView`, `truetick-logo.png`, yerel modem ICMP pingi ve anlık zamanlayıcı düğmesi tamamen kaldırıldı.
 * **Doğal TR/EN Sözlük, Ton Birliği & Sanallaştırma:** Tüm başlıklar, 4 durum sözlüğü (`Aktif`/`Uygulanabilir`/`Gerekmez`/`Manuel` + `Değişmiş`), 2 cümlelik `ⓘ` etki metinleri + tek tık `Farkı Kopyala` ve rapor gizlilik özeti hizalandı; `CopyReport` / `ExportReport` `Task.Run`'a taşındı; ağır listeler `VirtualizingStackPanel` (`Recycling`) ile sanallaştırıldı.
 * **Kesin Profil Dışa Aktarma:** `ExportProfile` yalnızca gerçekten `Aktif` bakım-dışı modülleri dışa aktarır.
 

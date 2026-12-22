@@ -7241,6 +7241,54 @@ internal static class Program
             && maintCs.Contains("_refreshStartupController", StringComparison.Ordinal)
             && maintCs.Contains("_scanTempController", StringComparison.Ordinal),
             "MaintenanceView BtnRefreshStartup / BtnScanTempCategories standart kontrolü başarısız.");
+
+        // 6. OptimalStatusText çift tik temizliği (✓ yok, Strings.CardActive korunur) ve MaintenanceSubtitle güncelliği
+        var prevLang = LocalizationService.CurrentLanguage;
+        string tempDir = Path.Combine(Path.GetTempPath(), $"TrueTick_Test121_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var bm = new BackupManager(tempDir);
+            var engine = new OptimizationEngine(bm);
+            var session = new AppSession(bm, engine);
+            var hw = CreateMockHardware(false, 1);
+            var optimalMod = new OptimizationModuleStatus(
+                Id: "test_opt",
+                Title: "Test",
+                Category: "Sistem",
+                ShortSummary: "Özet",
+                EngineeringNote: "Not",
+                State: ModuleState.Optimal,
+                StateLabel: StateLabels.Aktif,
+                RequiresAdmin: false,
+                DiffRows: Array.Empty<SettingDiffRow>(),
+                AffectedItems: Array.Empty<string>(),
+                AutoRecommended: true,
+                Tier: ModuleTier.Recommended);
+            session.UpdateSnapshot(hw, new[] { optimalMod }, recomputeSortOrder: false);
+
+            foreach (var lang in new[] { AppLanguage.Tr, AppLanguage.En })
+            {
+                LocalizationService.SetLanguage(lang, persist: false);
+                var cards = TrueTick.Views.ViewPresentationHelper.BuildModuleCardViews(session, ModuleTier.Recommended, _ => System.Windows.Media.Brushes.Transparent);
+                Assert(cards.Count == 1
+                    && !string.IsNullOrWhiteSpace(cards[0].OptimalStatusText)
+                    && !cards[0].OptimalStatusText.Contains('✓'),
+                    $"OptimalStatusText içinde çift tik oluşturacak '✓' karakteri bulunmamalıydı ({lang}): '{cards[0].OptimalStatusText}'");
+                Assert(Strings.CardActive.Contains('✓'), "Strings.CardActive korunmalıydı.");
+
+                string mSub = Strings.MaintenanceSubtitle;
+                Assert(!mSub.Contains("MSI", StringComparison.OrdinalIgnoreCase)
+                    && !mSub.Contains("2-tier", StringComparison.OrdinalIgnoreCase)
+                    && !mSub.Contains("2 kademeli", StringComparison.OrdinalIgnoreCase),
+                    $"MaintenanceSubtitle güncel olmalıydı ({lang}): '{mSub}'");
+            }
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(prevLang, persist: false);
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        }
     }
 
     private static void TestCiLiveIsolatedHkcuBackupRestore()
