@@ -87,7 +87,28 @@ public sealed record NetworkSnapshot(
     string LinkSpeedLabel,
     string AdapterId = "",
     string ClassSubKey = "",
-    long LinkSpeedBps = 0
+    long LinkSpeedBps = 0,
+    string DriverVersion = "",
+    string DriverDate = ""
+);
+
+public sealed record BatteryHealthSnapshot(
+    bool HasBattery,
+    bool IsShortTermUps,
+    int DesignedCapacityMwh,
+    int FullChargedCapacityMwh,
+    int CycleCount,
+    double HealthPercent
+)
+{
+    public bool HasCapacityData => DesignedCapacityMwh > 0 && FullChargedCapacityMwh > 0;
+}
+
+public sealed record ActiveDriverInfo(
+    string Category,
+    string DeviceName,
+    string DriverVersion,
+    string DriverDate
 );
 
 public sealed record HagsRuntimeStatus(
@@ -172,7 +193,9 @@ public sealed record HardwareSnapshot(
     bool IsHpetForced = false,
     bool IsMpoDisabled = false,
     byte? SmbiosChassisType = null,
-    HagsRuntimeStatus? HagsRuntime = null
+    HagsRuntimeStatus? HagsRuntime = null,
+    BatteryHealthSnapshot? BatteryHealth = null,
+    ActiveDriverInfo? AudioDriver = null
 )
 {
     public IReadOnlyList<string> OemSuites => DetectedOemSuites ?? Array.Empty<string>();
@@ -196,7 +219,8 @@ public sealed record CpuRamStepResult(
     int EfficiencyClassCount = 1,
     bool IsOnBattery = false,
     bool IsEnergySaverOn = false,
-    byte? SmbiosChassisType = null
+    byte? SmbiosChassisType = null,
+    BatteryHealthSnapshot? BatteryHealth = null
 );
 
 public sealed record GpuStepResult(
@@ -227,7 +251,8 @@ public sealed record NetDisplayStartupStepResult(
     IReadOnlyList<string> DetectedAudioSuites,
     string ActiveOverlayAcPowerScheme = "",
     bool IsHpetForced = false,
-    bool IsMpoDisabled = false
+    bool IsMpoDisabled = false,
+    ActiveDriverInfo? AudioDriver = null
 );
 
 public static class HardwareProbe
@@ -242,6 +267,52 @@ public static class HardwareProbe
     private const uint DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS = 6;
     private const uint DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED = 11;
     private const uint DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL = 0x80000000;
+    private const uint DIGCF_PRESENT = 0x00000002;
+    private const uint DIGCF_DEVICEINTERFACE = 0x00000010;
+    private const uint IOCTL_BATTERY_QUERY_TAG = 0x00294040;
+    private const uint IOCTL_BATTERY_QUERY_INFORMATION = 0x00294044;
+    private const uint BATTERY_IS_SHORT_TERM = 0x20000000;
+    private const uint GENERIC_READ_WRITE = 0xC0000000;
+    private const uint FILE_SHARE_READ_WRITE = 0x00000003;
+    private const uint OPEN_EXISTING_DISPOSITION = 3;
+    private static readonly Guid GuidDeviceBattery = new(0x72631e54, 0x78a4, 0x11d0, 0xbc, 0xf7, 0x00, 0xaa, 0x00, 0xb7, 0xb3, 0x2a);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SP_DEVICE_INTERFACE_DATA
+    {
+        public uint cbSize;
+        public Guid InterfaceClassGuid;
+        public uint Flags;
+        public UIntPtr Reserved;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BATTERY_QUERY_INFORMATION
+    {
+        public uint BatteryTag;
+        public int InformationLevel; // 0 = BatteryInformation
+        public int AtRate;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BATTERY_INFORMATION
+    {
+        public uint Capabilities;
+        public byte Technology;
+        public byte Reserved0;
+        public byte Reserved1;
+        public byte Reserved2;
+        public byte Chemistry0;
+        public byte Chemistry1;
+        public byte Chemistry2;
+        public byte Chemistry3;
+        public uint DesignedCapacity;
+        public uint FullChargedCapacity;
+        public uint DefaultAlert1;
+        public uint DefaultAlert2;
+        public uint CriticalBias;
+        public uint CycleCount;
+    }
 
     private const uint FILE_SHARE_READ = 0x00000001;
     private const uint FILE_SHARE_WRITE = 0x00000002;
@@ -555,6 +626,55 @@ public static class HardwareProbe
         IntPtr lpOverlapped);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(
+        IntPtr hDevice,
+        uint dwIoControlCode,
+        ref uint lpInBuffer,
+        uint nInBufferSize,
+        out uint lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(
+        IntPtr hDevice,
+        uint dwIoControlCode,
+        ref BATTERY_QUERY_INFORMATION lpInBuffer,
+        uint nInBufferSize,
+        out BATTERY_INFORMATION lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SetupDiGetClassDevsW(
+        ref Guid classGuid,
+        IntPtr enumerator,
+        IntPtr hwndParent,
+        uint flags);
+
+    [DllImport("setupapi.dll", SetLastError = true)]
+    private static extern bool SetupDiEnumDeviceInterfaces(
+        IntPtr deviceInfoSet,
+        IntPtr deviceInfoData,
+        ref Guid interfaceClassGuid,
+        uint memberIndex,
+        ref SP_DEVICE_INTERFACE_DATA deviceInterfaceData);
+
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool SetupDiGetDeviceInterfaceDetailW(
+        IntPtr deviceInfoSet,
+        ref SP_DEVICE_INTERFACE_DATA deviceInterfaceData,
+        IntPtr deviceInterfaceDetailData,
+        uint deviceInterfaceDetailDataSize,
+        out uint requiredSize,
+        IntPtr deviceInfoData);
+
+    [DllImport("setupapi.dll", SetLastError = true)]
+    private static extern bool SetupDiDestroyDeviceInfoList(IntPtr deviceInfoSet);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
@@ -700,7 +820,7 @@ public static class HardwareProbe
     {
         byte[]? smbios = ReadRawSmbiosTable();
         byte? chassisType = ParseSmbiosType3ChassisType(smbios);
-        var (deviceLabel, isLaptop, isOnBattery, isEnergySaverOn) = DetectDevicePowerState(chassisType);
+        var (deviceLabel, isLaptop, isOnBattery, isEnergySaverOn, batteryHealth) = DetectDevicePowerState(chassisType);
         string cpuName = ReadCpuName();
         var topo = DetectCpuTopology();
         var mem = ReadMemory(smbios);
@@ -723,7 +843,8 @@ public static class HardwareProbe
             EfficiencyClassCount: topo.EfficiencyClassCount,
             IsOnBattery: isOnBattery,
             IsEnergySaverOn: isEnergySaverOn,
-            SmbiosChassisType: chassisType);
+            SmbiosChassisType: chassisType,
+            BatteryHealth: batteryHealth);
     }
 
     public static GpuStepResult ProbeStep2Gpu()
@@ -860,9 +981,10 @@ public static class HardwareProbe
         string overlayAc = PowerNative.ReadActiveOverlayAcPowerScheme() ?? string.Empty;
         bool hpetForced = ReadHpetForced();
         bool mpoDisabled = ReadMpoDisabled();
+        var audioDriver = ReadPrimaryAudioDriver();
         return new NetDisplayStartupStepResult(
             os, net, startupCount, displays, schemeGuid, schemeName,
-            hvciLabel, hvciEnabled, oemSuites, audioSuites, overlayAc, hpetForced, mpoDisabled);
+            hvciLabel, hvciEnabled, oemSuites, audioSuites, overlayAc, hpetForced, mpoDisabled, audioDriver);
     }
 
     public static HardwareSnapshot Combine(
@@ -912,7 +1034,9 @@ public static class HardwareProbe
             IsHpetForced: s4.IsHpetForced,
             IsMpoDisabled: s4.IsMpoDisabled,
             SmbiosChassisType: s1.SmbiosChassisType,
-            HagsRuntime: s2.HagsRuntime);
+            HagsRuntime: s2.HagsRuntime,
+            BatteryHealth: s1.BatteryHealth,
+            AudioDriver: s4.AudioDriver);
     }
 
     internal static ChassisCategory ClassifyChassisType(byte? chassisType)
@@ -933,7 +1057,8 @@ public static class HardwareProbe
         bool powerStatusOk,
         byte acLineStatus,
         byte batteryFlag,
-        byte systemStatusFlag)
+        byte systemStatusFlag,
+        bool isShortTermUps = false)
     {
         bool isOnBattery = powerStatusOk && acLineStatus == 0;
         bool isEnergySaver = powerStatusOk && (systemStatusFlag & 1) != 0;
@@ -957,7 +1082,8 @@ public static class HardwareProbe
             return (portableTag, true, isOnBattery, isEnergySaver);
         }
 
-        if (!hasBattery)
+        // SMBIOS Type 3 belirsizse (01h Other / 02h Unknown) USB UPS (BATTERY_IS_SHORT_TERM) cihazını masaüstü ayır
+        if (!hasBattery || isShortTermUps)
             return ("Masaüstü", false, false, isEnergySaver);
 
         string powerTag = isOnBattery
@@ -966,21 +1092,142 @@ public static class HardwareProbe
         return (powerTag, true, isOnBattery, isEnergySaver);
     }
 
-    private static (string Label, bool IsLaptop, bool IsOnBattery, bool IsEnergySaverOn) DetectDevicePowerState(byte? chassisType = null)
+    internal static BatteryHealthSnapshot EvaluateBatteryInfoSamples(
+        IReadOnlyList<(uint Capabilities, uint DesignedCapacity, uint FullChargedCapacity, uint CycleCount)> samples)
+    {
+        if (samples is null || samples.Count == 0)
+            return new BatteryHealthSnapshot(false, false, 0, 0, 0, 0);
+
+        bool allShortTermUps = samples.All(s => (s.Capabilities & BATTERY_IS_SHORT_TERM) != 0);
+        if (allShortTermUps)
+            return new BatteryHealthSnapshot(true, IsShortTermUps: true, 0, 0, 0, 0);
+
+        var primary = samples.FirstOrDefault(s => (s.Capabilities & BATTERY_IS_SHORT_TERM) == 0 && s.DesignedCapacity > 0);
+        if (primary.DesignedCapacity == 0)
+            primary = samples.First(s => (s.Capabilities & BATTERY_IS_SHORT_TERM) == 0);
+
+        int designed = (int)Math.Min(primary.DesignedCapacity, int.MaxValue);
+        int full = (int)Math.Min(primary.FullChargedCapacity, int.MaxValue);
+        int cycles = (int)Math.Min(primary.CycleCount, int.MaxValue);
+        double pct = designed > 0 && full > 0
+            ? Math.Round(Math.Clamp(100.0 * full / designed, 0.0, 100.0), 1)
+            : 0;
+        return new BatteryHealthSnapshot(true, IsShortTermUps: false, designed, full, cycles, pct);
+    }
+
+    private static BatteryHealthSnapshot? TryQueryBatteryHealthIoctl()
+    {
+        IntPtr devInfo = IntPtr.Zero;
+        try
+        {
+            Guid batteryGuid = GuidDeviceBattery;
+            devInfo = SetupDiGetClassDevsW(ref batteryGuid, IntPtr.Zero, IntPtr.Zero, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+            if (devInfo == IntPtr.Zero || devInfo == new IntPtr(-1))
+                return null;
+
+            var samples = new List<(uint Capabilities, uint DesignedCapacity, uint FullChargedCapacity, uint CycleCount)>();
+            for (uint i = 0; i < 4; i++)
+            {
+                var ifaceData = new SP_DEVICE_INTERFACE_DATA { cbSize = (uint)Marshal.SizeOf<SP_DEVICE_INTERFACE_DATA>() };
+                if (!SetupDiEnumDeviceInterfaces(devInfo, IntPtr.Zero, ref batteryGuid, i, ref ifaceData))
+                    break;
+
+                _ = SetupDiGetDeviceInterfaceDetailW(devInfo, ref ifaceData, IntPtr.Zero, 0, out uint reqSize, IntPtr.Zero);
+                if (reqSize == 0 || reqSize > 4096)
+                    continue;
+
+                IntPtr detailBuf = Marshal.AllocHGlobal((int)reqSize);
+                try
+                {
+                    Marshal.WriteInt32(detailBuf, IntPtr.Size == 8 ? 8 : 6);
+                    if (!SetupDiGetDeviceInterfaceDetailW(devInfo, ref ifaceData, detailBuf, reqSize, out _, IntPtr.Zero))
+                        continue;
+
+                    string? devicePath = Marshal.PtrToStringUni(IntPtr.Add(detailBuf, 4));
+                    if (string.IsNullOrWhiteSpace(devicePath))
+                        continue;
+
+                    IntPtr hBattery = CreateFileW(
+                        devicePath,
+                        GENERIC_READ_WRITE,
+                        FILE_SHARE_READ_WRITE,
+                        IntPtr.Zero,
+                        OPEN_EXISTING_DISPOSITION,
+                        0,
+                        IntPtr.Zero);
+                    if (hBattery == IntPtr.Zero || hBattery == new IntPtr(-1))
+                        continue;
+
+                    try
+                    {
+                        uint wait = 0;
+                        if (!DeviceIoControl(hBattery, IOCTL_BATTERY_QUERY_TAG, ref wait, sizeof(uint), out uint tag, sizeof(uint), out _, IntPtr.Zero) || tag == 0)
+                            continue;
+
+                        var query = new BATTERY_QUERY_INFORMATION { BatteryTag = tag, InformationLevel = 0, AtRate = 0 };
+                        if (DeviceIoControl(
+                            hBattery,
+                            IOCTL_BATTERY_QUERY_INFORMATION,
+                            ref query,
+                            (uint)Marshal.SizeOf<BATTERY_QUERY_INFORMATION>(),
+                            out var info,
+                            (uint)Marshal.SizeOf<BATTERY_INFORMATION>(),
+                            out _,
+                            IntPtr.Zero))
+                        {
+                            samples.Add((info.Capabilities, info.DesignedCapacity, info.FullChargedCapacity, info.CycleCount));
+                        }
+                    }
+                    finally
+                    {
+                        CloseHandle(hBattery);
+                    }
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(detailBuf);
+                }
+            }
+
+            return samples.Count > 0 ? EvaluateBatteryInfoSamples(samples) : null;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (devInfo != IntPtr.Zero && devInfo != new IntPtr(-1))
+                SetupDiDestroyDeviceInfoList(devInfo);
+        }
+    }
+
+    private static (string Label, bool IsLaptop, bool IsOnBattery, bool IsEnergySaverOn, BatteryHealthSnapshot? BatteryHealth) DetectDevicePowerState(byte? chassisType = null)
     {
         try
         {
             bool ok = GetSystemPowerStatus(out var sps);
-            return EvaluateDevicePowerState(
+            bool hasBatteryFlag = ok && sps.BatteryFlag != 255 && (sps.BatteryFlag & 128) == 0;
+            ChassisCategory chassis = ClassifyChassisType(chassisType);
+            BatteryHealthSnapshot? batteryHealth = (hasBatteryFlag && chassis != ChassisCategory.Desktop)
+                ? TryQueryBatteryHealthIoctl()
+                : null;
+
+            bool isShortTermUps = batteryHealth?.IsShortTermUps == true;
+            var (label, isLaptop, isOnBattery, isEnergySaverOn) = EvaluateDevicePowerState(
                 chassisType,
                 ok,
                 sps.ACLineStatus,
                 sps.BatteryFlag,
-                sps.SystemStatusFlag);
+                sps.SystemStatusFlag,
+                isShortTermUps);
+
+            return (label, isLaptop, isOnBattery, isEnergySaverOn, isLaptop ? batteryHealth : null);
         }
         catch
         {
-            return EvaluateDevicePowerState(chassisType, false, 1, 128, 0);
+            var (label, isLaptop, isOnBattery, isEnergySaverOn) = EvaluateDevicePowerState(chassisType, false, 1, 128, 0);
+            return (label, isLaptop, isOnBattery, isEnergySaverOn, null);
         }
     }
 
@@ -1883,14 +2130,14 @@ public static class HardwareProbe
             .FirstOrDefault();
     }
 
-    private static string FindNetworkAdapterClassSubKey(string? netCfgInstanceId)
+    private static (string ClassSubKey, string DriverVersion, string DriverDate) FindNetworkAdapterClassInfo(string? netCfgInstanceId)
     {
-        if (string.IsNullOrWhiteSpace(netCfgInstanceId)) return string.Empty;
+        if (string.IsNullOrWhiteSpace(netCfgInstanceId)) return (string.Empty, string.Empty, string.Empty);
         try
         {
             using var cls = Registry.LocalMachine.OpenSubKey(
                 @"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}", writable: false);
-            if (cls is null) return string.Empty;
+            if (cls is null) return (string.Empty, string.Empty, string.Empty);
             foreach (string sub in cls.GetSubKeyNames())
             {
                 if (sub.Length != 4 || !sub.All(char.IsDigit)) continue;
@@ -1899,13 +2146,57 @@ public static class HardwareProbe
                     using var k = cls.OpenSubKey(sub, writable: false);
                     string? id = k?.GetValue("NetCfgInstanceId")?.ToString()?.Trim();
                     if (string.Equals(id, netCfgInstanceId, StringComparison.OrdinalIgnoreCase))
-                        return sub;
+                    {
+                        string ver = k?.GetValue("DriverVersion")?.ToString()?.Trim().TrimEnd('\0').Trim() ?? string.Empty;
+                        string rawDate = k?.GetValue("DriverDate")?.ToString()?.Trim().TrimEnd('\0').Trim() ?? string.Empty;
+                        return (sub, ver, FormatDriverDate(rawDate));
+                    }
                 }
                 catch { }
             }
         }
         catch { }
-        return string.Empty;
+        return (string.Empty, string.Empty, string.Empty);
+    }
+
+    private static ActiveDriverInfo? ReadPrimaryAudioDriver()
+    {
+        try
+        {
+            using var cls = Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Control\Class\{4d36e96c-e325-11ce-bfc1-08002be10318}", writable: false);
+            if (cls is null) return null;
+
+            ActiveDriverInfo? fallback = null;
+            foreach (string sub in cls.GetSubKeyNames())
+            {
+                if (sub.Length != 4 || !sub.All(char.IsDigit)) continue;
+                try
+                {
+                    using var k = cls.OpenSubKey(sub, writable: false);
+                    string desc = k?.GetValue("DriverDesc")?.ToString()?.Trim().TrimEnd('\0').Trim() ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(desc)) continue;
+                    string ver = k?.GetValue("DriverVersion")?.ToString()?.Trim().TrimEnd('\0').Trim() ?? string.Empty;
+                    string rawDate = k?.GetValue("DriverDate")?.ToString()?.Trim().TrimEnd('\0').Trim() ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(ver) && string.IsNullOrWhiteSpace(rawDate)) continue;
+
+                    var info = new ActiveDriverInfo("Audio", desc, ver, FormatDriverDate(rawDate));
+                    if (desc.Contains("Realtek", StringComparison.OrdinalIgnoreCase)
+                        || desc.Contains("High Definition Audio", StringComparison.OrdinalIgnoreCase)
+                        || desc.Contains("USB Audio", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return info;
+                    }
+                    fallback ??= info;
+                }
+                catch { }
+            }
+            return fallback;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static NetworkSnapshot ReadActiveNetwork()
@@ -1939,8 +2230,8 @@ public static class HardwareProbe
                     : active.SpeedBps >= 1_000_000
                         ? $"{Strings.FormatDecimal(active.SpeedBps / 1_000_000.0, "0.#")} Mbps"
                         : (LocalizationService.IsEnglish ? "Active" : "Aktif");
-                string classSub = FindNetworkAdapterClassSubKey(active.Id);
-                return new NetworkSnapshot(true, type, active.Description, speed, active.Id, classSub, active.SpeedBps);
+                var (classSub, drvVer, drvDate) = FindNetworkAdapterClassInfo(active.Id);
+                return new NetworkSnapshot(true, type, active.Description, speed, active.Id, classSub, active.SpeedBps, drvVer, drvDate);
             }
         }
         catch { }
@@ -1965,9 +2256,15 @@ public static class HardwareProbe
         count += CountEnabledRunEntries(RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
             @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32");
 
-        // Kullanıcı & Ortak Startup klasörleri
-        count += CountStartupFolderFiles(Environment.GetFolderPath(Environment.SpecialFolder.Startup));
-        count += CountStartupFolderFiles(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup));
+        // Kullanıcı & Ortak Startup klasörleri (LF435: StartupApproved\StartupFolder baytlarını da denetle)
+        count += CountEnabledStartupFolderEntries(
+            Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+            RegistryHive.CurrentUser,
+            StartupAuditorService.HkcuApprovedFolderKey);
+        count += CountEnabledStartupFolderEntries(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup),
+            RegistryHive.LocalMachine,
+            StartupAuditorService.HklmApprovedFolderKey);
 
         return count;
     }
@@ -1985,31 +2282,48 @@ public static class HardwareProbe
             foreach (string name in runKey.GetValueNames())
             {
                 if (string.IsNullOrWhiteSpace(name)) continue;
-                bool isDisabled = false;
-                if (appKey?.GetValue(name) is byte[] bytes && bytes.Length > 0)
-                {
-                    // Byte0 == 2 veya 6 => Etkin; 3 vb. => Devre dışı
-                    isDisabled = bytes[0] != 2 && bytes[0] != 6;
-                }
-                if (!isDisabled) enabled++;
+                byte[]? bytes = appKey?.GetValue(name) as byte[];
+                if (StartupAuditorService.IsStartupApprovedEnabled(bytes))
+                    enabled++;
             }
         }
         catch { }
         return enabled;
     }
 
-    private static int CountStartupFolderFiles(string folder)
+    private static int CountEnabledStartupFolderEntries(string folder, RegistryHive hive, string approvedSubKey)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return 0;
-            return Directory.GetFiles(folder)
-                .Count(f => !string.Equals(Path.GetFileName(f), "desktop.ini", StringComparison.OrdinalIgnoreCase));
+            using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+            using var appKey = root.OpenSubKey(approvedSubKey, writable: false);
+            return CountEnabledStartupFolderFiles(
+                Directory.GetFiles(folder).Select(Path.GetFileName).Where(f => !string.IsNullOrWhiteSpace(f))!,
+                fileName => appKey?.GetValue(fileName) as byte[]);
         }
         catch
         {
             return 0;
         }
+    }
+
+    internal static int CountEnabledStartupFolderFiles(
+        IEnumerable<string> fileNames,
+        Func<string, byte[]?> readApprovedBytes)
+    {
+        int enabled = 0;
+        foreach (string rawName in fileNames)
+        {
+            if (string.IsNullOrWhiteSpace(rawName)
+                || string.Equals(rawName, "desktop.ini", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            byte[]? bytes = readApprovedBytes(rawName);
+            if (StartupAuditorService.IsStartupApprovedEnabled(bytes))
+                enabled++;
+        }
+        return enabled;
     }
 
     private static bool IsInternalDisplayTechnology(uint outputTechnology)
@@ -2268,8 +2582,8 @@ public static class HardwareProbe
         {
             string summary = string.Join(", ", hw.Displays.Select(d => $"{d.CurrentHz} Hz"));
             string detail = hw.IsMpoDisabled
-                ? "Farklı yenileme hızlı ekranlar algılandı; MPO koruması (OverlayTestMode=5) sistemde zaten etkin."
-                : "Farklı yenileme hızlı monitörlerde pencereli uygulamalarda akıcılık farkı hissedilirse İsteğe Bağlı bölümdeki Çoklu Ekran Akıcılık (MPO) ayarı değerlendirilebilir.";
+                ? "Farklı yenileme hızlı ekranlar algılandı; ekran takılma koruması sistemde zaten etkin."
+                : "Farklı yenileme hızlı monitörlerde pencereli uygulamalarda takılma hissedilirse İsteğe Bağlı bölümdeki Ekran Takılma Koruması ayarı değerlendirilebilir.";
 
             list.Add(new SmartFindingRecord(
                 Key: "display_mixed_hz",
@@ -2280,7 +2594,7 @@ public static class HardwareProbe
                 ActionKey: "open_display"));
         }
 
-        // 3. ActiveOverlayAcPowerScheme Efficiency Lock
+        // 3. Power Overlay Efficiency Lock
         if (PowerNative.IsEfficiencyOverlayLocked(hw.ActiveOverlayAcPowerScheme))
         {
             string winName = hw.OsInfo.IsWindows11 ? "Windows 11" : "Windows 10";
@@ -2289,8 +2603,8 @@ public static class HardwareProbe
                 list.Add(new SmartFindingRecord(
                     Key: "power_overlay_efficiency_lock",
                     Severity: "Warn",
-                    Title: $"{winName} prizde \"En İyi Güç Verimliliği\" katmanında kilitli",
-                    Detail: "ActiveOverlayAcPowerScheme verimlilik kilidi işlemci EPP ve anlık frekans tepkisini bastırabilir. Hibrit CPU EPP modülü uygulandığında Dengeli (00000000) katmanı ile hizalanır.",
+                    Title: $"{winName} prizde \"En İyi Güç Verimliliği\" kipinde kilitli",
+                    Detail: "Güç verimliliği kipi işlemcinin anlık frekans tepkisini bastırabilir. Hibrit İşlemci Dengesi uygulandığında Dengeli kipine geçirilir.",
                     ActionLabel: "Optimizasyonlara Git",
                     ActionKey: "go_optimizations"));
             }
@@ -2299,8 +2613,8 @@ public static class HardwareProbe
                 list.Add(new SmartFindingRecord(
                     Key: "power_overlay_efficiency_lock",
                     Severity: "Warn",
-                    Title: $"{winName} prizde \"En İyi Güç Verimliliği\" katmanında kilitli",
-                    Detail: "ActiveOverlayAcPowerScheme verimlilik kilidi işlemci anlık frekans tepkisini bastırabilir. Windows Ayarlar > Sistem > Güç > Güç modu üzerinden 'Dengeli' veya 'En İyi Performans' seçin."));
+                    Title: $"{winName} prizde \"En İyi Güç Verimliliği\" kipinde kilitli",
+                    Detail: "Güç verimliliği kipi işlemcinin anlık frekans tepkisini bastırabilir. Windows Ayarlar > Sistem > Güç > Güç modu üzerinden 'Dengeli' veya 'En İyi Performans' seçin."));
             }
         }
 
@@ -2310,8 +2624,8 @@ public static class HardwareProbe
             list.Add(new SmartFindingRecord(
                 Key: "ram_single_channel",
                 Severity: "Warn",
-                Title: "Tek kanal bellek (Single-Channel RAM) darboğazı",
-                Detail: $"{hw.Memory.TotalSlots} bellek yuvasından yalnızca 1 tanesi dolu. İkinci bellek modülü (Dual-Channel) bellek bant genişliğini ikiye katlayarak %1 low FPS değerini belirgin artırır."));
+                Title: "Tek kanal bellek darboğazı",
+                Detail: $"{hw.Memory.TotalSlots} bellek yuvasından yalnızca 1 tanesi dolu. İkinci bellek modülü (çift kanal) bellek bant genişliğini ikiye katlayarak akıcılığı belirgin artırır."));
         }
         else if (!hw.IsLaptop && hw.Memory.SpeedMTs > 0 && hw.Memory.SpeedMTs <= 2400)
         {
@@ -2321,13 +2635,13 @@ public static class HardwareProbe
                 Title: "Bellek hızı (XMP / EXPO) kontrolü",
                 Detail: $"Bellek hızı {hw.Memory.SpeedMTs} MT/s olarak okundu. BIOS üzerinden XMP/EXPO profili kontrol edilebilir."));
         }
-        else if (!hw.IsLaptop && !hw.Memory.IsLpddrOrSoldered && hw.Memory.SpeedMTs == 4800)
+        else if (!hw.IsLaptop && !hw.Memory.IsLpddrOrSoldered && hw.Memory.SpeedMTs is 4800 or 5200 or 5600)
         {
             list.Add(new SmartFindingRecord(
                 Key: "ram_ddr5_jedec_4800",
                 Severity: "Info",
-                Title: "DDR5 temel hız (4800 MT/s) — EXPO / XMP kontrolü",
-                Detail: "Masaüstü DDR5 belleği 4800 MT/s temel JEDEC hızında çalışıyor. Kiti 5600/6000 MT/s destekliyorsa BIOS üzerinden EXPO/XMP profilini kontrol edebilirsiniz."));
+                Title: $"DDR5 temel hız ({hw.Memory.SpeedMTs} MT/s) — XMP / EXPO kontrolü",
+                Detail: $"Masaüstü DDR5 bellek {hw.Memory.SpeedMTs} MT/s standart JEDEC hızında çalışıyor. Bellek kiti daha yüksek hız destekliyorsa BIOS üzerinden XMP/EXPO profilinin etkin olup olmadığını kontrol edebilirsiniz."));
         }
 
         if (hw.Memory.UsedPercent >= 75)
@@ -2409,8 +2723,8 @@ public static class HardwareProbe
             list.Add(new SmartFindingRecord(
                 Key: "hpet_forced",
                 Severity: "Warn",
-                Title: "Zorlanmış HPET (useplatformclock = Yes) aktif",
-                Detail: "Önyükleme yapılandırmasında zorlanmış HPET zamanlayıcısı yüksek gecikme ve FPS düşüşüne yol açabilir."));
+                Title: "Zorlanmış platform zamanlayıcısı (HPET) aktif",
+                Detail: "Önyükleme yapılandırmasında zorlanmış HPET zamanlayıcısı yüksek gecikme ve akıcılık düşüşüne yol açabilir."));
         }
 
         // 9. Disabled TRIM
@@ -2419,8 +2733,20 @@ public static class HardwareProbe
             list.Add(new SmartFindingRecord(
                 Key: "trim_disabled",
                 Severity: "Warn",
-                Title: "SSD TRIM (DisableDeleteNotification) kapalı",
+                Title: "SSD TRIM desteği kapalı",
                 Detail: "TRIM devre dışı bırakıldığında SSD yazma performansı ve hücre ömrü zamanla olumsuz etkilenir."));
+        }
+
+        // 9b. Wired Ethernet <= 100 Mbps bottleneck (DE527)
+        if (hw.Network.IsConnected
+            && string.Equals(hw.Network.ConnectionType, "Ethernet", StringComparison.OrdinalIgnoreCase)
+            && hw.Network.LinkSpeedBps is > 0 and <= 100_000_000)
+        {
+            list.Add(new SmartFindingRecord(
+                Key: "net_ethernet_100mbps",
+                Severity: "Warn",
+                Title: $"Kablolu ağ bağlantısı {hw.Network.LinkSpeedLabel} hızında sınırlı",
+                Detail: $"{hw.Network.AdapterName} bağdaştırıcısı 1 Gbps yerine {hw.Network.LinkSpeedLabel} ile bağlı. Ethernet kablosu (en az Cat5e/Cat6) veya modem/router portu kontrol edilebilir."));
         }
 
         // 10. High Startup Apps (>= 10)

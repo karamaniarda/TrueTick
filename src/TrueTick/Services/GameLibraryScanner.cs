@@ -23,7 +23,9 @@ public sealed record InstalledGameEntry(
     string? ExecutablePath,
     bool IsVerifiedByCatalog,
     bool NeedsExecutableConfirmation,
-    int? CurrentGpuPreference
+    int? CurrentGpuPreference,
+    int? CurrentSwapEffectUpgrade = null,
+    int? CurrentAutoHdr = null
 )
 {
     public string StoreLabel => Store switch
@@ -40,6 +42,8 @@ public sealed record InstalledGameEntry(
         string.IsNullOrWhiteSpace(ExecutablePath) ? Strings.GameExeMissingLabel : Path.GetFileName(ExecutablePath);
 
     public bool HasHighPerformanceGpu => CurrentGpuPreference == 2;
+    public bool HasWindowedFlipOptimization => CurrentSwapEffectUpgrade == 1;
+    public bool HasAutoHdrOverride => CurrentAutoHdr.HasValue;
 }
 
 public sealed class GameLibraryUserConfig
@@ -328,7 +332,7 @@ public static class GameLibraryScanner
         });
         SaveUserConfig(cfg, configPathOverride);
 
-        int? pref = ReadGameGpuPreference(fullPath);
+        var (pref, swapFlip, autoHdr) = ReadGameDirectXPreferences(fullPath);
         return new InstalledGameEntry(
             Id: id,
             Title: title,
@@ -337,7 +341,9 @@ public static class GameLibraryScanner
             ExecutablePath: fullPath,
             IsVerifiedByCatalog: false,
             NeedsExecutableConfirmation: false,
-            CurrentGpuPreference: pref);
+            CurrentGpuPreference: pref,
+            CurrentSwapEffectUpgrade: swapFlip,
+            CurrentAutoHdr: autoHdr);
     }
 
     public static bool RemoveManualGame(string gameId, string? configPathOverride = null, bool isCrossAccountElevation = false)
@@ -418,9 +424,9 @@ public static class GameLibraryScanner
             if (!string.IsNullOrWhiteSpace(resolvedExe) && !seenExes.Add(resolvedExe))
                 return;
 
-            int? pref = !string.IsNullOrWhiteSpace(resolvedExe)
-                ? ReadGameGpuPreference(resolvedExe)
-                : null;
+            var (pref, swapFlip, autoHdr) = !string.IsNullOrWhiteSpace(resolvedExe)
+                ? ReadGameDirectXPreferences(resolvedExe)
+                : (null, null, null);
 
             entries.Add(new InstalledGameEntry(
                 Id: id,
@@ -430,7 +436,9 @@ public static class GameLibraryScanner
                 ExecutablePath: resolvedExe,
                 IsVerifiedByCatalog: isVerifiedByCatalog,
                 NeedsExecutableConfirmation: needsConfirmation,
-                CurrentGpuPreference: pref));
+                CurrentGpuPreference: pref,
+                CurrentSwapEffectUpgrade: swapFlip,
+                CurrentAutoHdr: autoHdr));
         }
 
         ScanSteam(TryAddGame);
@@ -453,6 +461,7 @@ public static class GameLibraryScanner
                 ? $"manual:{KnownGameCatalog.NormalizeKey(fullExe)}"
                 : manual.Id;
 
+            var (mPref, mSwap, mHdr) = ReadGameDirectXPreferences(fullExe);
             entries.Add(new InstalledGameEntry(
                 Id: id,
                 Title: string.IsNullOrWhiteSpace(manual.Title) ? Path.GetFileNameWithoutExtension(fullExe) : manual.Title,
@@ -461,7 +470,9 @@ public static class GameLibraryScanner
                 ExecutablePath: fullExe,
                 IsVerifiedByCatalog: false,
                 NeedsExecutableConfirmation: false,
-                CurrentGpuPreference: ReadGameGpuPreference(fullExe)));
+                CurrentGpuPreference: mPref,
+                CurrentSwapEffectUpgrade: mSwap,
+                CurrentAutoHdr: mHdr));
         }
 
         return entries
@@ -473,21 +484,123 @@ public static class GameLibraryScanner
     // ---- Hybrid GPU Preference (Token-Preserving + Atomic Backup + Cross-Account Lock) ----
 
     public static int? ReadGameGpuPreference(string exePath)
+        => ReadGameDirectXPreferences(exePath).GpuPreference;
+
+    public static (int? GpuPreference, int? SwapEffectUpgradeEnable, int? AutoHdrEnable) ReadGameDirectXPreferences(string exePath)
     {
         if (string.IsNullOrWhiteSpace(exePath))
-            return null;
+            return (null, null, null);
 
         try
         {
             using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
             using var key = root.OpenSubKey(UserGpuPrefsSubKey, writable: false);
             string? raw = key?.GetValue(exePath, null, RegistryValueOptions.DoNotExpandEnvironmentNames)?.ToString();
-            return UserGpuPreferencesHelper.GetGpuPreference(raw);
+            return (
+                UserGpuPreferencesHelper.GetGpuPreference(raw),
+                UserGpuPreferencesHelper.GetSwapEffectUpgrade(raw),
+                UserGpuPreferencesHelper.GetAutoHdr(raw));
         }
         catch (Exception ex)
         {
-            DiagnosticLog.Debug("GameLibraryScanner.ReadGpuPref", ex, exePath);
-            return null;
+            DiagnosticLog.Debug("GameLibraryScanner.ReadDirectXPrefs", ex, exePath);
+            return (null, null, null);
+        }
+    }
+
+    /// <summary>
+    /// Token-preserving atomic setter/remover for any DirectX UserGpuPreferences flag
+    /// (GpuPreference, SwapEffectUpgradeEnable, AutoHDREnable).
+    /// </summary>
+    public static OperationResult SetGameDirectXFlag(
+        string gameTitle,
+        string exePath,
+        string tokenKey,
+        int? value,
+        BackupManager backupManager,
+        bool isCrossAccountElevation,
+        Func<string, string?>? readRawOverride = null,
+        Action<string, string?>? writeOrDeleteOverride = null)
+    {
+        if (isCrossAccountElevation)
+            return new OperationResult(false, Strings.CrossAccountHkcuBlockedMessage(gameTitle), RequiresElevation: false);
+
+        if (string.IsNullOrWhiteSpace(exePath))
+            return new OperationResult(false, Strings.GameExeRequiredForGpu);
+
+        if (string.IsNullOrWhiteSpace(tokenKey))
+            return new OperationResult(false, "DirectX token key is required.");
+
+        try
+        {
+            string normalizedExe = Path.GetFullPath(exePath.Trim());
+            string? existingRaw = readRawOverride is not null
+                ? readRawOverride(normalizedExe)
+                : ReadRawGpuPref(normalizedExe);
+
+            int? currentVal = UserGpuPreferencesHelper.GetTokenInt(existingRaw, tokenKey);
+            if (currentVal == value)
+            {
+                return new OperationResult(
+                    true,
+                    LocalizationService.IsEnglish
+                        ? $"{gameTitle}: {tokenKey} is already up to date."
+                        : $"{gameTitle}: {tokenKey} ayarı zaten hedefte.");
+            }
+
+            var backupEntry = readRawOverride is not null
+                ? new RegistryBackupEntry
+                {
+                    Hive = "HKCU",
+                    SubKey = UserGpuPrefsSubKey,
+                    ValueName = normalizedExe,
+                    Existed = existingRaw is not null,
+                    Kind = "String",
+                    StringValue = existingRaw,
+                    SourceModuleId = GameGpuBackupModuleId
+                }
+                : BackupManager.CaptureRegistryValue("HKCU", UserGpuPrefsSubKey, normalizedExe, false, GameGpuBackupModuleId);
+
+            string? updated = value.HasValue
+                ? UserGpuPreferencesHelper.SetTokenInt(existingRaw, tokenKey, value.Value)
+                : UserGpuPreferencesHelper.RemoveToken(existingRaw, tokenKey);
+
+            if (writeOrDeleteOverride is not null)
+            {
+                writeOrDeleteOverride(normalizedExe, updated);
+            }
+            else if (updated is null)
+            {
+                DeleteRawGpuPref(normalizedExe);
+            }
+            else
+            {
+                WriteRawGpuPref(normalizedExe, updated);
+            }
+
+            var backup = new OptimizationBackup
+            {
+                ModuleId = GameGpuBackupModuleId,
+                ModuleTitle = $"{Strings.GameGpuBackupTitle}: {gameTitle}",
+                CreatedAt = DateTime.Now,
+                RequiresAdmin = false,
+                RegistryEntries = new List<RegistryBackupEntry> { backupEntry }
+            };
+            string savedPath = backupManager.SaveBackup(backup);
+
+            string valLabel = value.HasValue ? value.Value.ToString() : (LocalizationService.IsEnglish ? "Default" : "Varsayılan");
+            return new OperationResult(
+                Success: true,
+                Message: LocalizationService.IsEnglish
+                    ? $"{gameTitle}: {tokenKey} set to {valLabel}."
+                    : $"{gameTitle}: {tokenKey} -> {valLabel} uygulandı.",
+                BackupFilePath: savedPath,
+                ProofSummaryLines: new[] { $"{gameTitle} ({Path.GetFileName(normalizedExe)}): {tokenKey}={valLabel}" });
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Error("GameLibraryScanner.SetDirectXFlag", ex, exePath);
+            return new OperationResult(false, Strings.UnexpectedErrorToastFormat(ex.Message));
         }
     }
 
@@ -695,7 +808,10 @@ public static class GameLibraryScanner
                     try
                     {
                         foreach (var (key, name, dir) in ParseRiotProductYaml(File.ReadAllText(yamlFile), yamlFile))
-                            add($"riot:{key}", name, GameStoreSource.Riot, dir, null, null);
+                        {
+                            string canonical = KnownGameCatalog.FindDefinition(name)?.CanonicalId ?? key;
+                            add($"riot:{canonical}", name, GameStoreSource.Riot, dir, null, null);
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -704,7 +820,7 @@ public static class GameLibraryScanner
                 }
             }
 
-            // HKCU Uninstall fallback for Riot titles
+            // HKCU Uninstall fallback for Riot titles (skip Riot Client / Vanguard helpers; canonicalize known IDs)
             using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
             using var uninst = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall", writable: false);
             if (uninst is not null)
@@ -719,8 +835,13 @@ public static class GameLibraryScanner
                     string? loc = sk?.GetValue("InstallLocation")?.ToString();
                     if (string.IsNullOrWhiteSpace(disp) || string.IsNullOrWhiteSpace(loc))
                         continue;
+                    if (disp.Contains("Riot Client", StringComparison.OrdinalIgnoreCase)
+                        || disp.Contains("Vanguard", StringComparison.OrdinalIgnoreCase))
+                        continue;
 
-                    add($"riot:{KnownGameCatalog.NormalizeKey(disp)}", disp, GameStoreSource.Riot, loc, null, null);
+                    var known = KnownGameCatalog.FindDefinition(disp);
+                    string canonical = known?.CanonicalId ?? KnownGameCatalog.NormalizeKey(disp);
+                    add($"riot:{canonical}", known?.DisplayName ?? disp, GameStoreSource.Riot, loc, null, null);
                 }
             }
         }

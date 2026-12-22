@@ -6,7 +6,7 @@ public sealed class AudioPureStereoModule : IOptimizationModule
     private const string PropDisableSysFx = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5";
 
     public string Id => ModuleId;
-    public string Title => "Saf Stereo Ses Çıkışı";
+    public string Title => "Saf Ses Çıkışı";
     public string Category => "Ses";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
@@ -27,7 +27,7 @@ public sealed class AudioPureStereoModule : IOptimizationModule
         {
             return new OptimizationModuleStatus(
                 Id: ModuleId,
-                Title: "Saf Stereo Ses Çıkışı",
+                Title: "Saf Ses Çıkışı",
                 Category: "Ses",
                 ShortSummary: "Varsayılan ses çıkış aygıtı okunamadı.",
                 EngineeringNote: "Aktif bir MMDevice ses çıkış aygıtı tespit edilemedi.",
@@ -64,12 +64,12 @@ public sealed class AudioPureStereoModule : IOptimizationModule
 
         return new OptimizationModuleStatus(
             Id: ModuleId,
-            Title: "Saf Stereo Ses Çıkışı",
+            Title: "Saf Ses Çıkışı",
             Category: "Ses",
             ShortSummary: "Varsayılan ses çıkışındaki yazılımsal efekt gecikmesini kapatır.",
-            EngineeringNote: "TrustedInstaller ACL'sine dokunmadan SeBackupPrivilege/SeRestorePrivilege ile yalnızca aktif ses aygıtında DisableSysFx=1 ayarlar; PCI ses aygıtlarına MSISupported yazmaz. Değişikliğin ses motorunda tam etkinleşmesi için yeniden başlatma veya Windows Ses servisinin yenilenmesi gerekir. Not: Laptop dahili hoparlörlerinde (SmartAmp/EQ) veya DSP/EQ yazılımı kullanan oyuncu kulaklıklarında efektleri kapatabileceğinden otomatik koruma uygulanır.",
+            EngineeringNote: "Varsayılan ses çıkışında ekstra gecikme ve ses rengi değişikliği yaratan Windows yazılım efektlerini (APO/SysFx) kapatarak daha doğrudan ses aktarımı sağlar. TrustedInstaller izinlerine dokunmadan yalnızca aktif ses uç noktasında DisableSysFx=1 ayarlar; laptop dahili hoparlörleri ve kurulu ses/EQ yazılımları otomatik korunur.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true,
             DiffRows: rows,
             AffectedItems: new[] { $"{ep.FriendlyName} • {ep.FormatLabel}" },

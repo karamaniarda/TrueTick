@@ -19,14 +19,14 @@ public enum ModuleState
 public static class StateLabels
 {
     public const string Aktif = "Aktif";
-    public const string Iyilestirilebilir = "İyileştirilebilir";
+    public const string Uygulanabilir = "Uygulanabilir";
     public const string Gerekmez = "Gerekmez";
     public const string Manuel = "Manuel";
 
     public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
     {
         Aktif,
-        Iyilestirilebilir,
+        Uygulanabilir,
         Gerekmez,
         Manuel
     };

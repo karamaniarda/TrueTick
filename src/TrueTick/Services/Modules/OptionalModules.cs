@@ -9,7 +9,7 @@ public sealed class GlobalTimerResModule : IOptimizationModule
     private const string KernelKey = @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel";
 
     public string Id => ModuleId;
-    public string Title => "Genel Zamanlayıcı Hassasiyeti";
+    public string Title => "Sistem Geneli Zamanlayıcı";
     public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
@@ -43,9 +43,9 @@ public sealed class GlobalTimerResModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Windows 11'de süreç bazlı zamanlayıcı isteklerini sistem geneline yayar.",
-            EngineeringNote: "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel altında GlobalTimerResolutionRequests=1 ayarlar. Kendi başına zamanlayıcıyı zorla 0.5 ms yapmaz; bir uygulama yüksek hassasiyet istediğinde bunun yalnızca o süreçle sınırlı kalmayıp sistem geneline yayılmasını sağlar. Etkinleşmesi için yeniden başlatma gerekir.",
+            EngineeringNote: "Bir oyun veya uygulama yüksek zamanlayıcı hassasiyeti istediğinde bunun yalnızca o süreçle sınırlı kalmayıp sistem geneline uygulanmasını sağlar; böylece kare süreleri daha tutarlı hale gelir. HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel altında GlobalTimerResolutionRequests=1 ayarlar ve yeniden başlatma sonrası etkinleşir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true,
             DiffRows: new[]
             {
@@ -54,7 +54,7 @@ public sealed class GlobalTimerResModule : IOptimizationModule
             AffectedItems: Array.Empty<string>(),
             AutoRecommended: false,
             Tier: Tier,
-            TradeoffNote: "Ödünleşim: Yeniden başlatma gerekir. Laptoplarda arka plan uygulaması 1 ms zamanlayıcı isterse pilde/boşta ~0.5–1.5 W ek güç çekebilir.",
+            TradeoffNote: "Yeniden başlatma gerekir. Laptoplarda arka plan uygulaması 1 ms zamanlayıcı isterse pilde veya boşta ~0,5–1,5 W ek güç çekebilir.",
             IconGlyph: IconGlyph);
     }
 
@@ -135,7 +135,7 @@ public sealed class NvidiaFvSvcModule : IOptimizationModule
     private const string ServiceName = "FvSvc";
 
     public string Id => ModuleId;
-    public string Title => "NVIDIA Boşta GPU Uyandırma Freni";
+    public string Title => "NVIDIA Boşta Uyandırma Koruması";
     public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
@@ -146,7 +146,7 @@ public sealed class NvidiaFvSvcModule : IOptimizationModule
         bool optimal = startType == ServiceNative.StartTypeDisabled && !running;
         return optimal
             ? (ModuleState.Optimal, StateLabels.Aktif)
-            : (ModuleState.Improvable, StateLabels.Iyilestirilebilir);
+            : (ModuleState.Improvable, StateLabels.Uygulanabilir);
     }
 
     public OptimizationModuleStatus Inspect(HardwareSnapshot hw)
@@ -172,8 +172,8 @@ public sealed class NvidiaFvSvcModule : IOptimizationModule
 
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
-            ShortSummary: "Masaüstünde harici ekran kartını uyandıran servisi durdurur.",
-            EngineeringNote: "FvSvc servisini Devre Dışı (4) yapıp durdurur (ServiceStartTypeBackupEntry ile yedeklenir). Çalışan NVIDIA Overlay sürecini zorla sonlandırmaz; değişiklik sonrası temizlik için yeniden başlatma önerilir.",
+            ShortSummary: "Boşta harici ekran kartını uyandıran yardımcı servisi durdurur.",
+            EngineeringNote: "Hibrit NVIDIA dizüstü bilgisayarlarda boşta harici ekran kartının gereksiz uyanmasını ve pil/ısınma artışını engeller. FvSvc servisini Devre Dışı (4) yapıp yedekli olarak durdurur; çalışan NVIDIA Overlay sürecini zorla sonlandırmaz.",
             State: state,
             StateLabel: stateLabel,
             RequiresAdmin: true,
@@ -185,7 +185,7 @@ public sealed class NvidiaFvSvcModule : IOptimizationModule
             AffectedItems: Array.Empty<string>(),
             AutoRecommended: false,
             Tier: Tier,
-            TradeoffNote: "Ödünleşim: NVIDIA App FrameView FPS sayacı kapanır; Anında Yeniden Oynatma (Instant Replay) çalışmaya devam eder. Çalışan NVIDIA Overlay tamponu zorla kapatılmaz; tam etki için oturumu/sistemi yeniden başlatın.",
+            TradeoffNote: "NVIDIA App FrameView FPS sayacı kapanır; Anında Yeniden Oynatma çalışmaya devam eder. Çalışan NVIDIA Overlay tamponu zorla kapatılmaz; tam etki için oturumu veya sistemi yeniden başlatın.",
             IconGlyph: IconGlyph);
     }
 
@@ -300,13 +300,13 @@ public sealed class NetRscFlowControlModule : IOptimizationModule
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
             ShortSummary: "Wi-Fi ve kablolu ağda ping sıçraması yaratan paket birleştirmeyi kapatır.",
-            EngineeringNote: "MediaTek/Intel Wi-Fi ve bazı Ethernet kartlarında rekabetçi oyunlarda 20–40 ms ping sıçramasına yol açabilen Receive Segment Coalescing (RSC) kapatılır.",
+            EngineeringNote: "Ağ bağdaştırıcısının küçük oyun paketlerini biriktirip toplu işlemesini (RSC) kapatarak ani ping sıçramalarını azaltmayı hedefler. Aktif bağdaştırıcıda *RscIPv4 ve *RscIPv6 parametrelerini 0 yapar; etkinleşmesi için bağdaştırıcı veya sistem yeniden başlatılmalıdır.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true, DiffRows: rows,
             AffectedItems: new[] { $"{hw.Network.AdapterName} ({hw.Network.LinkSpeedLabel})" },
             AutoRecommended: false, Tier: Tier,
-            TradeoffNote: "Ödünleşim: Çok yüksek bant genişlikli indirmelerde CPU ağ yükünü hafif artırabilir. 2.5 GbE port -> 1 GbE modem bağlantılarında FlowControl'e dokunulmaz, ancak ağ kararsızlığı görürseniz tek tıkla geri alın.",
+            TradeoffNote: "Çok yüksek bant genişlikli indirmelerde işlemci ağ yükünü hafif artırabilir. Ağ akış kontrolüne dokunulmaz; bağlantı kararsızlığı görürseniz tek tıkla geri alın.",
             IconGlyph: IconGlyph);
     }
 
@@ -407,8 +407,12 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
 
     internal bool IsCrossAccountActive => _elevationProvider().IsCrossAccountElevation;
 
+    private static volatile bool _sessionWidgetsKeysAclLocked;
+
+    internal static void ClearSessionAclLockForTest() => _sessionWidgetsKeysAclLocked = false;
+
     public string Id => ModuleId;
-    public string Title => "Windows 11 AI & Widgets Freni";
+    public string Title => "AI ve Widget Paneli Kapalı";
     public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
@@ -421,7 +425,8 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         int? taskbarDa,
         bool hasAiSvc,
         int? aiSvcStart,
-        int? allowNewsAndInterests = null)
+        int? allowNewsAndInterests = null,
+        bool widgetsAclLockedInSession = false)
     {
         bool aiCompliant = true;
         bool shouldWriteAi = false;
@@ -440,9 +445,11 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         }
 
         // Birincil Widgets anahtarı resmi HKLM makine politikasıdır (AllowNewsAndInterests = 0).
-        // HKCU\...\TaskbarDa en-iyi-çaba olduğu için ACL/UCPD nedeniyle atlandığında sahte [DRIFT] üretmez.
+        // HKCU\...\TaskbarDa veya AllowNewsAndInterests bu oturumda ACL/UCPD nedeniyle kilitliyse
+        // diğer AI politikaları uygulandıktan sonra sonsuz tekrarlı tıklama döngüsü üretilmez (LF435).
         bool widgetsCompliant = allowNewsAndInterests == 0
-            || (!allowNewsAndInterests.HasValue && taskbarDa == 0);
+            || (!allowNewsAndInterests.HasValue && taskbarDa == 0)
+            || widgetsAclLockedInSession;
 
         bool optimal = clickToDo == 1
             && aiData == 1
@@ -478,27 +485,32 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
         bool hasAiSvc = ServiceNative.ServiceExists(AiFabricService);
         int? aiSvcStart = hasAiSvc ? ServiceNative.GetServiceStartType(AiFabricService) : null;
 
-        var (optimal, _, aiRow) = EvaluateState(clickToDo, aiData, taskbarDa, hasAiSvc, aiSvcStart, allowNews);
+        bool sessionAclLocked = _sessionWidgetsKeysAclLocked;
+        var (optimal, _, aiRow) = EvaluateState(clickToDo, aiData, taskbarDa, hasAiSvc, aiSvcStart, allowNews, sessionAclLocked);
 
         var rows = new List<SettingDiffRow>
         {
             new("DisableClickToDo", clickToDo?.ToString() ?? "Varsayılan (0)", "1 (Kapalı)", $@"HKLM\{WindowsAiPolicyKey}"),
             new("DisableAIDataAnalysis (Recall)", aiData?.ToString() ?? "Varsayılan (0)", "1 (Kapalı)", $@"HKLM\{WindowsAiPolicyKey}"),
-            new("AllowNewsAndInterests (Widgets Politikası)", allowNews?.ToString() ?? "Varsayılan (1)", FormatAllowNewsTarget(allowNews, taskbarDa), $@"HKLM\{DshPolicyKey}"),
-            new("TaskbarDa (En İyi Çaba)", taskbarDa?.ToString() ?? "Varsayılan (1)", allowNews == 0 ? "Makine politikasıyla kapalı" : "0 (En iyi çaba)", $@"HKCU\{ExplorerAdvKey}")
+            new("AllowNewsAndInterests (Widgets Politikası)", allowNews?.ToString() ?? (sessionAclLocked ? "ACL Kilitli (Atlandı)" : "Varsayılan (1)"), FormatAllowNewsTarget(allowNews, taskbarDa), $@"HKLM\{DshPolicyKey}"),
+            new("TaskbarDa (En İyi Çaba)", taskbarDa?.ToString() ?? (sessionAclLocked ? "ACL/UCPD Kilitli" : "Varsayılan (1)"), allowNews == 0 ? "Makine politikasıyla kapalı" : "0 (En iyi çaba)", $@"HKCU\{ExplorerAdvKey}")
         };
         if (aiRow is not null)
             rows.Add(aiRow);
 
+        string? aclNotice = (sessionAclLocked && allowNews != 0 && taskbarDa != 0)
+            ? "Not: Widgets kayıt anahtarları Windows ACL koruması nedeniyle atlandı; diğer Windows AI politikaları etkin."
+            : null;
+
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
-            ShortSummary: "Arka plan yapay zeka ve araçlar paneli bellek yükünü kapatır.",
-            EngineeringNote: "Widgets için birincil olarak resmi HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh\\AllowNewsAndInterests=0 makine politikasını uygular; HKCU\\...\\TaskbarDa yalnızca en-iyi-çaba yazılır ve ACL/UCPD korumasıyla atlansa bile drift sayılmaz. WSAIFabricSvc başlangıç türü Elle yapılır (Devre Dışı korunur).",
+            ShortSummary: "Arka plan yapay zeka ve görev çubuğu araçlar paneli yükünü kapatır.",
+            EngineeringNote: "Click to Do, Recall ekran analizi ve görev çubuğu Widgets panelinin arka planda bellek ve işlemci kullanmasını engeller. Resmi HKLM makine politikaları (DisableClickToDo, DisableAIDataAnalysis, AllowNewsAndInterests) ile çalışır; ACL korumasıyla engellenen anahtarlar güvenli biçimde atlanır ve WSAIFabricSvc başlangıç türü Elle yapılır (Devre Dışı korunur).",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
-            AutoRecommended: false, Tier: Tier,
-            TradeoffNote: "Ödünleşim: Görev çubuğu Widgets paneli, Click to Do ve Windows AI ekran analizi kapanır. Resmi HKLM politikaları uygulandığı için Windows Ayarları'nda 'Bazı ayarlar kuruluşunuz tarafından yönetiliyor' bandı görülebilir; geri alınca kaybolur.",
+            AutoRecommended: false, ConflictWarning: aclNotice, Tier: Tier,
+            TradeoffNote: "Görev çubuğu Widgets paneli, Click to Do ve Windows AI ekran analizi kapanır. Resmi HKLM politikaları uygulandığı için Windows Ayarları'nda 'Bazı ayarlar kuruluşunuz tarafından yönetiliyor' bandı görülebilir; geri alınca kaybolur.",
             IconGlyph: IconGlyph);
     }
 
@@ -620,6 +632,8 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
             }
 
             ModuleHelpers.CommitBackupIfStandalone(staged, backupManager, bundleBackup, out string? savedPath);
+            if (dshSkippedByAcl && (taskbarSkippedByAcl || taskbarSkippedByCrossAccount))
+                _sessionWidgetsKeysAclLocked = true;
             var (msg, proofLine) = BuildApplyOutcomeSummary(
                 appliedParts,
                 dshPolicyApplied,
@@ -726,6 +740,7 @@ public sealed class Win11AiWidgetsBrakeModule : IOptimizationModule
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)
     {
+        _sessionWidgetsKeysAclLocked = false;
         if (ModuleHelpers.TryRevertFromBackup(Id, backupManager, isAdmin, isCrossAccountElevation: IsCrossAccountActive) is { } res) return res;
         if (ModuleHelpers.RequireAdmin(isAdmin, Title, Id) is { } adminErr) return adminErr;
 
@@ -799,7 +814,7 @@ public sealed class DwmMpoToggleModule : IOptimizationModule
     private const string DwmKey = @"SOFTWARE\Microsoft\Windows\Dwm";
 
     public string Id => ModuleId;
-    public string Title => "Çoklu Ekran Akıcılık";
+    public string Title => "Ekran Takılma Koruması";
     public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
@@ -809,13 +824,17 @@ public sealed class DwmMpoToggleModule : IOptimizationModule
     {
         int? val = ModuleHelpers.ReadRegDword("HKLM", DwmKey, "OverlayTestMode");
         bool optimal = val == 5;
+        bool multiMonitor = hw.Displays.Count >= 2;
+        string summary = multiMonitor
+            ? "Farklı yenileme hızlı çoklu ekranlarda pencere ve video takılmasını azaltır."
+            : "Tarayıcı, video veya Alt-Tab geçişinde MPO kaynaklı takılma yaşanırsa kapatılabilir.";
 
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
-            ShortSummary: "Farklı yenileme hızlı çift ekranda pencere takılmasını giderir.",
-            EngineeringNote: "Çoklu Düzlem Kaplaması (MPO) için HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm altında OverlayTestMode=5 ayarlar (etkinleşmesi için yeniden başlatma gerekir).",
+            ShortSummary: summary,
+            EngineeringNote: "Çoklu düzlem kaplaması (MPO) kaynaklı siyah ekran, tarayıcı/video donması ve karma yenileme hızlı ekran takılmalarını gidermek için kullanılır. HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm altında OverlayTestMode=5 ayarlar ve yeniden başlatma sonrası etkinleşir.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true,
             DiffRows: new[]
             {
@@ -823,7 +842,7 @@ public sealed class DwmMpoToggleModule : IOptimizationModule
             },
             AffectedItems: Array.Empty<string>(),
             AutoRecommended: false, Tier: Tier,
-            TradeoffNote: "Ödünleşim: Karma Hz çoklu ekran takılmalarını çözebilir; ancak tek ekranlı sistemlerde MPO kapatmak çoğunlukla gereksizdir ve pencereli (Windowed/Borderless) VRR, AutoHDR ile video oynatma güç verimliliğini bir miktar etkileyebilir.",
+            TradeoffNote: "Karma Hz çoklu ekran takılmalarını çözebilir; tek ekranlı sistemlerde yalnızca tarayıcı/video takılması veya siyah ekran yaşıyorsanız deneyin. Pencereli VRR, AutoHDR ve video güç verimliliğini hafif etkileyebilir.",
             IconGlyph: IconGlyph);
     }
 
@@ -945,20 +964,27 @@ public sealed class DesktopCoreParkingOffModule : IOptimizationModule
 
         var (optimal, rows) = EvaluateParkingStatus(hw.IsHetero, cp0, cp1, aspm);
 
-        string shortSummary = hw.IsLaptop
-            ? "Dizüstünde prizde çekirdekleri uyanık tutar; boşta sıcaklık ve fan sesi artabilir."
-            : "Masaüstü bilgisayarda işlemci çekirdeklerini sürekli uyanık tutar.";
+        bool coresAlreadyAwake = cp0 == 100 && (!hw.IsHetero || !cp1.HasValue || cp1 == 100);
+        bool onlyAspmPending = coresAlreadyAwake && aspm.HasValue && aspm != 0;
+
+        string shortSummary = onlyAspmPending
+            ? (hw.IsLaptop
+                ? "Çekirdekler zaten uyanık; prizde PCIe güç tasarrufunu (ASPM) kapatır (boşta ısı artabilir)."
+                : "Çekirdekler zaten uyanık; yalnızca PCIe güç tasarrufunu (ASPM) kapatır.")
+            : (hw.IsLaptop
+                ? "Dizüstünde prizde çekirdekleri ve PCIe hattını uyanık tutar; boşta sıcaklık ve fan sesi artabilir."
+                : "Masaüstü bilgisayarda işlemci çekirdeklerini ve PCIe hattını sürekli uyanık tutar.");
 
         string laptopWarn = hw.IsLaptop
-            ? "Ödünleşim (LAPTOP UYARISI): Bu ayar masaüstü PC'ler için tasarlanmıştır! Laptoplarda boşta CPU sıcaklığını +5–7°C artırıp fanların sürekli dönmesine yol açar."
-            : "Ödünleşim: Masaüstü PC'lerde tüm çekirdekleri ve PCIe hattını uyanık tutarak çekirdek uyanma gecikmesini sıfırlar; boşta güç tüketimini hafif artırır.";
+            ? "Bu ayar masaüstü bilgisayarlar için tasarlanmıştır; laptoplarda boşta işlemci sıcaklığını +5–7°C artırıp fanların sürekli dönmesine yol açabilir."
+            : "Masaüstü sistemlerde tüm çekirdekleri ve PCIe hattını uyanık tutarak uyanma gecikmesini azaltır; boşta güç tüketimini hafif artırır.";
 
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
             ShortSummary: shortSummary,
-            EngineeringNote: "CPMINCORES=%100 (hibrit işlemcilerde ayrıca CPMINCORES1=%100) ve PCIe ASPM=0 ayarlar. Yalnızca masaüstü sistemlerde veya tam performans öncelikli kurulumlarda önerilir; Dual-CCD Ryzen X3D işlemcilerde kapalı tutulur.",
+            EngineeringNote: "İşlemci çekirdeklerinin boşta uyku durumuna geçmesini ve PCIe hattının güç kısma geçişlerini kapatarak ani yük tepkisini hızlandırır. CPMINCORES=%100 (hibrit işlemcilerde ayrıca CPMINCORES1=%100) ve PCIe ASPM=0 ayarlar; Dual-CCD Ryzen X3D işlemcilerde kapalı tutulur.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
             AutoRecommended: false,
             ConflictWarning: hw.IsLaptop ? "Laptop tespit edildi: Boşta ısı ve fan sesi artışı yaratır." : null,
@@ -1085,7 +1111,7 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
     private const string FileSystemKey = @"SYSTEM\CurrentControlSet\Control\FileSystem";
 
     public string Id => ModuleId;
-    public string Title => "Hızlı Başlatma & Sistem Servisleri";
+    public string Title => "Hızlı Başlatma ve Sistem Servisleri";
     public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
@@ -1151,12 +1177,12 @@ public sealed class OsServicesFastStartupModule : IOptimizationModule
         return new OptimizationModuleStatus(
             Id: Id, Title: Title, Category: Category,
             ShortSummary: "Her açılışta temiz başlangıç sağlar, seçili arka plan servislerini kısar.",
-            EngineeringNote: $"HiberbootEnabled=0, NtfsDisableLastAccessUpdate=1 ve DiagTrack/WerSvc/InventorySvc (+ yalnızca SSD doğrulanırsa SysMain) servislerini ServiceStartTypeBackupEntry yedeğiyle ayarlar. {ssdNote}",
+            EngineeringNote: "Windows Hızlı Başlatma kaynaklı çekirdek ve sürücü şişmesini önleyerek her açılışta temiz sistem yüklenmesini sağlar, seçili telemetri/önbellek servislerinin arka plan yükünü düşürür. HiberbootEnabled=0, NtfsDisableLastAccessUpdate=1 ve DiagTrack/WerSvc/InventorySvc (+ yalnızca SSD doğrulanırsa SysMain) ayarlar. " + ssdNote,
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
             AutoRecommended: false, Tier: Tier,
-            TradeoffNote: "Ödünleşim: Hızlı Başlatma kapatıldığında soğuk açılış 2–4 sn uzayabilir ancak her açılışta temiz çekirdek/sürücü yüklenir. SysMain kapatılması HDD'lerde açılışı yavaşlatacağından yalnızca IOCTL SSD doğrulamasında etkinleşir.",
+            TradeoffNote: "Hızlı Başlatma kapatıldığında soğuk açılış 2–4 sn uzayabilir ancak her açılışta temiz çekirdek ve sürücü yüklenir. SysMain kapatılması yalnızca IOCTL ile SSD doğrulanan sistemlerde etkinleşir.",
             IconGlyph: IconGlyph);
     }
 

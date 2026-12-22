@@ -422,6 +422,7 @@ public static class AdvisorEngine
             OptimizationEngine.ModGlobalTimerRes => hw?.OsInfo.IsWindows11 == false
                 ? Strings.NotNeededWindows10
                 : Strings.NotNeededHardwareMismatch,
+            OptimizationEngine.ModGpuPresentationHygiene => Strings.NotNeededGpuLowVramOrIgpu,
             OptimizationEngine.ModNetRscFlowControl => string.Empty,
             _ => Strings.NotNeededHardwareMismatch
         };

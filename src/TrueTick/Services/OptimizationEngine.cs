@@ -26,7 +26,7 @@ public sealed class OptimizationEngine
     public const string ModWinTelemetryEdgeGuard = WinTelemetryEdgeGuardModule.ModuleId;
     public const string ModAudioPureStereo = AudioPureStereoModule.ModuleId;
 
-    // Optional module IDs (7)
+    // Optional module IDs (10)
     public const string ModGlobalTimerRes = GlobalTimerResModule.ModuleId;
     public const string ModNvidiaFvSvc = NvidiaFvSvcModule.ModuleId;
     public const string ModNetRscFlowControl = NetRscFlowControlModule.ModuleId;
@@ -34,6 +34,8 @@ public sealed class OptimizationEngine
     public const string ModDwmMpoToggle = DwmMpoToggleModule.ModuleId;
     public const string ModDesktopCoreParkingOff = DesktopCoreParkingOffModule.ModuleId;
     public const string ModOsServicesFastStartup = OsServicesFastStartupModule.ModuleId;
+    public const string ModAudioCommsDucking = AudioCommsDuckingModule.ModuleId;
+    public const string ModAccessibilityHotkeysOff = AccessibilityHotkeysOffModule.ModuleId;
 
     // Maintenance module IDs (2)
     public const string ModBrokenTweakRepair = BrokenTweakRepairModule.ModuleId;
@@ -72,7 +74,7 @@ public sealed class OptimizationEngine
                 new EthernetEeeGuardModule(),
                 new AudioPureStereoModule(),
 
-                // Optional (8)
+                // Optional (10)
                 new WinTelemetryEdgeGuardModule(),
                 new GlobalTimerResModule(),
                 new NvidiaFvSvcModule(),
@@ -81,6 +83,8 @@ public sealed class OptimizationEngine
                 new DwmMpoToggleModule(),
                 new DesktopCoreParkingOffModule(),
                 new OsServicesFastStartupModule(),
+                new AudioCommsDuckingModule(),
+                new AccessibilityHotkeysOffModule(),
 
                 // Maintenance (2)
                 new BrokenTweakRepairModule(),
@@ -145,12 +149,12 @@ public sealed class OptimizationEngine
         foreach (var mod in _modules)
         {
             var st = mod is SafeTempCleanupModule tempMod
-                ? tempMod.Inspect(hw, useCache: useCachedMaintenanceScan)
+                ? tempMod.InspectDeferredOrCached()
                 : mod.Inspect(hw);
             bool hasBackup = backedUpIds.Contains(st.Id)
                 || (string.Equals(st.Id, ModUsbPowerGuard, StringComparison.OrdinalIgnoreCase)
                     && backedUpIds.Contains("usb_selective_suspend"));
-            bool isDrifted = EvaluateModuleDrift(st, hasBackup, _backupManager);
+            bool isDrifted = EvaluateModuleDrift(st, hasBackup, _backupManager, hw);
             bool hkcuLocked = crossAccount && mod.WritesHkcu;
 
             // Önce modülü aktif dile (TR/EN) yerelleştir; ardından farklı-hesap kilidini uygula ki
@@ -179,10 +183,20 @@ public sealed class OptimizationEngine
     internal static bool EvaluateModuleDrift(
         OptimizationModuleStatus st,
         bool hasBackup,
-        BackupManager backupManager)
+        BackupManager backupManager,
+        HardwareSnapshot? hw = null)
     {
         if (!hasBackup || st.State != ModuleState.Improvable || st.Tier == ModuleTier.Maintenance)
             return false;
+
+        if (string.Equals(st.Id, ModHybridCpuEpp, StringComparison.OrdinalIgnoreCase))
+        {
+            return EvaluateModuleDriftCore(
+                st,
+                hasBackup,
+                activeBackupRegEntries: null,
+                hasOemSuites: hw?.OemSuites.Count > 0);
+        }
 
         if (string.Equals(st.Id, ModAudioPureStereo, StringComparison.OrdinalIgnoreCase)
             || string.Equals(st.Id, ModNetRscFlowControl, StringComparison.OrdinalIgnoreCase)
@@ -193,7 +207,8 @@ public sealed class OptimizationEngine
                 st,
                 hasBackup,
                 consolidated?.RegistryEntries,
-                consolidated?.ServiceEntries);
+                consolidated?.ServiceEntries,
+                hasOemSuites: hw?.OemSuites.Count > 0);
         }
 
         return true;
@@ -205,10 +220,23 @@ public sealed class OptimizationEngine
         IReadOnlyList<RegistryBackupEntry>? activeBackupRegEntries,
         IReadOnlyList<ServiceStartTypeBackupEntry>? activeBackupServiceEntries = null,
         Func<string, string, string, int?>? readRegDwordOverride = null,
-        Func<string, int?>? getServiceStartTypeOverride = null)
+        Func<string, int?>? getServiceStartTypeOverride = null,
+        bool hasOemSuites = false)
     {
         if (!hasBackup || st.State != ModuleState.Improvable || st.Tier == ModuleTier.Maintenance)
             return false;
+
+        // L83DC: OEM güç yazılımı (Lenovo Vantage, Armoury Crate, OMEN, MSI Center) PERFEPP/PERFEPP1 değerlerini
+        // kendi profiline çekip LATENCYHINT* değerleri kalıcı kaldığında sonsuz [DRIFT] döngüsünü sakinleştir.
+        if (string.Equals(st.Id, ModHybridCpuEpp, StringComparison.OrdinalIgnoreCase) && hasOemSuites)
+        {
+            var latEppRow = st.DiffRows.FirstOrDefault(r => r.Label.Contains("LATENCYHINTEPP1", StringComparison.OrdinalIgnoreCase));
+            var latPerfRow = st.DiffRows.FirstOrDefault(r => r.Label.Contains("LATENCYHINTPERF1", StringComparison.OrdinalIgnoreCase));
+            bool latEppIntact = latEppRow is not null && string.Equals(latEppRow.CurrentValue?.Trim(), "%0", StringComparison.OrdinalIgnoreCase);
+            bool latPerfIntact = latPerfRow is not null && string.Equals(latPerfRow.CurrentValue?.Trim(), "%100", StringComparison.OrdinalIgnoreCase);
+            if (latEppIntact && latPerfIntact)
+                return false;
+        }
 
         if (string.Equals(st.Id, ModAudioPureStereo, StringComparison.OrdinalIgnoreCase))
         {
@@ -387,6 +415,134 @@ public sealed class OptimizationEngine
         if (res.Success)
             _backupManager.MarkModulesRestored(new[] { moduleId });
         return res;
+    }
+
+    public enum BulkDryRunKind
+    {
+        Recommended,
+        Profile,
+        DriftRepair
+    }
+
+    public sealed record BulkDryRunDiffItem(
+        string ModuleId,
+        string ModuleTitle,
+        SettingDiffRow Row
+    );
+
+    public sealed record BulkDryRunPlan(
+        BulkDryRunKind Kind,
+        string PlanTitle,
+        IReadOnlyList<OptimizationModuleStatus> ToApply,
+        IReadOnlyList<OptimizationModuleStatus> AlreadyActive,
+        IReadOnlyList<OptimizationModuleStatus> NotApplicable,
+        IReadOnlyList<OptimizationModuleStatus> SkippedLocked,
+        IReadOnlyList<BulkDryRunDiffItem> DiffItems,
+        bool RequiresAdmin
+    )
+    {
+        public bool HasActionableChanges => ToApply.Count > 0;
+    }
+
+    /// <summary>
+    /// Pure read-only Dry-Run planner for bulk actions (Apply Recommended, Import Profile, Repair Changed Settings).
+    /// Performs ZERO registry, service, or disk writes.
+    /// </summary>
+    public BulkDryRunPlan BuildBulkDryRunPlan(
+        BulkDryRunKind kind,
+        IReadOnlyList<OptimizationModuleStatus> statuses,
+        TrueTickProfile? profile = null)
+    {
+        ArgumentNullException.ThrowIfNull(statuses);
+
+        var toApply = new List<OptimizationModuleStatus>();
+        var alreadyActive = new List<OptimizationModuleStatus>();
+        var notApplicable = new List<OptimizationModuleStatus>();
+        var skippedLocked = new List<OptimizationModuleStatus>();
+
+        var statusMap = statuses.ToDictionary(m => m.Id, StringComparer.OrdinalIgnoreCase);
+        bool en = LocalizationService.IsEnglish;
+        string planTitle;
+
+        switch (kind)
+        {
+            case BulkDryRunKind.Recommended:
+                planTitle = en ? "Core Tweaks — Preview" : "Temel Ayarlar — Değişiklik Önizlemesi";
+                foreach (var m in statuses.Where(m => m.Tier == ModuleTier.Recommended))
+                {
+                    if (m.State == ModuleState.NotApplicable)
+                        notApplicable.Add(m);
+                    else if (m.State == ModuleState.Optimal)
+                        alreadyActive.Add(m);
+                    else if (m.IsHkcuLocked)
+                        skippedLocked.Add(m);
+                    else if (m.AutoRecommended && m.State == ModuleState.Improvable)
+                        toApply.Add(m);
+                }
+                break;
+
+            case BulkDryRunKind.DriftRepair:
+                planTitle = en ? "Repair Changed Settings — Preview" : "Değişmiş Ayarları Onar — Önizleme";
+                foreach (var m in statuses.Where(m => m.Tier != ModuleTier.Maintenance && m.IsDrifted))
+                {
+                    if (m.IsHkcuLocked)
+                        skippedLocked.Add(m);
+                    else if (m.State == ModuleState.Improvable)
+                        toApply.Add(m);
+                }
+                break;
+
+            case BulkDryRunKind.Profile:
+                string profName = string.IsNullOrWhiteSpace(profile?.ProfileName)
+                    ? (en ? "Profile" : "Profil")
+                    : profile.ProfileName.Trim();
+                planTitle = en ? $"Import Profile ({profName}) — Preview" : $"Profil İçe Aktar ({profName}) — Önizleme";
+                if (profile is not null)
+                {
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string rawId in profile.ModuleIds)
+                    {
+                        string id = string.Equals(rawId, "usb_selective_suspend", StringComparison.OrdinalIgnoreCase)
+                            ? ModUsbPowerGuard
+                            : rawId;
+                        if (!seen.Add(id)) continue;
+                        if (!statusMap.TryGetValue(id, out var m)) continue;
+                        if (m.Tier == ModuleTier.Maintenance) continue;
+
+                        if (m.State == ModuleState.NotApplicable)
+                            notApplicable.Add(m);
+                        else if (m.State == ModuleState.Optimal)
+                            alreadyActive.Add(m);
+                        else if (m.IsHkcuLocked)
+                            skippedLocked.Add(m);
+                        else
+                            toApply.Add(m);
+                    }
+                }
+                break;
+
+            default:
+                planTitle = string.Empty;
+                break;
+        }
+
+        var diffItems = new List<BulkDryRunDiffItem>();
+        foreach (var m in toApply)
+        {
+            foreach (var row in m.DiffRows)
+                diffItems.Add(new BulkDryRunDiffItem(m.Id, m.Title, row));
+        }
+
+        bool requiresAdmin = toApply.Any(m => m.RequiresAdmin);
+        return new BulkDryRunPlan(
+            Kind: kind,
+            PlanTitle: planTitle,
+            ToApply: toApply,
+            AlreadyActive: alreadyActive,
+            NotApplicable: notApplicable,
+            SkippedLocked: skippedLocked,
+            DiffItems: diffItems,
+            RequiresAdmin: requiresAdmin);
     }
 
     /// <summary>
@@ -734,8 +890,10 @@ public sealed class OptimizationEngine
         "admin", "administrator", "default", "public", "guest", "system", "local", "temp",
         "intel", "nvidia", "radeon", "windows", "desktop", "laptop", "gaming", "power", "basic",
         "lenovo", "asus", "dell", "acer", "razer", "omen", "legion", "msi", "gigabyte", "hp",
-        "predator", "rog", "tuf", "alienware", "corsair", "logitech", "steelseries",
-        "realtek", "nahimic", "dolby", "fxsound", "vantage", "armoury"
+        "predator", "rog", "tuf", "alienware", "corsair", "logitech", "steelseries", "hyperx",
+        "asrock", "zotac", "sapphire", "evga", "galax", "palit", "pny", "samsung", "crucial",
+        "kingston", "kioxia", "micron", "mediatek", "qualcomm", "killer", "broadcom",
+        "realtek", "nahimic", "dolby", "fxsound", "vantage", "armoury", "synapse", "icue", "ghub", "lghub"
     };
 
     private static readonly Regex WindowsSidRegex = new(
@@ -981,11 +1139,14 @@ public sealed class OptimizationEngine
         string oemText = hw.OemSuites.Count > 0 ? string.Join(", ", hw.OemSuites) : (en ? "None" : "Yok");
         string audioText = hw.AudioSuites.Count > 0 ? string.Join(", ", hw.AudioSuites) : (en ? "None" : "Yok");
         string baselineCell = driftedCount > 0
-            ? (en ? $"{readyBaseline}/{totalBaseline} Ready ({driftedCount} drifted)" : $"{readyBaseline}/{totalBaseline} Hazır ({driftedCount} sürüklenmiş)")
-            : (en ? $"{readyBaseline}/{totalBaseline} Ready" : $"{readyBaseline}/{totalBaseline} Hazır");
+            ? (en ? $"{readyBaseline}/{totalBaseline} Active ({driftedCount} changed)" : $"{readyBaseline}/{totalBaseline} Aktif ({driftedCount} değişmiş)")
+            : (en ? $"{readyBaseline}/{totalBaseline} Active" : $"{readyBaseline}/{totalBaseline} Aktif");
 
         var sb = new StringBuilder();
         sb.AppendLine(en ? $"# {AppInfo.FullTitle} — System Diagnostic Report" : $"# {AppInfo.FullTitle} — Sistem Teşhis Raporu");
+        sb.AppendLine(en
+            ? "> Privacy: Username, computer name, SID, and local IP addresses are automatically masked."
+            : "> Gizlilik: Kullanıcı adı, bilgisayar adı, SID ve yerel IP adresleri otomatik maskelendi.");
         sb.AppendLine();
 
         // 1. Kompakt Özet Tablosu
@@ -1009,13 +1170,13 @@ public sealed class OptimizationEngine
         string localizedScheme = PowerNative.LocalizePowerSchemeName(hw.ActivePowerSchemeGuid, hw.ActivePowerSchemeName);
         sb.AppendLine(en
             ? $"| Device & Power | {EscapeMdCell($"{ModuleLocalization.TranslateDeviceTypeLabel(hw.DeviceTypeLabel)}{chassisSuffix} • Plan: {localizedScheme} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}")} |"
-            : $"| Cihaz & Güç | {EscapeMdCell($"{hw.DeviceTypeLabel}{chassisSuffix} • Plan: {localizedScheme} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}")} |");
+            : $"| Cihaz ve Güç | {EscapeMdCell($"{hw.DeviceTypeLabel}{chassisSuffix} • Plan: {localizedScheme} • Overlay(AC): {PowerNative.FormatOverlayFriendlyName(hw.ActiveOverlayAcPowerScheme)}")} |");
         sb.AppendLine(en
             ? $"| OS | {EscapeMdCell($"{hw.OsInfo.WindowsVersionLabel} • Uptime: {ModuleLocalization.TranslateUptime(hw.OsInfo.UptimeFormatted)}")} |"
             : $"| OS | {EscapeMdCell($"{hw.OsInfo.WindowsVersionLabel} • Çalışma Süresi: {hw.OsInfo.UptimeFormatted}")} |");
         sb.AppendLine(en
-            ? $"| Safe Baseline | {EscapeMdCell(baselineCell)} |"
-            : $"| Güvenli Temel | {EscapeMdCell(baselineCell)} |");
+            ? $"| Core Tweaks | {EscapeMdCell(baselineCell)} |"
+            : $"| Temel Ayarlar | {EscapeMdCell(baselineCell)} |");
         sb.AppendLine(en
             ? $"| Security / ReBAR / Timer | {EscapeMdCell($"HVCI: {ModuleLocalization.TranslateSecurityFlag(hw.HvciStatus)} • BitLocker: {ModuleLocalization.TranslateSecurityFlag(hw.BitLockerStatus)} • TRIM: {(hw.IsTrimEnabled ? "On" : "Off")} • HPET: {(hw.IsHpetForced ? "Forced (Warn)" : "Default")} • ReBAR: {rebar.DisplayLabel} • Timer: {timerSummary}")} |"
             : $"| Güvenlik / ReBAR / Timer | {EscapeMdCell($"HVCI: {hw.HvciStatus} • BitLocker: {hw.BitLockerStatus} • TRIM: {(hw.IsTrimEnabled ? "Açık" : "Kapalı")} • HPET: {(hw.IsHpetForced ? "Zorlanmış (Uyarı)" : "Varsayılan")} • ReBAR: {rebar.DisplayLabel} • Timer: {timerSummary}")} |");
@@ -1258,6 +1419,8 @@ public sealed class OptimizationEngine
             else if (trimmed.StartsWith("## ", StringComparison.Ordinal))
                 clean = trimmed[3..];
             else if (trimmed.StartsWith("# ", StringComparison.Ordinal))
+                clean = trimmed[2..];
+            else if (trimmed.StartsWith("> ", StringComparison.Ordinal))
                 clean = trimmed[2..];
 
             sb.AppendLine(StripInlineMarkdown(clean));

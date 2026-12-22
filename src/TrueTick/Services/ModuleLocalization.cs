@@ -29,134 +29,134 @@ public static class ModuleLocalization
     private static readonly Dictionary<string, ModuleMeta> Modules = new(StringComparer.OrdinalIgnoreCase)
     {
         ["win_game_prio_net"] = new(
-            "Oyun Zamanlayıcı Önceliği",
-            "Game Scheduler Priority",
+            "Oyun İşlem Önceliği",
+            "Game Thread Priority",
             "System",
             "Game thread scheduling and multimedia priority are configured for low latency.",
             "Prioritizes active game threads and reduces background multimedia scheduling overhead.",
             "Not applicable on this system.",
-            "Configures Win32PrioritySeparation=0x26, SystemResponsiveness=10%, preserves the Windows default NetworkThrottlingIndex=10, and sets MMCSS Games profile priorities (GPU/CPU/SFIO). Low-risk scheduler preference with no direct FPS gain claims.",
+            "Gives foreground games a more consistent share of CPU and GPU scheduling while trimming background overhead. Configures Win32PrioritySeparation=0x26, SystemResponsiveness=10%, preserves the Windows default NetworkThrottlingIndex=10, and sets MMCSS Games priorities to High.",
             null),
 
         ["mouse_raw_precision"] = new(
-            "Doğrudan Fare Hassasiyeti",
-            "Direct Mouse Precision",
+            "1:1 Fare Hassasiyeti",
+            "1:1 Mouse Precision",
             "Input",
             "Windows pointer acceleration is disabled for 1:1 cursor movement.",
             "Disables Windows pointer acceleration for consistent 1:1 cursor movement.",
             "Not applicable on this system.",
-            "Sets MouseSpeed=0, MouseThreshold1=0, and MouseThreshold2=0 under HKCU\\Control Panel\\Mouse and applies live via SPI_SETMOUSE. Modern games typically use Raw Input (WM_INPUT), so this mainly affects the desktop cursor, game menus, and legacy titles.",
+            "Turns off Windows Enhance Pointer Precision so mouse movement maps 1:1 on the desktop, in game menus, and in older titles without Raw Input. Writes MouseSpeed/Threshold1/2=0 under HKCU\\Control Panel\\Mouse and applies live via SPI_SETMOUSE.",
             null),
 
         ["nvme_apst_latency"] = new(
-            "Disk Gecikme Koruması",
-            "Storage Latency Guard",
+            "SSD Uyku Koruması",
+            "SSD Sleep Guard",
             "Disk",
             "NVMe idle power transitions are disabled on AC power to prevent micro-stutter.",
             "Prevents NVMe sleep transitions on AC power that can cause in-game asset loading stutters.",
             "System drive does not require NVMe power state management.",
-            "Sets NVMe Idle Timeout and Primary/Secondary Latency Tolerances to 0 ms on the active AC power plan.",
+            "Prevents your NVMe drive from dropping into low-power sleep states on AC power and causing hitches during asset streaming. Sets AC NVMe Idle Timeout and Primary/Secondary Latency Tolerances to 0 ms while leaving battery settings untouched.",
             null),
 
         ["usb_power_guard"] = new(
-            "USB Çevre Birimi Güç Koruması",
-            "USB Peripheral Power Guard",
+            "USB Uyku Koruması",
+            "USB Sleep Guard",
             "Input",
             "USB selective suspend and USB 3 link power saving are disabled on AC.",
             "Prevents Windows from putting USB gaming peripherals into low-power sleep on AC.",
             "Not applicable on this system.",
-            "Disables USB Selective Suspend and USB 3 Link Power Management on AC in the active power plan.",
+            "Stops Windows from suspending USB mice, keyboards, and audio devices during idle gaps on AC power. Disables AC USB Selective Suspend and USB 3 Link Power Management in the active power plan while preserving battery settings.",
             null),
 
         ["hybrid_cpu_epp"] = new(
             "Hibrit İşlemci Dengesi",
-            "Hybrid CPU Balance",
+            "Hybrid CPU Tuning",
             "System",
             "Performance and efficiency core EPP targets are balanced for responsive gaming on AC.",
             "Tunes heterogeneous P-Core / E-Core responsiveness and clears AC efficiency locks.",
             "Single-tier CPU architecture — hybrid core tuning is not needed.",
-            "Configures AC PERFEPP (E-Core 60%), PERFEPP1 (P-Core 20%), LatencyHintEPP1 (0%), LatencyHintPerf1 (100%), and aligns AC power overlay.",
+            "Helps performance cores boost quickly under game load while keeping efficiency cores quiet at idle. Configures AC PERFEPP (60%), PERFEPP1 (20%), LatencyHintEPP1 (0%), LatencyHintPerf1 (100%), and switches AC efficiency lock to Balanced.",
             "Three-tier architectures require manual confirmation before applying."),
 
         ["gpu_presentation_hygiene"] = new(
-            "Grafik Sunum & Sürücü Hijyeni",
-            "Graphics Presentation & Driver Hygiene",
+            "GPU Planlama ve Tam Ekran",
+            "GPU Scheduling & Fullscreen",
             "Display",
-            "Hardware GPU scheduling, flip presentation, and driver sleep guards are optimal.",
-            "Optimizes hardware GPU scheduling, fullscreen optimizations, and prevents idle driver stalls.",
-            "Not applicable on this GPU configuration.",
-            "Verifies live WDDM 2.7 HAGS state (D3DKMTQueryAdapterInfo), ensures HwSchMode=2 when needed (required for NVIDIA DLSS Frame Generation; takes effect after restart), keeps global FSO enabled (GameDVR_FSEBehaviorMode=0, GameDVR_HonorUserFSEBehaviorMode=0), and disables AMD EnableUlps on supported GPUs.",
-            "Automatically excluded from the safe package on integrated-only, <6 GB VRAM GPUs, or when HwSchMode=1 was explicitly disabled. Restart required for HAGS."),
+            "Hardware GPU scheduling, fullscreen presentation, and driver sleep guards are active.",
+            "Configures hardware GPU scheduling, fullscreen optimizations, and prevents idle driver stalls.",
+            "Not needed — requires a 6 GB+ discrete GPU when other presentation settings are already optimal.",
+            "Keeps Hardware-Accelerated GPU Scheduling (required for NVIDIA DLSS Frame Generation) and modern DX12 fullscreen optimizations enabled on 6 GB+ discrete GPUs. Skips HAGS on integrated-only, <6 GB VRAM, or explicitly disabled (HwSchMode=1) systems, and sets AMD EnableUlps=0 only on real AMD GPUs.",
+            "Excluded from auto-apply on integrated-only, <6 GB VRAM GPUs, or when HwSchMode=1 was explicitly disabled. Restart required for HAGS."),
 
         ["game_mode_dvr"] = new(
-            "Oyun Modu & Arka Plan Kaydı",
+            "Oyun Modu ve Arka Plan Kaydı",
             "Game Mode & Background Capture",
             "System",
             "Windows Game Mode is enabled and background DVR recording is disabled.",
             "Enables Windows Game Mode while turning off background video capture overhead.",
             "Not applicable on this system.",
-            "Sets AutoGameModeEnabled=1, AppCaptureEnabled=0, and GameDVR_Enabled=0.",
+            "Keeps Windows Game Mode on while turning off silent background video recording that uses GPU and memory resources. Modifies HKCU keys only (never writes Policies\\AllowGameDVR, preserving Xbox Game Bar voice and X3D core parking).",
             "Excluded from auto-package on dual-CCD X3D CPUs where core parking relies on Game Bar."),
 
         ["hybrid_gpu_routing"] = new(
-            "Arka Plan Uygulama GPU Ayrımı",
-            "Background App GPU Separation",
+            "Arka Plan GPU Yönlendirme",
+            "Background App GPU Routing",
             "Display",
             "Detected background apps are routed to integrated graphics to keep discrete GPU dedicated to games.",
             "Routes detected background apps to integrated graphics so games keep full discrete GPU headroom.",
-            "Single-GPU system — hybrid GPU separation is not needed.",
-            "Writes token-preserving GpuPreference=1 entries in HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences.",
+            "Single-GPU system — background GPU routing is not needed.",
+            "Routes browsers, chat apps, and launchers to integrated graphics on hybrid laptops so your discrete GPU keeps full VRAM and bandwidth for games. Preserves existing AutoHDREnable/SwapEffectUpgradeEnable flags and cleans up stale versioned app paths.",
             "Left manual on desktops where the monitor connects directly to the discrete GPU."),
 
         ["ethernet_eee_guard"] = new(
-            "Ethernet Enerji Tasarrufu Freni",
-            "Ethernet Power Saving Guard",
+            "Ethernet Güç Koruması",
+            "Ethernet Power Saving Off",
             "Network",
             "Ethernet power-saving features are disabled on the active wired adapter.",
             "Disables wired adapter energy-saving states that can cause micro-latency spikes.",
             "No active wired Ethernet adapter detected.",
-            "Disables supported EEE, Green Ethernet, and GigaLite power-saving keys on the active NIC driver.",
+            "Stops your wired Ethernet adapter from entering low-power sleep between packets and causing sudden latency spikes in online games. Disables only supported Realtek/Intel EEE, Green Ethernet, and ULP keys without touching FlowControl or InterruptModeration.",
             null),
 
         ["audio_pure_stereo"] = new(
-            "Saf Stereo Ses Çıkışı",
-            "Pure Stereo Audio Output",
+            "Saf Ses Çıkışı",
+            "Pure Audio Output",
             "Audio",
             "Software audio post-processing effects are disabled on the default output device.",
-            "Bypasses Windows software audio enhancements for lower latency pure stereo output.",
+            "Bypasses Windows software audio enhancements for lower latency audio output.",
             "No default audio output endpoint detected.",
-            "Sets Disable_SysFx=1 on the active default render endpoint in MMDevices with backup/restore; requires a restart or Windows Audio service refresh to take full effect.",
-            "May disable virtual surround, EQ suites, or laptop OEM SmartAmp/EQ tuning on internal speakers; restart or audio service refresh required."),
+            "Bypasses Windows software audio effects (APO/SysFx) on the default output device to reduce audio processing overhead. Sets DisableSysFx=1 with backup/restore while automatically guarding laptop internal speakers and installed EQ/surround suites.",
+            "May disable virtual surround, EQ suites, or laptop OEM SmartAmp/EQ tuning on internal speakers; restart required for full effect."),
 
         ["win_telemetry_edge_guard"] = new(
-            "Telemetri, P2P & Edge Freni",
-            "Telemetry, P2P & Edge Limiter",
+            "Telemetri ve Arka Plan Ön Yükleme",
+            "Telemetry & Background Preload",
             "System",
-            "Telemetry level, P2P update sharing, and background Edge processes are constrained.",
+            "Telemetry level, P2P update sharing, and background Edge preloading are restricted.",
             "Restricts background telemetry, P2P Windows Update uploads, and Edge background launch.",
             "Not applicable on this system.",
-            "Sets AllowTelemetry (preserving stricter 0), DODownloadMode=0 (HTTP only), and disables Edge StartupBoost/BackgroundMode.",
-            "Tradeoff: Browser cold launch may take slightly longer without background preloading. Because official HKLM policies are used, Windows Settings or Edge may show a 'Managed by your organization' banner until reverted."),
+            "Limits background Windows diagnostic uploads, peer-to-peer update sharing, and browser startup preloading to reduce idle network and memory use. Applies official HKLM policies (preserving stricter AllowTelemetry=0) without breaking Windows Update.",
+            "Browser cold launch may take slightly longer without background preloading. Official HKLM policies may show a 'Managed by your organization' banner in Windows Settings or Edge until reverted."),
 
         ["global_timer_res"] = new(
-            "Genel Zamanlayıcı Hassasiyeti",
-            "Global Timer Precision",
+            "Sistem Geneli Zamanlayıcı",
+            "Global Timer Resolution",
             "System",
             "Global timer resolution request propagation is enabled on Windows 11.",
             "Restores system-wide propagation of fine-grained timer resolution requests on Windows 11.",
             "Applies only to Windows 11 (Windows 10 already applies timer resolution globally).",
-            "Sets HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel\\GlobalTimerResolutionRequests=1 so Windows 11 22H2+ honors cross-process timer resolution requests (does not force a 0.5 ms tick on its own; requires a restart).",
-            "Tradeoff: May slightly increase idle power draw and reduce laptop battery life; reboot required."),
+            "Allows fine-grained timer resolution requests from games or apps to apply system-wide on Windows 11 22H2+ for steadier frame pacing. Sets GlobalTimerResolutionRequests=1 in the kernel registry key and takes effect after a restart.",
+            "May slightly increase idle power draw and reduce laptop battery life; restart required."),
 
         ["nvidia_fvsvc_dgpu_sleep"] = new(
-            "NVIDIA Boşta GPU Uyandırma Freni",
-            "NVIDIA Idle GPU Wake Guard",
+            "NVIDIA Boşta Uyandırma Koruması",
+            "NVIDIA Idle Wake Guard",
             "Display",
             "NVIDIA FrameView SDK service is disabled so it does not keep the discrete GPU awake.",
             "Disables NVIDIA FrameView SDK service to prevent unnecessary idle GPU wakeups.",
             "NVIDIA FrameView SDK service is not installed on this system.",
-            "Sets FvSvc start type to Disabled (4) and stops the service cleanly.",
-            "Tradeoff: NVIDIA performance overlay metrics remain unavailable while disabled; reboot recommended."),
+            "Prevents the FrameView helper service from repeatedly waking the discrete GPU at idle on hybrid NVIDIA laptops. Disables and stops FvSvc with full backup while leaving Instant Replay intact and never force-killing NVIDIA Overlay.",
+            "NVIDIA performance overlay metrics remain unavailable while disabled; restart recommended."),
 
         ["net_rsc_flowcontrol"] = new(
             "Ağ Paket Birleştirme Kapalı",
@@ -165,67 +165,87 @@ public static class ModuleLocalization
             "Receive Segment Coalescing is disabled on the active network adapter.",
             "Disables packet coalescing (RSC) that can introduce ping spikes in competitive games.",
             "Active network adapter does not expose RSC driver parameters.",
-            "Disables supported *RscIPv4 / *RscIPv6 keys on the active adapter class registry key.",
-            "Tradeoff: May slightly increase CPU usage during very high-bandwidth downloads."),
+            "Turns off Receive Segment Coalescing so small game packets are delivered immediately instead of buffered in batches. Disables supported *RscIPv4 and *RscIPv6 keys on the active network adapter without touching flow control.",
+            "May slightly increase CPU usage during very high-bandwidth downloads."),
 
         ["win11_ai_widgets_brake"] = new(
-            "Windows 11 AI & Widgets Freni",
-            "Windows 11 AI & Widgets Disabler",
+            "AI ve Widget Paneli Kapalı",
+            "AI & Widgets Off",
             "System",
-            "Windows AI features, Widgets policy, and AI fabric service are restrained.",
+            "Windows AI features, Widgets policy, and AI fabric service are disabled.",
             "Disables taskbar Widgets, Click to Do, Recall data analysis, and curbs AI fabric overhead.",
             "Applies only to Windows 11 systems.",
-            "Applies official HKLM policies (DisableClickToDo=1, DisableAIDataAnalysis=1, AllowNewsAndInterests=0), best-effort TaskbarDa=0, and preserves stricter service states.",
-            "Tradeoff: Taskbar Widgets panel, Click to Do, and Windows AI screen analysis are disabled. Because official HKLM policies are used, Windows Settings may show 'Some settings are managed by your organization' until reverted."),
+            "Stops Click to Do, Recall screen analysis, and taskbar Widgets from consuming background memory and CPU on Windows 11. Applies official HKLM policies, safely skips ACL-locked keys, and sets WSAIFabricSvc to Manual (preserving Disabled).",
+            "Taskbar Widgets panel, Click to Do, and Windows AI screen analysis are disabled. Official HKLM policies may show 'Some settings are managed by your organization' in Windows Settings until reverted."),
 
         ["dwm_mpo_toggle"] = new(
-            "Çoklu Ekran Akıcılık",
-            "Multi-Display Smoothness",
+            "Ekran Takılma Koruması",
+            "Display Stutter Protection",
             "Display",
-            "Multi-Plane Overlay (MPO) workaround is active (OverlayTestMode=5).",
-            "Disables DWM Multi-Plane Overlay to eliminate windowed/mixed-Hz stuttering or flicker.",
+            "Multi-Plane Overlay (MPO) workaround is active.",
+            "Disables DWM Multi-Plane Overlay to help fix browser/video freezes or mixed-Hz stutter.",
             "Not applicable on this system.",
-            "Sets HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm\\OverlayTestMode=5 (reboot required).",
-            "Tradeoff: Usually unnecessary on single-display setups; apply only if you experience windowed stuttering or multi-monitor flicker."),
+            "Helps resolve black screens, browser/video freezes, and windowed stuttering caused by Multi-Plane Overlay (MPO) on mixed-Hz or affected displays. Sets HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm\\OverlayTestMode=5 and takes effect after a restart.",
+            "On single-monitor PCs, apply only if you experience browser/video stutter or black screens; may slightly affect windowed VRR, AutoHDR, or video power efficiency."),
 
         ["desktop_core_parking_off"] = new(
             "Çekirdek Park Etme Kapalı",
-            "Core Parking Disabled",
+            "Core Parking Off",
             "System",
             "All CPU cores remain unparked and PCIe ASPM is disabled on AC power.",
             "Keeps all CPU cores awake and disables PCIe link power saving on AC.",
             "Not applied on dual-CCD Ryzen X3D CPUs to protect 3D V-Cache core parking.",
-            "Sets AC CPMINCORES=100% (plus CPMINCORES1=100% on hybrid CPUs) and PCIe ASPM=0. Disabled automatically on dual-CCD Ryzen X3D CPUs.",
-            "Tradeoff: Designed for desktops; on laptops it raises idle temperatures and fan activity."),
+            "Keeps CPU cores out of idle sleep states and turns off PCIe link power saving for faster load response on AC power. Sets CPMINCORES=100% (plus CPMINCORES1=100% on hybrid CPUs) and PCIe ASPM=0; stays blocked on dual-CCD Ryzen X3D CPUs.",
+            "Designed for desktops; on laptops it raises idle temperatures and fan activity."),
 
         ["os_services_faststartup"] = new(
-            "Hızlı Başlatma & Sistem Servisleri",
+            "Hızlı Başlatma ve Sistem Servisleri",
             "Fast Startup & System Services",
             "System",
-            "Fast Startup is disabled, NTFS last-access tracking is off, and background services are tuned.",
-            "Disables Fast Startup hibernation state, NTFS access writes, and non-essential telemetry services.",
+            "Fast Startup is disabled, NTFS last-access tracking is off, and selected background services are tuned.",
+            "Disables Fast Startup hibernation state, NTFS access writes, and non-essential background services.",
             "Not applicable on this system.",
-            "Sets HiberbootEnabled=0, NtfsDisableLastAccessUpdate, and tunes DiagTrack/WerSvc/InventorySvc (+ SysMain only when C: is IOCTL-verified as SSD, preserving stricter Disabled states).",
-            "Tradeoff: Cold boot takes 2–4 seconds longer in exchange for clean kernel sessions. SysMain is only disabled when C: is confirmed as an SSD via IOCTL to avoid slowing down HDD boot times."),
+            "Ensures every boot loads a clean kernel and driver session instead of resuming stale Fast Startup state, and trims selected background telemetry/cache services. Configures HiberbootEnabled=0, NtfsDisableLastAccessUpdate, and DiagTrack/WerSvc/InventorySvc (+ SysMain only on IOCTL-verified SSDs).",
+            "Cold boot takes 2–4 seconds longer in exchange for clean kernel sessions. SysMain is disabled only when C: is confirmed as an SSD via IOCTL."),
+
+        ["audio_comms_ducking"] = new(
+            "Görüşmede Ses Kısma Kapalı",
+            "Call Audio Ducking Off",
+            "Audio",
+            "Automatic volume ducking during voice calls is disabled.",
+            "Prevents Windows from lowering game and media volume when voice calls start.",
+            "Not applicable on this system.",
+            "Stops Windows from automatically cutting game or media volume by 50–80% whenever Discord or a voice call becomes active. Sets HKCU\\Software\\Microsoft\\Multimedia\\Audio\\UserDuckingPreference=3 (Do nothing) with full backup and one-click undo.",
+            "Other apps stay at full volume during calls; adjust balances from the volume mixer if needed."),
+
+        ["accessibility_hotkeys_off"] = new(
+            "Yapışkan Tuş Kısayolları Kapalı",
+            "Accessibility Hotkeys Off",
+            "Input",
+            "Accidental accessibility hotkey popups (5x Shift, NumLock, Right Shift) are disabled.",
+            "Disables accidental Sticky, Toggle, and Filter Keys hotkey triggers during gameplay.",
+            "Accessibility features are actively enabled on this PC; hotkeys are preserved.",
+            "Prevents accidental 5x Shift or 8s Right Shift popups from pulling you out of full-screen games. Clears only Bit 2 (hotkey trigger) when Bit 0 (active feature) is off, and applies live via SystemParametersInfoW without restart.",
+            "Active accessibility features (Bit 0 = 1) are never modified; only unused hotkey triggers are cleared and fully reversible."),
 
         ["broken_tweak_repair"] = new(
-            "Bozuk Eski Ayar Onarıcı",
-            "Broken Legacy Tweak Repair",
+            "Bozuk Ayar Onarımı",
+            "Fix Broken Tweaks",
             "Maintenance",
             "No broken or harmful legacy registry tweaks were found.",
             "Repairs broken or obsolete legacy registry tweaks with automatic backup.",
             "No issues detected.",
-            "Safely repairs obsolete/harmful registry tweaks: deletes legacy IoPageLockLimit=1 (ignored by modern Windows, cleaned for registry hygiene), resets Mouse/KeyboardDataQueueSize < 100, restores NetworkThrottlingIndex=0xFFFFFFFF to Windows default 10, and cleans broken GameDVR_DXGIHonorFSEWindowsCompatible=1.",
-            "Maintenance tool; excluded from the automatic recommended package."),
+            "Cleans up harmful third-party registry tweaks that cause input drops or instability on modern Windows 11. Backs up and repairs IoPageLockLimit=1, Mouse/KeyboardDataQueueSize < 100, NetworkThrottlingIndex=0xFFFFFFFF, and GameDVR_DXGIHonorFSEWindowsCompatible=1.",
+            "Maintenance tool; excluded from automatic core tweaks."),
 
         ["safe_temp_cleanup"] = new(
-            "Güvenli Geçici Dosya Temizliği",
-            "Safe Temporary File Cleanup",
+            "Geçici Dosya Temizliği",
+            "Temp File Cleanup",
             "Maintenance",
             "Temporary folders are clean.",
             "Cleans unlocked temporary files while strictly protecting GPU shader caches.",
             "Temporary folders are clean.",
-            "Cleans unlocked files in %LOCALAPPDATA%\\Temp and CrashDumps while strictly excluding NVIDIA/AMD/D3D shader caches and .NET single-file extract directories.",
+            "Removes unlocked temporary files and app crash dumps while strictly protecting GPU shader caches and active NVIDIA capture buffers. Targets %LOCALAPPDATA%\\Temp and CrashDumps only, skipping symlinks/junctions and in-use files.",
             "Maintenance tool (permanent deletion of unlocked temp files); shader caches are never touched.")
     };
 
@@ -237,7 +257,7 @@ public static class ModuleLocalization
             {
                 ModuleState.Optimal => StateLabels.Aktif,
                 ModuleState.NotApplicable => StateLabels.Gerekmez,
-                _ => isManualRecommended ? StateLabels.Manuel : StateLabels.Iyilestirilebilir
+                _ => isManualRecommended ? StateLabels.Manuel : StateLabels.Uygulanabilir
             };
         }
 
@@ -322,14 +342,14 @@ public static class ModuleLocalization
                 var m = BundleCountRegex.Match(raw);
                 if (m.Success && int.TryParse(m.Groups[1].Value, out int count))
                     return Strings.EngineBundleRecommendedTitleFormat(count);
-                return LocalizationService.IsEnglish ? "Recommended Package" : "Önerilenler Paketi";
+                return LocalizationService.IsEnglish ? "Core Tweaks Package" : "Temel Ayarlar Paketi";
             }
             case "drift_repair_bundle":
             {
                 var m = BundleCountRegex.Match(raw);
                 if (m.Success && int.TryParse(m.Groups[1].Value, out int count))
                     return Strings.EngineBundleDriftTitleFormat(count);
-                return LocalizationService.IsEnglish ? "Drift Repair" : "Drift Onarımı";
+                return LocalizationService.IsEnglish ? "Changed Settings Repair" : "Değişmiş Ayar Onarımı";
             }
             case "profile_bundle":
             {
@@ -375,19 +395,35 @@ public static class ModuleLocalization
         };
 
         if (string.Equals(status.Id, OptimizationEngine.ModDesktopCoreParkingOff, StringComparison.OrdinalIgnoreCase)
-            && status.State != ModuleState.NotApplicable
-            && !string.IsNullOrWhiteSpace(status.ConflictWarning))
+            && status.State != ModuleState.NotApplicable)
         {
-            summary = "Keeps CPU cores awake on AC power; may raise laptop idle heat and fan noise.";
-        }
-        else if (string.Equals(status.Id, OptimizationEngine.ModSafeTempCleanup, StringComparison.OrdinalIgnoreCase)
-            && status.State == ModuleState.Improvable)
-        {
-            var truncMatch = TruncatedTrFileCountRegex.Match(status.ShortSummary ?? string.Empty);
-            if (truncMatch.Success)
+            bool onlyAspm = status.ShortSummary.Contains("ASPM", StringComparison.OrdinalIgnoreCase)
+                && status.ShortSummary.Contains("zaten uyanık", StringComparison.OrdinalIgnoreCase);
+            if (onlyAspm)
             {
-                string enCount = truncMatch.Groups[1].Value.Replace('.', ',');
-                summary = $"Cleans {enCount} unlocked temporary files while strictly protecting GPU shader caches.";
+                summary = !string.IsNullOrWhiteSpace(status.ConflictWarning)
+                    ? "CPU cores are already awake; disables PCIe power saving (ASPM) on AC (may raise idle heat)."
+                    : "CPU cores are already awake; disables PCIe link power saving (ASPM) on AC.";
+            }
+            else if (!string.IsNullOrWhiteSpace(status.ConflictWarning))
+            {
+                summary = "Keeps CPU cores and PCIe link awake on AC power; may raise laptop idle heat and fan noise.";
+            }
+        }
+        else if (string.Equals(status.Id, OptimizationEngine.ModSafeTempCleanup, StringComparison.OrdinalIgnoreCase))
+        {
+            if (status.ShortSummary.Contains("Bakım sekmesi açıldığında", StringComparison.OrdinalIgnoreCase))
+            {
+                summary = "Scanned on demand when Maintenance -> Cleanup & Repair opens (0 ms startup impact).";
+            }
+            else if (status.State == ModuleState.Improvable)
+            {
+                var truncMatch = TruncatedTrFileCountRegex.Match(status.ShortSummary ?? string.Empty);
+                if (truncMatch.Success)
+                {
+                    string enCount = truncMatch.Groups[1].Value.Replace('.', ',');
+                    summary = $"Cleans {enCount} unlocked temporary files while strictly protecting GPU shader caches.";
+                }
             }
         }
 
@@ -567,15 +603,20 @@ public static class ModuleLocalization
             "startup_heavy" => "High startup app load",
             "ram_single_channel" => "Single-channel RAM detected",
             "ram_low_xmp" => "Memory running at base JEDEC speed",
-            "ram_ddr5_jedec_4800" => "DDR5 base speed (4800 MT/s) — check EXPO / XMP",
+            "ram_ddr5_jedec_4800" => f.Title.Contains("5600", StringComparison.Ordinal)
+                ? "DDR5 base speed (5600 MT/s) — check XMP / EXPO"
+                : (f.Title.Contains("5200", StringComparison.Ordinal)
+                    ? "DDR5 base speed (5200 MT/s) — check XMP / EXPO"
+                    : "DDR5 base speed (4800 MT/s) — check XMP / EXPO"),
             "ram_high_idle" => "High memory utilization",
             "ram_16gb_apu_uma" => "16 GB APU / UMA memory pressure",
             "pcie_link_width_drop" => "GPU PCIe link width below maximum",
             "rebar_disabled" => f.Title.Replace("Kapalı", "Disabled", StringComparison.OrdinalIgnoreCase),
             "hpet_forced" => "Forced HPET platform clock detected",
             "trim_disabled" => "SSD TRIM is disabled",
-            "power_overlay_efficiency_lock" => "Power efficiency overlay lock active on AC",
-            "improvable_modules" => "Recommended optimizations ready to apply",
+            "net_ethernet_100mbps" => "Wired Ethernet link limited to 100 Mbps",
+            "power_overlay_efficiency_lock" => "Power efficiency mode active on AC",
+            "improvable_modules" => "Core tweaks ready to apply",
             _ => f.Title
         };
     }
@@ -589,8 +630,8 @@ public static class ModuleLocalization
         {
             "display_underclocked" => "Display is running below its maximum supported refresh rate; raise it in Display Settings or via one-click fix.",
             "display_mixed_hz" => f.Detail.Contains("zaten etkin", StringComparison.OrdinalIgnoreCase)
-                ? "Different refresh rates detected across displays; MPO protection (OverlayTestMode=5) is already active."
-                : "Different refresh rates detected across displays; if you experience windowed stutter, consider the Multi-Display Smoothness option.",
+                ? "Different refresh rates detected across displays; Display Stutter Protection is already active."
+                : "Different refresh rates detected across displays; if you experience windowed stutter, consider Display Stutter Protection under Optional.",
             "display_battery_60hz" => "Display is running at 60 Hz while on battery to conserve power; automatic refresh change is paused on battery.",
             "oem_suite_detected" => "Changing power/performance modes inside OEM software may reset Windows power plan settings.",
             "disk_full" or "disk_low_space" => "Keeping at least 15% free space on C: helps preserve NVMe/SSD write consistency.",
@@ -598,17 +639,18 @@ public static class ModuleLocalization
             "startup_heavy" => "Many startup apps launch at sign-in; review them in Maintenance -> Startup Auditor.",
             "ram_single_channel" => "Only 1 memory slot is populated; dual-channel memory improves 1% low frame times.",
             "ram_low_xmp" => "Memory appears to be running at default JEDEC speed; check XMP/EXPO in BIOS if supported.",
-            "ram_ddr5_jedec_4800" => "Desktop DDR5 memory is running at 4800 MT/s base JEDEC speed; if your kit supports 5600/6000 MT/s, check EXPO/XMP in BIOS.",
+            "ram_ddr5_jedec_4800" => "Desktop DDR5 memory is running at standard JEDEC speed; if your kit supports higher speeds, check whether XMP/EXPO is enabled in BIOS.",
             "ram_high_idle" => "High RAM usage leaves less headroom for modern games.",
             "ram_16gb_apu_uma" => "Integrated GPU UMA allocation reduces available system memory; heavy games may experience memory pressure.",
             "pcie_link_width_drop" => "Discrete GPU is operating below its rated PCIe lane width; verify slot seating or power state.",
             "rebar_disabled" => "Resizable BAR appears disabled on your discrete GPU (<=256 MB PCIe BAR window). You can enable Above 4G Decoding and ReBAR in BIOS if supported.",
-            "hpet_forced" => "Forced platform clock (useplatformclock) can increase timer overhead.",
+            "hpet_forced" => "A forced platform clock timer can increase scheduling overhead and input latency.",
             "trim_disabled" => "Enabling TRIM preserves long-term SSD/NVMe write performance.",
+            "net_ethernet_100mbps" => "Wired Ethernet adapter is negotiated at 100 Mbps instead of 1 Gbps+. Check your Cat5e/Cat6 cable or router/switch port.",
             "power_overlay_efficiency_lock" => f.Detail.Contains("Ayarlar > Sistem > Güç", StringComparison.OrdinalIgnoreCase)
-                ? "Windows power slider is locked to efficiency mode on AC power. Set Power Mode to 'Balanced' or 'Best performance' in Settings > System > Power."
-                : "Windows power slider is locked to efficiency mode on AC power; applying Hybrid CPU Balance aligns it to Balanced.",
-            "improvable_modules" => "Hardware-matched, backed-up baseline optimizations are ready to apply with one-click undo.",
+                ? "Windows power mode is locked to efficiency on AC power. Set Power Mode to 'Balanced' or 'Best performance' in Settings > System > Power."
+                : "Windows power mode is locked to efficiency on AC power; applying Hybrid CPU Tuning switches it to Balanced.",
+            "improvable_modules" => "Hardware-matched, backed-up core tweaks are ready to apply with one-click undo.",
             _ => f.Detail
         };
     }
@@ -653,7 +695,7 @@ public static class ModuleLocalization
                         : fallback.Contains("verimlilik", StringComparison.OrdinalIgnoreCase)
                             || fallback.Contains("Verimliliği", StringComparison.OrdinalIgnoreCase)
                             || fallback.Contains("Efficiency", StringComparison.OrdinalIgnoreCase)
-                            ? "Windows is locked to 'Best Power Efficiency' on AC; applying aligns it to Balanced (00000000)."
+                            ? "Windows is locked to 'Best Power Efficiency' on AC; applying switches it to Balanced."
                             : fallback.Contains("ded574b5", StringComparison.OrdinalIgnoreCase)
                                 || fallback.Contains("En İyi Performans", StringComparison.OrdinalIgnoreCase)
                                 || fallback.Contains("Best Performance", StringComparison.OrdinalIgnoreCase)
@@ -681,6 +723,10 @@ public static class ModuleLocalization
                 || fallback.Contains("explicitly disabled", StringComparison.OrdinalIgnoreCase)
                 ? Strings.CautionHagsUserDisabled
                 : Strings.CautionLowVramOrIgpu,
+            OptimizationEngine.ModWin11AiWidgetsBrake when fallback.Contains("ACL", StringComparison.OrdinalIgnoreCase) =>
+                "Note: Widgets registry keys were skipped due to Windows ACL protection; other Windows AI policies remain active.",
+            OptimizationEngine.ModAccessibilityHotkeysOff =>
+                "Active accessibility feature detected; enabled features are never touched and only unused hotkey triggers are cleared.",
             _ => fallback
         };
     }

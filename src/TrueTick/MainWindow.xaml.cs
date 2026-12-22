@@ -839,7 +839,7 @@ public partial class MainWindow : Window
     private void ExportProfile()
     {
         var selectedIds = _session.Modules
-            .Where(m => m.Tier != ModuleTier.Maintenance && (m.State == ModuleState.Optimal || (m.Tier == ModuleTier.Recommended && m.AutoRecommended)))
+            .Where(m => m.Tier != ModuleTier.Maintenance && m.State == ModuleState.Optimal)
             .Select(m => m.Id)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -1537,7 +1537,7 @@ public partial class MainWindow : Window
             _session.SetHealthResult(res);
             AppendLog(Strings.LogHealthQuickCheckFormat(res.GetLocalizedSummary()));
             if (res.RequiresElevation)
-                ShowToast(res.GetLocalizedSummary() + Strings.ElevationHintSuffix, isError: false, isWarning: true);
+                PromptAdminRestartDialog(Strings.HealthQuickCheckButton);
             else if (res.Verdict == SystemHealthVerdict.Healthy)
                 ShowToast(res.GetLocalizedSummary(), isError: false);
             else
@@ -1591,7 +1591,7 @@ public partial class MainWindow : Window
             _session.SetHealthResult(res);
             AppendLog(Strings.LogHealthDeepVerifyFormat(res.GetLocalizedSummary()));
             if (res.RequiresElevation)
-                ShowToast(res.GetLocalizedSummary() + Strings.ElevationHintSuffix, isError: false, isWarning: true);
+                PromptAdminRestartDialog(Strings.HealthDeepVerifyButton);
             else if (res.Verdict == SystemHealthVerdict.Healthy)
                 ShowToast(res.GetLocalizedSummary(), isError: false);
             else if (res.Verdict is SystemHealthVerdict.Cancelled or SystemHealthVerdict.CorruptionDetected)
@@ -1688,7 +1688,7 @@ public partial class MainWindow : Window
             AppendLog(Strings.LogHealthRepairFormat(res.GetLocalizedSummary()));
             _session.RecordAppliedAction(Strings.HealthRepairTitle, res.GetLocalizedSummary(), res.Verdict == SystemHealthVerdict.Repaired);
             if (res.RequiresElevation)
-                ShowToast(res.GetLocalizedSummary() + Strings.ElevationHintSuffix, isError: false, isWarning: true);
+                PromptAdminRestartDialog(Strings.HealthRepairButton);
             else if (res.Verdict == SystemHealthVerdict.Repaired)
                 ShowToast(res.GetLocalizedSummary(), isError: false);
             else
@@ -1730,6 +1730,7 @@ public partial class MainWindow : Window
         }
 
         _mouseTestTimestampsUs.Clear();
+        _mouseTestTimestampsUs.EnsureCapacity(GameLabService.MouseTestTimestampCapacity);
         _mouseRawInputActive = true;
         _mouseTestRemaining = GameLabService.MouseTestDurationSeconds;
         _session.SetMouseTesting(true, _mouseTestRemaining);

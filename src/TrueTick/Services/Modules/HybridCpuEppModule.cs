@@ -112,7 +112,7 @@ public sealed class HybridCpuEppModule : IOptimizationModule
             else if (optimal)
                 warning = Strings.HybridCpuConflictOverlayStillLocked;
             else
-                warning = $"{winLabel} prizde 'En İyi Güç Verimliliği' katmanında kilitli; uygulama sırasında Dengeli (00000000) katmanı ile hizalanır.";
+                warning = $"{winLabel} prizde 'En İyi Güç Verimliliği' kipinde kilitli; uygulama sırasında Dengeli kipine geçirilir.";
         }
         else if (bestPerfOverlay)
             warning = $"Not: {winLabel} prizde 'En İyi Performans' (ded574b5) güç katmanı aktif; Windows katman EPP profili güç planı değerlerini önceliklendirebilir.";
@@ -124,9 +124,9 @@ public sealed class HybridCpuEppModule : IOptimizationModule
             Title: "Hibrit İşlemci Dengesi",
             Category: "Sistem",
             ShortSummary: "Performans çekirdeklerini hızlandırır, boşta sessizliği korur.",
-            EngineeringNote: "Yalnızca aktif planda PERFEPP=%60, PERFEPP1=%20, Class 1 P-Core LATENCYHINTEPP1=%0 ve LATENCYHINTPERF1=%100 ayarlar; Class 0 E-Core gecikme ipuçlarına ve çekirdek park etmeye dokunmaz.",
+            EngineeringNote: "Hibrit işlemcilerde oyun yükü geldiğinde performans çekirdeklerinin (P-Core) daha hızlı frekans yükseltmesini sağlarken verimlilik çekirdeklerinde sessizliği korur. Yalnızca aktif güç planında PERFEPP=%60, PERFEPP1=%20, LATENCYHINTEPP1=%0 ve LATENCYHINTPERF1=%100 ayarlar; çekirdek park etmeye dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

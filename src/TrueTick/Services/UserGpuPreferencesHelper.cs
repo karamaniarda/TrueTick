@@ -10,6 +10,8 @@ namespace TrueTick.Services;
 public static class UserGpuPreferencesHelper
 {
     public const string GpuPreferenceKey = "GpuPreference";
+    public const string SwapEffectUpgradeEnableKey = "SwapEffectUpgradeEnable";
+    public const string AutoHdrEnableKey = "AutoHDREnable";
 
     public static List<(string Key, string Value)> ParseTokens(string? raw)
     {
@@ -47,13 +49,16 @@ public static class UserGpuPreferencesHelper
         return string.Concat(tokens.Select(t => $"{t.Key}={t.Value};"));
     }
 
-    public static int? GetGpuPreference(string? raw)
+    public static int? GetTokenInt(string? raw, string tokenKey)
     {
+        if (string.IsNullOrWhiteSpace(tokenKey))
+            return null;
+
         var tokens = ParseTokens(raw);
         foreach (var (key, val) in tokens)
         {
-            if (string.Equals(key, GpuPreferenceKey, StringComparison.OrdinalIgnoreCase) &&
-                int.TryParse(val, out int parsed))
+            if (string.Equals(key, tokenKey, StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(val, out int parsed))
             {
                 return parsed;
             }
@@ -62,43 +67,67 @@ public static class UserGpuPreferencesHelper
     }
 
     /// <summary>
-    /// Updates ONLY the GpuPreference token while preserving all sibling flags in order.
+    /// Updates ONLY the requested token while preserving all sibling flags in order.
     /// </summary>
-    public static string SetGpuPreference(string? raw, int preference)
+    public static string SetTokenInt(string? raw, string tokenKey, int value)
     {
+        if (string.IsNullOrWhiteSpace(tokenKey))
+            throw new ArgumentException("Token key cannot be empty.", nameof(tokenKey));
+
         var tokens = ParseTokens(raw);
-        string prefStr = preference.ToString();
+        string valStr = value.ToString();
         bool updated = false;
 
         for (int i = 0; i < tokens.Count; i++)
         {
-            if (string.Equals(tokens[i].Key, GpuPreferenceKey, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(tokens[i].Key, tokenKey, StringComparison.OrdinalIgnoreCase))
             {
-                tokens[i] = (GpuPreferenceKey, prefStr);
+                tokens[i] = (tokenKey, valStr);
                 updated = true;
                 break;
             }
         }
 
         if (!updated)
-            tokens.Add((GpuPreferenceKey, prefStr));
+            tokens.Add((tokenKey, valStr));
 
         return SerializeTokens(tokens);
     }
 
     /// <summary>
-    /// Removes ONLY the GpuPreference token. Returns null when no sibling tokens remain (caller should delete the value),
+    /// Removes ONLY the requested token. Returns null when no sibling tokens remain (caller should delete the value),
     /// or the preserved serialized sibling tokens when other flags remain.
     /// </summary>
-    public static string? RemoveGpuPreference(string? raw)
+    public static string? RemoveToken(string? raw, string tokenKey)
     {
+        if (string.IsNullOrWhiteSpace(tokenKey))
+            return string.IsNullOrWhiteSpace(raw) ? null : raw;
+
         var tokens = ParseTokens(raw);
-        int removed = tokens.RemoveAll(t => string.Equals(t.Key, GpuPreferenceKey, StringComparison.OrdinalIgnoreCase));
+        int removed = tokens.RemoveAll(t => string.Equals(t.Key, tokenKey, StringComparison.OrdinalIgnoreCase));
         if (removed == 0 && tokens.Count == 0)
             return null;
 
         return tokens.Count == 0 ? null : SerializeTokens(tokens);
     }
+
+    public static int? GetGpuPreference(string? raw) => GetTokenInt(raw, GpuPreferenceKey);
+
+    public static string SetGpuPreference(string? raw, int preference) => SetTokenInt(raw, GpuPreferenceKey, preference);
+
+    public static string? RemoveGpuPreference(string? raw) => RemoveToken(raw, GpuPreferenceKey);
+
+    public static int? GetSwapEffectUpgrade(string? raw) => GetTokenInt(raw, SwapEffectUpgradeEnableKey);
+
+    public static string SetSwapEffectUpgrade(string? raw, int value) => SetTokenInt(raw, SwapEffectUpgradeEnableKey, value);
+
+    public static string? RemoveSwapEffectUpgrade(string? raw) => RemoveToken(raw, SwapEffectUpgradeEnableKey);
+
+    public static int? GetAutoHdr(string? raw) => GetTokenInt(raw, AutoHdrEnableKey);
+
+    public static string SetAutoHdr(string? raw, int value) => SetTokenInt(raw, AutoHdrEnableKey, value);
+
+    public static string? RemoveAutoHdr(string? raw) => RemoveToken(raw, AutoHdrEnableKey);
 
     /// <summary>
     /// Identifies stale versioned Discord (Discord\app-*\Discord.exe) and Opera GX (Opera GX\*\opera.exe)

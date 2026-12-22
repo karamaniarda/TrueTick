@@ -107,6 +107,25 @@ public sealed record SystemHealthProgress(
     }
 }
 
+public sealed record CbsLogSummary(
+    int RepairedCount,
+    int CannotRepairCount,
+    IReadOnlyList<string> RepairedFiles,
+    IReadOnlyList<string> CannotRepairFiles,
+    bool LogAccessible
+)
+{
+    public bool HasFindings => RepairedCount > 0 || CannotRepairCount > 0;
+}
+
+public sealed record SystemHealthStepperItem(
+    int StepIndex,
+    string Title,
+    string EstimateLabel,
+    bool IsCompleted,
+    bool IsActive
+);
+
 public sealed record SystemHealthResult(
     SystemHealthOperationMode Mode,
     SystemHealthVerdict Verdict,
@@ -121,7 +140,8 @@ public sealed record SystemHealthResult(
     bool RejectedWithoutCorruption = false,
     TimeSpan Elapsed = default,
     bool RestorePointFailed = false,
-    string? SfcRawOutput = null
+    string? SfcRawOutput = null,
+    CbsLogSummary? CbsSummary = null
 )
 {
     public string GetLocalizedSummary()
@@ -182,8 +202,130 @@ public sealed class SystemHealthService
     private static readonly Regex PercentAfterRegex = new(@"(\d{1,3})(?:[.,]\d+)?\s*%", RegexOptions.Compiled);
     private static readonly Regex PercentBeforeRegex = new(@"%\s*(\d{1,3})(?:[.,]\d+)?", RegexOptions.Compiled);
     private static readonly Regex ProgressBarOnlyRegex = new(@"^[\[\]=\s\.\-0-9,%]+$", RegexOptions.Compiled);
+    private static readonly Regex CbsFileNameRegex = new(@"""([^""\\/\r\n]+\.[A-Za-z0-9]{1,8})""|\b([A-Za-z0-9_\-\.]+\.(?:dll|exe|sys|mui|cat|inf|winmd|ocx|cpl|msc))\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     internal const int StallWarningThresholdSeconds = 180;
+
+    public static IReadOnlyList<SystemHealthStepperItem> BuildRepairStepperItems(int activeStep, bool completed = false)
+    {
+        bool en = LocalizationService.IsEnglish;
+        return new[]
+        {
+            new SystemHealthStepperItem(
+                0,
+                en ? "1. Restore Point" : "1. Geri Yükleme Noktası",
+                en ? "< 1 min" : "< 1 dk",
+                IsCompleted: completed || activeStep > 0,
+                IsActive: !completed && activeStep == 0),
+            new SystemHealthStepperItem(
+                1,
+                en ? "2. Component Store (DISM)" : "2. Bileşen Deposu (DISM)",
+                en ? "5–25 min" : "5–25 dk",
+                IsCompleted: completed || activeStep > 1,
+                IsActive: !completed && activeStep == 1),
+            new SystemHealthStepperItem(
+                2,
+                en ? "3. System Files (SFC)" : "3. Sistem Dosyaları (SFC)",
+                en ? "3–10 min" : "3–10 dk",
+                IsCompleted: completed,
+                IsActive: !completed && activeStep == 2)
+        };
+    }
+
+    /// <summary>
+    /// Pure read-only parser for the tail of %WINDIR%\Logs\CBS\CBS.log.
+    /// Extracts up to maxFiles repaired / cannot-repair system filenames without leaking user paths.
+    /// </summary>
+    public static CbsLogSummary ParseCbsLogSummary(string? logTailText, int maxFiles = 10)
+    {
+        if (string.IsNullOrWhiteSpace(logTailText))
+            return new CbsLogSummary(0, 0, Array.Empty<string>(), Array.Empty<string>(), LogAccessible: true);
+
+        int cap = Math.Clamp(maxFiles, 1, 30);
+        var repaired = new List<string>();
+        var cannotRepair = new List<string>();
+        var repairedSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var cannotSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int repairedTotal = 0;
+        int cannotTotal = 0;
+
+        string[] lines = logTailText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        for (int i = lines.Length - 1; i >= 0; i--)
+        {
+            string line = lines[i];
+            if (!line.Contains("[SR]", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            bool isCannotRepair = line.Contains("Cannot repair member file", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("Could not reproject corrupted file", StringComparison.OrdinalIgnoreCase);
+            bool isRepaired = !isCannotRepair
+                && (line.Contains("Repairing corrupted file", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("Repaired file", StringComparison.OrdinalIgnoreCase));
+
+            if (!isCannotRepair && !isRepaired)
+                continue;
+
+            string? fileName = ExtractSanitizedCbsFileName(line);
+            if (isCannotRepair)
+            {
+                cannotTotal++;
+                if (!string.IsNullOrWhiteSpace(fileName) && cannotRepair.Count < cap && cannotSeen.Add(fileName))
+                    cannotRepair.Add(fileName);
+            }
+            else if (isRepaired)
+            {
+                repairedTotal++;
+                if (!string.IsNullOrWhiteSpace(fileName) && repaired.Count < cap && repairedSeen.Add(fileName))
+                    repaired.Add(fileName);
+            }
+        }
+
+        return new CbsLogSummary(repairedTotal, cannotTotal, repaired, cannotRepair, LogAccessible: true);
+    }
+
+    private static string? ExtractSanitizedCbsFileName(string line)
+    {
+        var matches = CbsFileNameRegex.Matches(line);
+        for (int i = matches.Count - 1; i >= 0; i--)
+        {
+            string candidate = matches[i].Groups[1].Success
+                ? matches[i].Groups[1].Value
+                : matches[i].Groups[2].Value;
+            if (string.IsNullOrWhiteSpace(candidate))
+                continue;
+            string name = Path.GetFileName(candidate.Trim());
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+            return OptimizationEngine.SanitizeReportPrivacy(name);
+        }
+        return null;
+    }
+
+    public static CbsLogSummary ReadRecentCbsLogSummary(string? cbsLogPathOverride = null, int maxFiles = 10)
+    {
+        string path = !string.IsNullOrWhiteSpace(cbsLogPathOverride)
+            ? cbsLogPathOverride
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Logs", "CBS", "CBS.log");
+
+        if (!File.Exists(path))
+            return new CbsLogSummary(0, 0, Array.Empty<string>(), Array.Empty<string>(), LogAccessible: false);
+
+        try
+        {
+            const int maxTailBytes = 256 * 1024;
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            long start = Math.Max(0, fs.Length - maxTailBytes);
+            fs.Seek(start, SeekOrigin.Begin);
+            using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            string tail = reader.ReadToEnd();
+            return ParseCbsLogSummary(tail, maxFiles);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Debug("SystemHealthService.ReadCbsLog", ex, path);
+            return new CbsLogSummary(0, 0, Array.Empty<string>(), Array.Empty<string>(), LogAccessible: false);
+        }
+    }
 
     internal static string ResolveSystemToolPath(string exeName)
         => Path.IsPathRooted(exeName) ? exeName : Path.Combine(Environment.SystemDirectory, exeName);
@@ -721,6 +863,10 @@ public sealed class SystemHealthService
                 LogEntries: finalLogs,
                 ActiveStep: 0));
 
+            var cbsSummary = verdict == SystemHealthVerdict.CorruptionDetected
+                ? ReadRecentCbsLogSummary()
+                : null;
+
             return new SystemHealthResult(
                 SystemHealthOperationMode.DeepVerify,
                 verdict,
@@ -729,7 +875,8 @@ public sealed class SystemHealthService
                 CanOfferRepair: verdict == SystemHealthVerdict.CorruptionDetected,
                 LogEntries: finalLogs,
                 PrimaryExitCode: res.ExitCode,
-                Elapsed: sw.Elapsed);
+                Elapsed: sw.Elapsed,
+                CbsSummary: cbsSummary);
         }
         finally
         {
@@ -953,6 +1100,8 @@ public sealed class SystemHealthService
                 IsStalled: false,
                 StepPercent: 100));
 
+            var cbsSummary = ReadRecentCbsLogSummary();
+
             return new SystemHealthResult(
                 SystemHealthOperationMode.Repair,
                 ok ? SystemHealthVerdict.Repaired : SystemHealthVerdict.Failed,
@@ -965,7 +1114,8 @@ public sealed class SystemHealthService
                 SecondaryExitCode: sfcRes.ExitCode,
                 Elapsed: sw.Elapsed,
                 RestorePointFailed: rpFailed,
-                SfcRawOutput: sfcRes.Output);
+                SfcRawOutput: sfcRes.Output,
+                CbsSummary: cbsSummary);
         }
         finally
         {

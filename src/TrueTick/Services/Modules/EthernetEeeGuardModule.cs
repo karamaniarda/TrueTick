@@ -19,7 +19,7 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
     };
 
     public string Id => ModuleId;
-    public string Title => "Ethernet Enerji Tasarrufu Freni";
+    public string Title => "Ethernet Güç Koruması";
     public string Category => "Ağ";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
@@ -107,9 +107,9 @@ public sealed class EthernetEeeGuardModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Kablolu ağda güç tasarrufu kaynaklı ping dalgalanmasını keser.",
-            EngineeringNote: "Yalnızca mevcut sürücüdeki Realtek/Intel EEE / Green Ethernet / ULP değerlerini 0 yapar; adaptörde olmayan anahtar eklemez, *FlowControl ve *InterruptModeration ayarlarına dokunmaz. Değişiklik bağdaştırıcı veya sistem yeniden başlatıldığında tam etkinleşir.",
+            EngineeringNote: "Kablolu Ethernet bağdaştırıcısının düşük trafikte uyku durumuna geçip oyun sırasında ani ping sıçraması yaratmasını engeller. Yalnızca sürücüde halihazırda bulunan Realtek/Intel EEE, Green Ethernet ve ULP güç tasarrufu değerlerini 0 yapar; *FlowControl ve *InterruptModeration ayarlarına dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true,
             DiffRows: rows,
             AffectedItems: new[] { $"{hw.Network.AdapterName} ({hw.Network.LinkSpeedLabel})" },

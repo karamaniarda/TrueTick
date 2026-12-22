@@ -18,7 +18,7 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
     private const string SystemProfileKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
 
     public string Id => ModuleId;
-    public string Title => "Bozuk Eski Ayar Onarıcı";
+    public string Title => "Bozuk Ayar Onarımı";
     public string Category => "Bakım";
     public ModuleTier Tier => ModuleTier.Maintenance;
     public bool RequiresAdmin => true;
@@ -68,9 +68,9 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
             ShortSummary: optimal
                 ? "Sistemde bozuk veya zararlı eski kayıt bulunamadı."
                 : $"{issueCount} bozuk eski sistem ayarı yedekle onarılmaya hazır.",
-            EngineeringNote: "Eski ve modern Windows'ta işlevsiz tweak kalıntısı olan IoPageLockLimit=1, 100'den küçük fare/klavye giriş kuyruğu (paket düşüşü), bozuk GameDVR_DXGIHonorFSEWindowsCompatible=1 ve ağ/CPU dengesizliğine yol açabilen NetworkThrottlingIndex=0xFFFFFFFF (→ 10) değerlerini yedek alarak onarır.",
+            EngineeringNote: "Üçüncü parti performans betiklerinden kalan ve modern Windows 11'de takılma veya girdi kaybına yol açan bozuk kayıtları yedek alarak temizler. Eski ve modern Windows'ta işlevsiz olan IoPageLockLimit=1, 100 altı fare/klavye kuyruğu, bozuk tam ekran uyumluluk bayrağı ve NetworkThrottlingIndex=0xFFFFFFFF değerlerini güvenli varsayılanlara döndürür.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true, DiffRows: rows, AffectedItems: Array.Empty<string>(),
             AutoRecommended: false, Tier: Tier,
             TradeoffNote: "Bakım modülüdür; otomatik önerilenler paketine dahil edilmez.",
@@ -166,15 +166,44 @@ public sealed class BrokenTweakRepairModule : IOptimizationModule
     }
 }
 
+public enum TempCleanupCategoryId
+{
+    UserTemp,
+    CrashDumps,
+    WerReports,
+    SystemTemp,
+    KernelCrashDumps
+}
+
+public sealed record TempCleanupCategorySnapshot(
+    TempCleanupCategoryId Id,
+    string Title,
+    string Description,
+    bool DefaultChecked,
+    bool RequiresAdmin,
+    bool IsLockedByPrivilege,
+    string? LockReason,
+    string? WarningNote,
+    int FileCount,
+    long TotalBytes,
+    int LockedCount,
+    bool IsTruncated
+)
+{
+    public double TotalMb => Math.Round(TotalBytes / (1024.0 * 1024.0), 1);
+}
+
 /// <summary>
-/// Maintenance #2: Safe Temp & CrashDump Cleanup
-/// STRICTLY excludes NVIDIA\DXCache, AMD\DxCache, D3DSCache, GLCache, NV_Cache and locked files.
+/// Maintenance #2: Safe 5-Category Temp & CrashDump Cleanup (On-Demand — 0 ms startup impact).
+/// STRICTLY excludes Prefetch, SoftwareDistribution, Delivery Optimization, thumbcache, CBS.log,
+/// GPU shader caches (DXCache/GLCache/NV_Cache/D3DSCache/ShaderCache), .net self-extract,
+/// active NVIDIA capture buffers, AppContext.BaseDirectory, and symlinks/junctions.
 /// </summary>
 public sealed class SafeTempCleanupModule : IOptimizationModule
 {
     public const string ModuleId = "safe_temp_cleanup";
 
-    // STRICT BLACKLIST — shader caches, .NET single-file self-extract & active NVIDIA capture temp buffers are NEVER deleted!
+    // STRICT BLACKLIST — shader caches, Windows Update/Prefetch/CBS/thumbcache, .NET single-file & NVIDIA capture buffers are NEVER deleted!
     private static readonly string[] ExcludedPathSegments =
     {
         @"NVIDIA\DXCache",
@@ -185,6 +214,12 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         @"D3DSCache",
         @"ShaderCache",
         @"\.net\",
+        @"\Prefetch\",
+        @"\SoftwareDistribution\",
+        @"\DeliveryOptimization\",
+        @"\thumbcache",
+        @"\Logs\CBS\",
+        @"CBS.log",
         @"\Temp\Highlights\",
         @"\Temp\NVIDIA\",
         @"\Temp\NVIDIA Corporation\",
@@ -245,7 +280,7 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
     }
 
     public string Id => ModuleId;
-    public string Title => "Güvenli Geçici Dosya Temizliği";
+    public string Title => "Geçici Dosya Temizliği";
     public string Category => "Bakım";
     public ModuleTier Tier => ModuleTier.Maintenance;
     public bool RequiresAdmin => false;
@@ -267,12 +302,15 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
                 return false;
         }
 
-        // Dar kapsamlı NVIDIA geçici kayıt koruması: %LOCALAPPDATA%\Temp\ altındaki ilgili önekli üst dizinler
+        // Dar kapsamlı NVIDIA geçici kayıt koruması: herhangi bir Temp kökünün 1. düzey çocuk klasörü
         int tempIdx = normWithTrailing.IndexOf(@"\Temp\", StringComparison.OrdinalIgnoreCase);
+        if (tempIdx < 0)
+            tempIdx = normWithTrailing.IndexOf(@"\Tmp\", StringComparison.OrdinalIgnoreCase);
         if (tempIdx >= 0)
         {
-            int childStart = tempIdx + @"\Temp\".Length;
-            int childEnd = normWithTrailing.IndexOf('\\', childStart);
+            int slashAfterTemp = normWithTrailing.IndexOf('\\', tempIdx + 1);
+            int childStart = slashAfterTemp + 1;
+            int childEnd = childStart < normWithTrailing.Length ? normWithTrailing.IndexOf('\\', childStart) : -1;
             if (childEnd > childStart)
             {
                 ReadOnlySpan<char> topChild = normWithTrailing.AsSpan(childStart, childEnd - childStart);
@@ -295,16 +333,535 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         return true;
     }
 
+    /// <summary>
+    /// Strict safety validator for Path.GetTempPath() / user TEMP environment overrides.
+    /// Rejects drive roots (C:\), UNC paths, ReparsePoints, %USERPROFILE%, %WINDIR%, %ProgramFiles*,
+    /// %ProgramData%, and arbitrary non-Temp directories (e.g. D:\Games).
+    /// </summary>
+    internal static bool IsValidUserTempRoot(
+        string? candidatePath,
+        string? userProfile = null,
+        string? windowsDir = null,
+        string? programFiles = null,
+        string? programFilesX86 = null,
+        string? programData = null,
+        Func<string, bool>? isReparsePointOverride = null,
+        Func<string, bool>? directoryExistsOverride = null)
+    {
+        if (string.IsNullOrWhiteSpace(candidatePath))
+            return false;
+
+        string trimmed = candidatePath.Trim();
+        if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
+            return false;
+
+        string full;
+        try
+        {
+            if (!Path.IsPathRooted(trimmed))
+                return false;
+            full = Path.GetFullPath(trimmed).TrimEnd('\\', '/');
+        }
+        catch
+        {
+            return false;
+        }
+
+        // Reject drive roots like "C:" or "C:\"
+        string? root = Path.GetPathRoot(full)?.TrimEnd('\\', '/');
+        if (string.IsNullOrWhiteSpace(root) || string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        string leaf = Path.GetFileName(full);
+        if (!string.Equals(leaf, "Temp", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(leaf, "Tmp", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        static string NormDir(string? p)
+        {
+            if (string.IsNullOrWhiteSpace(p)) return string.Empty;
+            try { return Path.GetFullPath(p.Trim()).TrimEnd('\\', '/'); }
+            catch { return p.Trim().TrimEnd('\\', '/'); }
+        }
+
+        string normUser = NormDir(userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        string normWin = NormDir(windowsDir ?? Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        string normPf = NormDir(programFiles ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
+        string normPf86 = NormDir(programFilesX86 ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86));
+        string normProgData = NormDir(programData ?? Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+
+        bool IsSameOrUnder(string path, string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return false;
+            return string.Equals(path, dir, StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Must never equal %USERPROFILE% or live inside %WINDIR%, %ProgramFiles*, %ProgramData%
+        if (!string.IsNullOrEmpty(normUser) && string.Equals(full, normUser, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (IsSameOrUnder(full, normWin) || IsSameOrUnder(full, normPf) || IsSameOrUnder(full, normPf86) || IsSameOrUnder(full, normProgData))
+            return false;
+
+        // Also reject if candidate is an ancestor of any protected directory
+        if ((!string.IsNullOrEmpty(normUser) && normUser.StartsWith(full + "\\", StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrEmpty(normWin) && normWin.StartsWith(full + "\\", StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        var dirExists = directoryExistsOverride ?? Directory.Exists;
+        if (!dirExists(full))
+            return false;
+
+        var isReparse = isReparsePointOverride ?? IsReparsePointPath;
+        if (isReparse(full))
+            return false;
+
+        return IsSafeToCleanPath(full);
+    }
+
+    internal static IReadOnlyList<string> ResolveUserTempRoots(
+        string? localAppDataOverride = null,
+        string? envTempOverride = null,
+        string? userProfileOverride = null,
+        Func<string, bool>? isReparsePointOverride = null,
+        Func<string, bool>? directoryExistsOverride = null)
+    {
+        var roots = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAdd(string? p)
+        {
+            if (!IsValidUserTempRoot(
+                    p,
+                    userProfile: userProfileOverride,
+                    isReparsePointOverride: isReparsePointOverride,
+                    directoryExistsOverride: directoryExistsOverride))
+            {
+                return;
+            }
+            string norm = Path.GetFullPath(p!.Trim()).TrimEnd('\\', '/');
+            if (seen.Add(norm))
+                roots.Add(norm);
+        }
+
+        string localApp = localAppDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localApp))
+            TryAdd(Path.Combine(localApp, "Temp"));
+
+        string envTemp = envTempOverride ?? Path.GetTempPath();
+        TryAdd(envTemp);
+
+        return roots;
+    }
+
     private static readonly object LockedFilesSync = new();
     private static readonly HashSet<string> SessionLockedFiles = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly object InspectionCacheSync = new();
     private static (string TempDir, string CrashDir, FolderMeasurement TempMeas, FolderMeasurement CrashMeas)? _cachedInspection;
+    private static IReadOnlyList<TempCleanupCategorySnapshot>? _cachedCategories;
 
     public static void InvalidateInspectionCache()
     {
         lock (InspectionCacheSync)
+        {
             _cachedInspection = null;
+            _cachedCategories = null;
+        }
+    }
+
+    public static IReadOnlyList<TempCleanupCategorySnapshot>? GetCachedCategories()
+    {
+        lock (InspectionCacheSync)
+            return _cachedCategories;
+    }
+
+    /// <summary>
+    /// Startup-safe inspection used by OptimizationEngine.InspectAll: performs ZERO filesystem traversal
+    /// unless a cached on-demand scan already exists.
+    /// </summary>
+    internal OptimizationModuleStatus InspectDeferredOrCached()
+    {
+        lock (InspectionCacheSync)
+        {
+            if (_cachedInspection is { } cached)
+                return BuildStatusFromMeasurements(cached.TempMeas, cached.CrashMeas);
+        }
+
+        var rows = new List<SettingDiffRow>
+        {
+            new("Kullanıcı Geçici Dosyaları", "Bakım sekmesinde taranır", "İsteğe bağlı temizle", @"%LOCALAPPDATA%\Temp"),
+            new("Uygulama Çökme Dökümleri", "Bakım sekmesinde taranır", "İsteğe bağlı temizle", @"%LOCALAPPDATA%\CrashDumps"),
+            new("Windows Hata Raporları (WER)", "Bakım sekmesinde taranır", "İsteğe bağlı temizle", @"%LOCALAPPDATA%\Microsoft\Windows\WER"),
+            new("Sistem Geçici Dosyaları", "Bakım sekmesinde taranır (Admin)", "İsteğe bağlı temizle", @"%WINDIR%\Temp"),
+            new("Çekirdek Çökme Dökümleri", "Varsayılan işaretsiz (Admin)", "Yalnız kullanıcı seçerse", @"%WINDIR%\Minidump")
+        };
+
+        return new OptimizationModuleStatus(
+            Id: Id,
+            Title: Title,
+            Category: Category,
+            ShortSummary: "Bakım sekmesi açıldığında 5 kategori taranır (açılışta disk taraması yapılmaz).",
+            EngineeringNote: "Oyun gölgelendirici (shader) önbelleklerine, Prefetch, Windows Update, thumbcache, CBS.log ve aktif NVIDIA kayıt klasörlerine dokunmadan 5 şeffaf geçici dosya kategorisini temizler. Açılışta dosya sistemi taraması yapmaz; yalnızca Bakım sekmesinde isteğe bağlı taranır.",
+            State: ModuleState.Optimal,
+            StateLabel: StateLabels.Aktif,
+            RequiresAdmin: false,
+            DiffRows: rows,
+            AffectedItems: Array.Empty<string>(),
+            AutoRecommended: false,
+            Tier: Tier,
+            TradeoffNote: "Bakım modülüdür (geri alınmaz, geçici dosyalar kalıcı silinir); shader önbellekleri, Prefetch, Windows Update ve kullanımdaki dosyalar korunur.",
+            IconGlyph: IconGlyph);
+    }
+
+    private static FolderMeasurement SumMeasurements(IEnumerable<FolderMeasurement> list)
+    {
+        int files = 0, locked = 0, dirs = 0;
+        long bytes = 0;
+        bool trunc = false;
+        foreach (var m in list)
+        {
+            files += m.FileCount;
+            bytes += m.TotalBytes;
+            locked += m.LockedCount;
+            dirs += m.VisitedDirectories;
+            if (m.IsTruncated) trunc = true;
+        }
+        return new FolderMeasurement(files, bytes, locked, trunc, dirs);
+    }
+
+    private static FolderMeasurement MeasureSingleFileSafe(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath) || IsReparsePointPath(filePath))
+            return new FolderMeasurement(0, 0, 0, false, 0);
+
+        if (IsMarkedSessionLocked(filePath))
+            return new FolderMeasurement(0, 0, 1, false, 0);
+
+        try
+        {
+            var fi = new FileInfo(filePath);
+            return new FolderMeasurement(1, fi.Length, 0, false, 0);
+        }
+        catch
+        {
+            return new FolderMeasurement(0, 0, 0, false, 0);
+        }
+    }
+
+    public static Task<IReadOnlyList<TempCleanupCategorySnapshot>> ScanCategoriesAsync(
+        bool isAdmin,
+        bool isCrossAccountElevation,
+        CancellationToken cancellationToken = default)
+        => Task.Run(() => ScanCategories(isAdmin, isCrossAccountElevation), cancellationToken);
+
+    public static IReadOnlyList<TempCleanupCategorySnapshot> ScanCategories(
+        bool isAdmin,
+        bool isCrossAccountElevation)
+    {
+        bool en = LocalizationService.IsEnglish;
+        string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string progData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+
+        string adminLockMsg = en ? "Administrator required" : "Yönetici gerekir";
+        string crossAccountLockMsg = Strings.CrossAccountHkcuLockReason;
+
+        // 1. User Temp (%LOCALAPPDATA%\Temp + deduplicated validated Path.GetTempPath())
+        FolderMeasurement userTempMeas;
+        if (isCrossAccountElevation)
+        {
+            userTempMeas = new FolderMeasurement(0, 0, 0, false, 0);
+        }
+        else
+        {
+            var userTempRoots = ResolveUserTempRoots();
+            userTempMeas = SumMeasurements(userTempRoots.Select(r => MeasureFolderWithBudget(r)));
+        }
+
+        // 2. App CrashDumps (%LOCALAPPDATA%\CrashDumps)
+        string crashDir = Path.Combine(localApp, "CrashDumps");
+        var crashMeas = isCrossAccountElevation
+            ? new FolderMeasurement(0, 0, 0, false, 0)
+            : MeasureFolderWithBudget(crashDir);
+
+        // 3. Windows Error Reporting (User WER + System ProgramData WER when Admin)
+        var werMeasurements = new List<FolderMeasurement>();
+        if (!isCrossAccountElevation)
+            werMeasurements.Add(MeasureFolderWithBudget(Path.Combine(localApp, "Microsoft", "Windows", "WER")));
+        if (isAdmin)
+        {
+            string sysWerBase = Path.Combine(progData, "Microsoft", "Windows", "WER");
+            foreach (string sub in new[] { "ReportArchive", "ReportQueue", "Temp" })
+                werMeasurements.Add(MeasureFolderWithBudget(Path.Combine(sysWerBase, sub)));
+        }
+        var werMeas = SumMeasurements(werMeasurements);
+
+        // 4. System Temp (%WINDIR%\Temp — Admin only)
+        var sysTempMeas = isAdmin
+            ? MeasureFolderWithBudget(Path.Combine(winDir, "Temp"))
+            : new FolderMeasurement(0, 0, 0, false, 0);
+
+        // 5. Kernel Crash Dumps (%WINDIR%\MEMORY.DMP + %WINDIR%\Minidump — Admin only, UNCHECKED by default)
+        FolderMeasurement kernelDumpMeas;
+        if (isAdmin)
+        {
+            var memDmp = MeasureSingleFileSafe(Path.Combine(winDir, "MEMORY.DMP"));
+            var minidump = MeasureFolderWithBudget(Path.Combine(winDir, "Minidump"));
+            kernelDumpMeas = SumMeasurements(new[] { memDmp, minidump });
+        }
+        else
+        {
+            kernelDumpMeas = new FolderMeasurement(0, 0, 0, false, 0);
+        }
+
+        var list = new List<TempCleanupCategorySnapshot>
+        {
+            new(
+                TempCleanupCategoryId.UserTemp,
+                en ? "User Temporary Files" : "Kullanıcı Geçici Dosyaları",
+                en ? "%LOCALAPPDATA%\\Temp and validated user %TEMP% (excludes shaders & active captures)" : "%LOCALAPPDATA%\\Temp ve doğrulanmış kullanıcı %TEMP% (shader ve kayıtlar korunur)",
+                DefaultChecked: !isCrossAccountElevation,
+                RequiresAdmin: false,
+                IsLockedByPrivilege: isCrossAccountElevation,
+                LockReason: isCrossAccountElevation ? crossAccountLockMsg : null,
+                WarningNote: null,
+                userTempMeas.FileCount, userTempMeas.TotalBytes, userTempMeas.LockedCount, userTempMeas.IsTruncated),
+            new(
+                TempCleanupCategoryId.CrashDumps,
+                en ? "Application Crash Dumps" : "Uygulama Çökme Dökümleri",
+                @"%LOCALAPPDATA%\CrashDumps",
+                DefaultChecked: !isCrossAccountElevation,
+                RequiresAdmin: false,
+                IsLockedByPrivilege: isCrossAccountElevation,
+                LockReason: isCrossAccountElevation ? crossAccountLockMsg : null,
+                WarningNote: null,
+                crashMeas.FileCount, crashMeas.TotalBytes, crashMeas.LockedCount, crashMeas.IsTruncated),
+            new(
+                TempCleanupCategoryId.WerReports,
+                en ? "Windows Error Reports (WER)" : "Windows Hata Raporları (WER)",
+                isAdmin
+                    ? (en ? "User WER and System WER archives" : "Kullanıcı WER ve Sistem ProgramData WER arşivleri")
+                    : (en ? "User WER archives (System WER requires Admin)" : "Kullanıcı WER arşivleri (Sistem WER için Yönetici gerekir)"),
+                DefaultChecked: !isCrossAccountElevation || isAdmin,
+                RequiresAdmin: false,
+                IsLockedByPrivilege: isCrossAccountElevation && !isAdmin,
+                LockReason: (isCrossAccountElevation && !isAdmin) ? crossAccountLockMsg : null,
+                WarningNote: null,
+                werMeas.FileCount, werMeas.TotalBytes, werMeas.LockedCount, werMeas.IsTruncated),
+            new(
+                TempCleanupCategoryId.SystemTemp,
+                en ? "System Temporary Files" : "Sistem Geçici Dosyaları",
+                @"%WINDIR%\Temp",
+                DefaultChecked: isAdmin,
+                RequiresAdmin: true,
+                IsLockedByPrivilege: !isAdmin,
+                LockReason: !isAdmin ? adminLockMsg : null,
+                WarningNote: null,
+                sysTempMeas.FileCount, sysTempMeas.TotalBytes, sysTempMeas.LockedCount, sysTempMeas.IsTruncated),
+            new(
+                TempCleanupCategoryId.KernelCrashDumps,
+                en ? "Kernel Crash Dumps (BSOD)" : "Çekirdek Çökme Dökümleri",
+                @"%WINDIR%\MEMORY.DMP • %WINDIR%\Minidump",
+                DefaultChecked: false,
+                RequiresAdmin: true,
+                IsLockedByPrivilege: !isAdmin,
+                LockReason: !isAdmin ? adminLockMsg : null,
+                WarningNote: en
+                    ? "Deleting removes BSOD crash dump evidence used by Event & Crash diagnostics."
+                    : "Silinirse Olay Günlüğü / Çökme Taraması için mavi ekran döküm kanıtı kaldırılır.",
+                kernelDumpMeas.FileCount, kernelDumpMeas.TotalBytes, kernelDumpMeas.LockedCount, kernelDumpMeas.IsTruncated)
+        };
+
+        lock (InspectionCacheSync)
+        {
+            _cachedCategories = list;
+        }
+        return list;
+    }
+
+    public static OperationResult CleanSelectedCategories(
+        IReadOnlySet<TempCleanupCategoryId> selectedCategories,
+        bool isAdmin,
+        bool isCrossAccountElevation,
+        List<string>? proofLines = null)
+    {
+        if (selectedCategories is null || selectedCategories.Count == 0)
+        {
+            return new OperationResult(
+                false,
+                ModuleHelpers.T("Temizlenecek en az bir kategori seçin.", "Select at least one category to clean."));
+        }
+
+        string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string progData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string baseDir = AppContext.BaseDirectory;
+
+        int deletedFiles = 0;
+        long freedBytes = 0;
+
+        void CleanSingleFile(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath) || IsReparsePointPath(filePath) || !IsSafeToCleanPath(filePath, baseDir))
+                return;
+            try
+            {
+                long len = new FileInfo(filePath).Length;
+                File.Delete(filePath);
+                UnmarkSessionLockedFile(filePath);
+                deletedFiles++;
+                freedBytes += len;
+            }
+            catch
+            {
+                RecordSessionLockedFile(filePath);
+            }
+        }
+
+        void CleanDir(string root)
+        {
+            var (d, b) = CleanFolderCore(root, baseDir);
+            deletedFiles += d;
+            freedBytes += b;
+        }
+
+        try
+        {
+            if (selectedCategories.Contains(TempCleanupCategoryId.UserTemp) && !isCrossAccountElevation)
+            {
+                foreach (string root in ResolveUserTempRoots())
+                    CleanDir(root);
+            }
+
+            if (selectedCategories.Contains(TempCleanupCategoryId.CrashDumps) && !isCrossAccountElevation)
+            {
+                CleanDir(Path.Combine(localApp, "CrashDumps"));
+            }
+
+            if (selectedCategories.Contains(TempCleanupCategoryId.WerReports))
+            {
+                if (!isCrossAccountElevation)
+                    CleanDir(Path.Combine(localApp, "Microsoft", "Windows", "WER"));
+                if (isAdmin)
+                {
+                    string sysWerBase = Path.Combine(progData, "Microsoft", "Windows", "WER");
+                    foreach (string sub in new[] { "ReportArchive", "ReportQueue", "Temp" })
+                        CleanDir(Path.Combine(sysWerBase, sub));
+                }
+            }
+
+            if (selectedCategories.Contains(TempCleanupCategoryId.SystemTemp) && isAdmin)
+            {
+                CleanDir(Path.Combine(winDir, "Temp"));
+            }
+
+            if (selectedCategories.Contains(TempCleanupCategoryId.KernelCrashDumps) && isAdmin)
+            {
+                CleanSingleFile(Path.Combine(winDir, "MEMORY.DMP"));
+                CleanDir(Path.Combine(winDir, "Minidump"));
+            }
+        }
+        finally
+        {
+            InvalidateInspectionCache();
+        }
+
+        double freedMb = Math.Round(freedBytes / (1024.0 * 1024.0), 1);
+        proofLines?.Add(ModuleHelpers.T(
+            $"Geçici Dosya Temizliği ({selectedCategories.Count} kategori): {deletedFiles} dosya silindi ({freedMb:0.#} MB kazanıldı, shader/Prefetch/WU korundu)",
+            $"Temp File Cleanup ({selectedCategories.Count} categories): {deletedFiles} file(s) deleted ({freedMb:0.#} MB freed, shaders/Prefetch/WU preserved)"));
+        return new OperationResult(
+            true,
+            ModuleHelpers.T(
+                $"Geçici dosya temizliği tamamlandı: {deletedFiles} dosya ({freedMb:0.#} MB) temizlendi.",
+                $"Temp file cleanup completed: {deletedFiles} file(s) ({freedMb:0.#} MB) removed."));
+    }
+
+    private static (int DeletedFiles, long FreedBytes) CleanFolderCore(string root, string baseDir)
+    {
+        int deletedFiles = 0;
+        long freedBytes = 0;
+        if (string.IsNullOrWhiteSpace(root)
+            || !Directory.Exists(root)
+            || IsReparsePointPath(root)
+            || !IsSafeToCleanPath(root, baseDir))
+        {
+            return (0, 0);
+        }
+
+        try
+        {
+            var singleLevelOpts = CreateSingleLevelSafeEnumerationOptions();
+            var stack = new Stack<DirectoryInfo>();
+            var candidateSubDirs = new List<string>();
+            stack.Push(new DirectoryInfo(root));
+
+            while (stack.Count > 0)
+            {
+                var dirInfo = stack.Pop();
+                IEnumerable<FileSystemInfo> entries;
+                try { entries = dirInfo.EnumerateFileSystemInfos("*", singleLevelOpts); }
+                catch { continue; }
+
+                try
+                {
+                    foreach (var fsi in entries)
+                    {
+                        FileAttributes attrs;
+                        try { attrs = fsi.Attributes; }
+                        catch { continue; }
+
+                        if (IsReparsePointAttributes(attrs))
+                            continue;
+
+                        string fullPath = fsi.FullName;
+                        if (!IsSafeToCleanPath(fullPath, baseDir))
+                            continue;
+
+                        if ((attrs & FileAttributes.Directory) != 0)
+                        {
+                            if (fsi is DirectoryInfo subDir)
+                            {
+                                stack.Push(subDir);
+                                candidateSubDirs.Add(fullPath);
+                            }
+                        }
+                        else if (fsi is FileInfo fi)
+                        {
+                            try
+                            {
+                                long len = fi.Length;
+                                File.Delete(fullPath);
+                                UnmarkSessionLockedFile(fullPath);
+                                deletedFiles++;
+                                freedBytes += len;
+                            }
+                            catch
+                            {
+                                RecordSessionLockedFile(fullPath);
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            for (int i = candidateSubDirs.Count - 1; i >= 0; i--)
+            {
+                string dir = candidateSubDirs[i];
+                try
+                {
+                    if (IsReparsePointPath(dir)) continue;
+                    if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                        Directory.Delete(dir, recursive: false);
+                }
+                catch { }
+            }
+        }
+        catch { }
+
+        return (deletedFiles, freedBytes);
     }
 
     internal static void ClearSessionLockedFilesForTest()
@@ -574,9 +1131,9 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
             ShortSummary: hasCleanable
                 ? improvableSummary
                 : cleanSummary,
-            EngineeringNote: "Yalnızca %LOCALAPPDATA%\\Temp ve %LOCALAPPDATA%\\CrashDumps içindeki kilitli olmayan dosyaları temizler. NVIDIA\\DXCache, AMD\\DxCache, D3DSCache shader önbellekleri ile NVIDIA geçici kayıt klasörleri (Highlights/ShadowPlay/NvContainer/NvApp) KESİNLİKLE hariç tutulur; symlink/junction noktaları atlanır.",
+            EngineeringNote: "Oyun gölgelendirici (shader) önbelleklerine ve aktif NVIDIA kayıt klasörlerine dokunmadan kilitli olmayan geçici dosyalar ile uygulama çökme dökümlerini temizler. Yalnızca %LOCALAPPDATA%\\Temp ve %LOCALAPPDATA%\\CrashDumps hedeflenir; sembolik bağlantılar (junction/symlink) ve kullanımdaki dosyalar atlanır.",
             State: hasCleanable ? ModuleState.Improvable : ModuleState.Optimal,
-            StateLabel: hasCleanable ? StateLabels.Iyilestirilebilir : StateLabels.Aktif,
+            StateLabel: hasCleanable ? StateLabels.Uygulanabilir : StateLabels.Aktif,
             RequiresAdmin: false, DiffRows: rows, AffectedItems: Array.Empty<string>(),
             AutoRecommended: false, Tier: Tier,
             TradeoffNote: "Bakım modülüdür (geri alınmaz, geçici dosyalar kalıcı silinir); shader önbelleklerine dokunulmaz ve kullanımdaki dosyalar sessizce atlanır.",
@@ -587,119 +1144,18 @@ public sealed class SafeTempCleanupModule : IOptimizationModule
         HardwareSnapshot hw, BackupManager backupManager, bool isAdmin,
         OptimizationBackup? bundleBackup = null, List<string>? proofLines = null)
     {
-        var (tempDir, crashDir) = GetTargetFolders();
-        int deletedFiles = 0;
-        long freedBytes = 0;
-        string baseDir = AppContext.BaseDirectory;
-
-        void CleanFolder(string root)
+        bool crossAccount = ElevationGuard.Current.IsCrossAccountElevation;
+        var defaultCategories = new HashSet<TempCleanupCategoryId>
         {
-            if (string.IsNullOrWhiteSpace(root)
-                || !Directory.Exists(root)
-                || IsReparsePointPath(root)
-                || !IsSafeToCleanPath(root, baseDir))
-            {
-                return;
-            }
+            TempCleanupCategoryId.UserTemp,
+            TempCleanupCategoryId.CrashDumps,
+            TempCleanupCategoryId.WerReports
+        };
+        if (isAdmin)
+            defaultCategories.Add(TempCleanupCategoryId.SystemTemp);
 
-            try
-            {
-                var singleLevelOpts = CreateSingleLevelSafeEnumerationOptions();
-                var stack = new Stack<DirectoryInfo>();
-                var candidateSubDirs = new List<string>();
-                stack.Push(new DirectoryInfo(root));
-
-                while (stack.Count > 0)
-                {
-                    var dirInfo = stack.Pop();
-                    IEnumerable<FileSystemInfo> entries;
-                    try
-                    {
-                        entries = dirInfo.EnumerateFileSystemInfos("*", singleLevelOpts);
-                    }
-                    catch
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        foreach (var fsi in entries)
-                        {
-                            FileAttributes attrs;
-                            try { attrs = fsi.Attributes; }
-                            catch { continue; }
-
-                            if (IsReparsePointAttributes(attrs))
-                                continue;
-
-                            string fullPath = fsi.FullName;
-                            if (!IsSafeToCleanPath(fullPath, baseDir))
-                                continue; // Dışlanan klasörleri kökünde buda; Apply bütçe sınırı olmadan tüm güvenli ağacı temizler
-
-                            if ((attrs & FileAttributes.Directory) != 0)
-                            {
-                                if (fsi is DirectoryInfo subDir)
-                                {
-                                    stack.Push(subDir);
-                                    candidateSubDirs.Add(fullPath);
-                                }
-                            }
-                            else if (fsi is FileInfo fi)
-                            {
-                                try
-                                {
-                                    long len = fi.Length;
-                                    File.Delete(fullPath);
-                                    UnmarkSessionLockedFile(fullPath);
-                                    deletedFiles++;
-                                    freedBytes += len;
-                                }
-                                catch
-                                {
-                                    // Locked / in-use files are skipped and tracked for this session so the card calms to Optimal
-                                    RecordSessionLockedFile(fullPath);
-                                }
-                            }
-                        }
-                    }
-                    catch { }
-                }
-
-                for (int i = candidateSubDirs.Count - 1; i >= 0; i--)
-                {
-                    string dir = candidateSubDirs[i];
-                    try
-                    {
-                        if (IsReparsePointPath(dir)) continue;
-                        if (!Directory.EnumerateFileSystemEntries(dir).Any())
-                            Directory.Delete(dir, recursive: false);
-                    }
-                    catch { }
-                }
-            }
-            catch { }
-        }
-
-        try
-        {
-            CleanFolder(tempDir);
-            CleanFolder(crashDir);
-        }
-        finally
-        {
-            InvalidateInspectionCache();
-        }
-
-        double freedMb = Math.Round(freedBytes / (1024.0 * 1024.0), 1);
-        proofLines?.Add(ModuleHelpers.T(
-            $"Güvenli Temizlik: {deletedFiles} dosya silindi ({freedMb:0.#} MB kazanıldı, DXCache/D3DSCache korundu)",
-            $"Safe Cleanup: {deletedFiles} file(s) deleted ({freedMb:0.#} MB freed, DXCache/D3DSCache preserved)"));
-        return new OperationResult(
-            true,
-            ModuleHelpers.T(
-                $"Güvenli temizlik tamamlandı: {deletedFiles} dosya ({freedMb:0.#} MB) temizlendi.",
-                $"Safe cleanup completed: {deletedFiles} file(s) ({freedMb:0.#} MB) removed."));
+        // KernelCrashDumps (MEMORY.DMP / Minidump) is NEVER included in default Apply; user must opt in explicitly.
+        return CleanSelectedCategories(defaultCategories, isAdmin, crossAccount, proofLines);
     }
 
     public OperationResult Revert(HardwareSnapshot hw, BackupManager backupManager, bool isAdmin)

@@ -31,6 +31,9 @@ jobs:
       - name: Run TrueTick.Tests (Release)
         run: dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
+      - name: Run Isolated Live HKCU Backup/Restore Test (Release)
+        run: dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release -- --ci-live-hkcu
+
       - name: Publish Single-File Portable EXE (Tag Release)
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh

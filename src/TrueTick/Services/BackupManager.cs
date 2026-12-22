@@ -114,7 +114,8 @@ public sealed record BackupDiffRow(
     string ItemName,
     string BackupOriginalValue,
     string CurrentLiveValue,
-    string TargetPath
+    string TargetPath,
+    string? SourceModuleId = null
 );
 
 public sealed record OperationResult(
@@ -838,6 +839,9 @@ public sealed class BackupManager
             var taskEntries = data.ScheduledTaskEntries ?? new List<ScheduledTaskBackupEntry>();
             var fileEntries = data.JsonFileEntries ?? new List<JsonFileBackupEntry>();
             var displayEntries = data.DisplayModeEntries ?? new List<DisplayModeBackupEntry>();
+            string? fallbackModuleId = !IsBundleOrSyntheticModuleId(data.ModuleId) ? data.ModuleId.Trim() : null;
+            string? ResolveSourceId(string? entryModuleId) =>
+                !IsBundleOrSyntheticModuleId(entryModuleId) ? entryModuleId!.Trim() : fallbackModuleId;
 
             var fileNameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var r in regEntries)
@@ -861,7 +865,7 @@ public sealed class BackupManager
                     ? $@"{r.Hive}\{r.SubKey}\{r.ValueName}"
                     : (r.ValueName.Contains('\\') ? SanitizeProfilePath(r.ValueName) : $@"{r.Hive}\{r.SubKey}");
 
-                rows.Add(new BackupDiffRow(displayLabel, origStr, liveStr, techPath));
+                rows.Add(new BackupDiffRow(displayLabel, origStr, liveStr, techPath, ResolveSourceId(r.SourceModuleId)));
             }
 
             foreach (var p in pwrEntries)
@@ -873,7 +877,8 @@ public sealed class BackupManager
                     ItemName: string.IsNullOrWhiteSpace(p.Label) ? p.SettingGuid : p.Label,
                     BackupOriginalValue: $"AC={p.AcValueIndex}",
                     CurrentLiveValue: liveVal.HasValue ? $"AC={liveVal.Value}" : "—",
-                    TargetPath: $"powercfg {p.SubGroupGuid}\\{p.SettingGuid}"));
+                    TargetPath: $"powercfg {p.SubGroupGuid}\\{p.SettingGuid}",
+                    SourceModuleId: ResolveSourceId(p.SourceModuleId)));
             }
 
             foreach (var s in svcEntries)
@@ -884,7 +889,8 @@ public sealed class BackupManager
                     ItemName: $"{Strings.BackupDiffServicePrefix}{s.ServiceName}",
                     BackupOriginalValue: ServiceNative.FormatStartType(s.OriginalStartType),
                     CurrentLiveValue: ServiceNative.FormatStartType(liveStart),
-                    TargetPath: $@"SCM\{s.ServiceName}"));
+                    TargetPath: $@"SCM\{s.ServiceName}",
+                    SourceModuleId: ResolveSourceId(s.SourceModuleId)));
             }
 
             foreach (var t in taskEntries)
@@ -894,7 +900,8 @@ public sealed class BackupManager
                     ItemName: $"{Strings.BackupDiffTaskPrefix}{t.TaskPath}",
                     BackupOriginalValue: t.WasEnabled ? Strings.StartupStateEnabled : Strings.StartupStateDisabled,
                     CurrentLiveValue: Strings.BackupDiffTaskType,
-                    TargetPath: $"TaskScheduler\\{t.TaskPath}"));
+                    TargetPath: $"TaskScheduler\\{t.TaskPath}",
+                    SourceModuleId: ResolveSourceId(t.SourceModuleId)));
             }
 
             foreach (var f in fileEntries)
@@ -904,7 +911,8 @@ public sealed class BackupManager
                     ItemName: Path.GetFileName(f.FilePath),
                     BackupOriginalValue: f.Existed ? Strings.BackupDiffFileCharsFormat(f.OriginalContent?.Length ?? 0) : Strings.BackupValueMissingDelete,
                     CurrentLiveValue: File.Exists(f.FilePath) ? Strings.BackupDiffFilePresent : Strings.BackupValueMissing,
-                    TargetPath: SanitizeProfilePath(f.FilePath)));
+                    TargetPath: SanitizeProfilePath(f.FilePath),
+                    SourceModuleId: ResolveSourceId(f.SourceModuleId)));
             }
 
             foreach (var d in displayEntries)
@@ -914,7 +922,8 @@ public sealed class BackupManager
                     ItemName: string.IsNullOrWhiteSpace(d.FriendlyName) ? d.DeviceName : d.FriendlyName,
                     BackupOriginalValue: $"{d.Width}x{d.Height} @ {d.OriginalHz} Hz",
                     CurrentLiveValue: Strings.BackupDiffDisplayTargetFormat(d.TargetHz),
-                    TargetPath: d.DeviceName));
+                    TargetPath: d.DeviceName,
+                    SourceModuleId: ResolveSourceId(d.SourceModuleId)));
             }
         }
         catch (Exception ex)

@@ -305,8 +305,8 @@ internal static class ViewPresentationHelper
                         ? "Personal impact: Disables Windows software audio effects (DisableSysFx=1) on the active output endpoint; bypasses software EQ or virtual surround if used, and requires a restart or Windows Audio service refresh."
                         : "Kişisel ayarlara etkisi: Aktif ses çıkışında yazılımsal efektleri (DisableSysFx=1) kapatır; özel EQ veya sanal surround yazılımı kullanıyorsanız bu efektler devre dışı kalabilir ve tam etki için yeniden başlatma veya Windows Ses servisinin yenilenmesi gerekir.",
                     _ => en
-                        ? "Personal impact: Included in the hardware-matched safe baseline package with atomic backup and one-click undo."
-                        : "Kişisel ayarlara etkisi: Donanıma uygun güvenli temel pakete dahildir; atomik yedekle tek tıkla geri alınabilir."
+                        ? "Personal impact: Included in the hardware-matched core tweaks package with atomic backup and one-click undo."
+                        : "Kişisel ayarlara etkisi: Donanıma uygun temel ayarlar paketine dahildir; atomik yedekle tek tıkla geri alınabilir."
                 };
                 return (en ? "On this device: In Package (Auto-Recommended)" : "Bu cihazda: Pakette (Önerilenlere dahil)", extra, false);
             }

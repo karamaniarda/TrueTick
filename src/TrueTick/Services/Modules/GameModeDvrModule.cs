@@ -9,7 +9,7 @@ public sealed class GameModeDvrModule : IOptimizationModule
     private const string GameConfigStoreKey = @"System\GameConfigStore";
 
     public string Id => ModuleId;
-    public string Title => "Oyun Modu & Arka Plan Kaydı";
+    public string Title => "Oyun Modu ve Arka Plan Kaydı";
     public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => false;
@@ -41,12 +41,12 @@ public sealed class GameModeDvrModule : IOptimizationModule
 
         return new OptimizationModuleStatus(
             Id: ModuleId,
-            Title: "Oyun Modu & Arka Plan Kaydı",
+            Title: "Oyun Modu ve Arka Plan Kaydı",
             Category: "Sistem",
             ShortSummary: "Windows Oyun Modunu korur, arka planda gizli kaydı kapatır.",
-            EngineeringNote: "Yalnızca HKCU kullanıcı anahtarlarını düzenler (Policies\\AllowGameDVR yazmaz; Xbox Game Bar parti/ses veya X3D çekirdek parkı yapısını kırmaz).",
+            EngineeringNote: "Windows Oyun Modunu açık tutarken ekran kartı ve bellek yükü yaratan gizli arka plan video kaydını kapatır. Yalnızca HKCU kullanıcı anahtarlarını düzenler (Policies\\AllowGameDVR yazmaz; Xbox Game Bar parti/ses veya X3D çekirdek parkı yapısını bozmaz).",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: false,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

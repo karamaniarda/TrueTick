@@ -10,7 +10,7 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
     private const string UserGpuPrefsSubKey = @"Software\Microsoft\DirectX\UserGpuPreferences";
 
     public string Id => ModuleId;
-    public string Title => "Arka Plan Uygulama GPU Ayrımı";
+    public string Title => "Arka Plan GPU Yönlendirme";
     public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => false;
@@ -246,9 +246,9 @@ public sealed class HybridGpuRoutingModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: $"Oyun dışı arka plan uygulamalarını dahili grafiğe yönlendirir ({alreadyOk}/{targets.Count}).",
-            EngineeringNote: "Jeton-korumalı ayrıştırıcı ile yalnızca GpuPreference=1; jetonunu günceller (mevcut AutoHDREnable / SwapEffectUpgradeEnable bayraklarını asla ezmez). Diskte artık olmayan eski Discord\\app-* ve Opera GX sürüm kayıtlarını yedekleyip temizler.",
+            EngineeringNote: "Çift grafikli dizüstü bilgisayarlarda tarayıcı, sohbet ve başlatıcı uygulamalarını dahili GPU'ya yönlendirerek harici ekran kartının VRAM ve bellek bant genişliğini oyunlara ayırır. Mevcut AutoHDREnable / SwapEffectUpgradeEnable bayraklarını koruyarak yalnızca GpuPreference=1 değerini yazar ve silinmiş eski sürüm kayıtlarını temizler.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: false,
             DiffRows: rows,
             AffectedItems: affected,

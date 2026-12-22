@@ -9,7 +9,7 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
     private const string DisplayClassBaseKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
     public string Id => ModuleId;
-    public string Title => "Grafik Sunum & Sürücü Hijyeni";
+    public string Title => "GPU Planlama ve Tam Ekran";
     public string Category => "Görüntü";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
@@ -107,6 +107,23 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
         var (hwAutoRec, hwWarn, _) = EvaluateHagsEligibility(hw);
         HagsRuntimeStatus rt = runtimeHags ?? new HagsRuntimeStatus(false, false, false, false);
 
+        if (!hwAutoRec)
+        {
+            string curText = regHwSchMode switch
+            {
+                2 => "Açık (2)",
+                1 => "Kapalı (1)",
+                _ => rt.Queried ? (rt.HwSchEnabled ? "Açık (WDDM 2.7 Varsayılan)" : "Kapalı (Varsayılan)") : "Varsayılan"
+            };
+            return new HagsEvaluation(
+                HagsOptimal: true,
+                ShouldWriteHags: false,
+                AutoRecommended: false,
+                Warning: hwWarn,
+                CurrentDisplay: curText,
+                TargetDisplay: "Gerekmez (iGPU / < 6 GB)");
+        }
+
         if (rt.Queried && !rt.HwSchSupported)
         {
             return new HagsEvaluation(
@@ -169,6 +186,7 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
         int? fseHonor = ModuleHelpers.ReadRegDword("HKCU", GameConfigStoreKey, "GameDVR_HonorUserFSEBehaviorMode");
         var runtimeHags = hw.HagsRuntime ?? HardwareProbe.QueryWddm27HagsStatus();
 
+        var (hwEligible, _, _) = EvaluateHagsEligibility(hw);
         var hagsEval = EvaluateHagsState(hw, hags, runtimeHags);
         var amdUlpsGpus = GetAmdUlpsTargetGpus(hw);
 
@@ -196,19 +214,41 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
 
         bool optimal = hagsOk && fsoOk && ulpsOk;
 
+        if (!hwEligible && fsoOk && ulpsOk)
+        {
+            return new OptimizationModuleStatus(
+                Id: Id,
+                Title: Title,
+                Category: Category,
+                ShortSummary: "6 GB ve üzeri harici ekran kartı bulunmadığından donanım grafik planlaması uygulanmaz.",
+                EngineeringNote: "Donanım hızlandırmalı GPU planlaması (HAGS) yalnızca 6 GB ve üzeri harici ekran kartlarında önerilir; dahili veya düşük VRAM'li kartlarda sistem belleğinde ek baskı yaratabileceği için değiştirilmez. Tam ekran iyileştirmeleri ve AMD güç tasarrufu ayarları bu sistemde zaten uygun durumdadır.",
+                State: ModuleState.NotApplicable,
+                StateLabel: StateLabels.Gerekmez,
+                RequiresAdmin: RequiresAdmin,
+                DiffRows: rows,
+                AffectedItems: Array.Empty<string>(),
+                AutoRecommended: false,
+                ConflictWarning: null,
+                Tier: Tier,
+                IconGlyph: IconGlyph);
+        }
+
+        bool effectiveAutoRec = hwEligible ? hagsEval.AutoRecommended : (!fsoOk || !ulpsOk);
+        string? effectiveWarning = hwEligible ? hagsEval.Warning : null;
+
         return new OptimizationModuleStatus(
             Id: Id,
             Title: Title,
             Category: Category,
-            ShortSummary: "Donanım grafik zamanlamasını ve akıcı oyun sunumunu düzenler.",
-            EngineeringNote: "HwSchMode=2 (HAGS — NVIDIA DLSS Frame Generation için gereklidir, WDDM 2.7 çalışma zamanı sorgusu ile doğrulanır ve yeniden başlatma sonrası etkinleşir; iGPU, <6 GB VRAM veya açıkça HwSchMode=1 kapatılmış sistemlerde otomatik paketten çıkarılır), global Fullscreen Optimizations=0 (DX12 flip-model korur) ve yalnızca gerçek AMD dGPU veya laptop AMD GPU'da EnableUlps=0 ayarlar. NVIDIA ShadowPlay / Instant Replay (DwmDvrEnabledV1) kayıt tercihine dokunmaz.",
+            ShortSummary: "Donanım grafik planlamasını ve tam ekran oyun sunumunu düzenler.",
+            EngineeringNote: "6 GB ve üzeri harici ekran kartlarında donanım hızlandırmalı GPU planlamasını (HwSchMode=2) ve modern DX12 pencereli/tam ekran geçişlerini (Fullscreen Optimizations) etkin tutar; NVIDIA DLSS Frame Generation için ön koşuldur ve yeniden başlatma sonrası etkinleşir. Dahili GPU, 6 GB altı VRAM veya kullanıcı tarafından açıkça kapatılmış (HwSchMode=1) sistemlerde HAGS'e dokunmaz; yalnızca gerçek AMD ekran kartlarında EnableUlps=0 uygular ve NVIDIA kayıt tercihlerini korur.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: RequiresAdmin,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),
-            AutoRecommended: hagsEval.AutoRecommended,
-            ConflictWarning: hagsEval.Warning,
+            AutoRecommended: effectiveAutoRec,
+            ConflictWarning: effectiveWarning,
             Tier: Tier,
             IconGlyph: IconGlyph);
     }
@@ -273,8 +313,8 @@ public sealed class GpuPresentationHygieneModule : IOptimizationModule
             return new OperationResult(
                 true,
                 ModuleHelpers.T(
-                    "GPU sunum ve sürücü hijyeni uygulandı (HAGS değişikliği yeniden başlatma sonrası etkinleşir).",
-                    "GPU presentation and driver hygiene applied (HAGS takes effect after restart)."),
+                    "GPU planlama ve tam ekran ayarları uygulandı (HAGS değişikliği yeniden başlatma sonrası etkinleşir).",
+                    "GPU scheduling and fullscreen settings applied (HAGS takes effect after restart)."),
                 BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException ex)

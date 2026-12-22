@@ -5,7 +5,7 @@ public sealed class UsbPowerGuardModule : IOptimizationModule
     public const string ModuleId = "usb_power_guard";
 
     public string Id => ModuleId;
-    public string Title => "USB Çevre Birimi Güç Koruması";
+    public string Title => "USB Uyku Koruması";
     public string Category => "Giriş";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
@@ -32,9 +32,9 @@ public sealed class UsbPowerGuardModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Fare, klavye ve kulaklıklarda USB uyku kesintisini önler.",
-            EngineeringNote: "Prizde (AC) USB Selective Suspend ve USB 3 Link Power Management (d4e98f31-5ffe-4ce1-be31-1b38b384c009) değerlerini 0 yapar; pil (DC) ayarlarını korur.",
+            EngineeringNote: "Oyun sırasında fare, klavye veya USB ses aygıtlarının güç tasarrufu nedeniyle anlık uykuya geçip gecikme ya da kopma yaratmasını önler. Yalnızca prizde (AC) USB Selective Suspend ve USB 3 Link Power Management değerlerini 0 yapar; pil (DC) ayarlarını korur.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: RequiresAdmin,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

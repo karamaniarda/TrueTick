@@ -16,6 +16,27 @@ public sealed record MousePollingResult(
     double DurationSeconds
 );
 
+public sealed record TimerJitterProgress(
+    double ElapsedSeconds,
+    double TotalSeconds,
+    int SampleCount,
+    double LiveP50Ms,
+    double LiveP95Ms,
+    double LatestDeltaMs
+);
+
+public sealed record TimerJitterResult(
+    int SampleCount,
+    double TargetMs,
+    double P50Ms,
+    double P95Ms,
+    double P99Ms,
+    double MaxMs,
+    double DurationSeconds,
+    IReadOnlyList<double> SparklineMs,
+    DateTime MeasuredAt
+);
+
 public sealed record TimerResolutionSnapshot(
     uint Min100Ns,
     uint Max100Ns,
@@ -74,8 +95,14 @@ public sealed record GatewayPingResult(
 public static class GameLabService
 {
     public const int MouseTestDurationSeconds = 5;
+    public const int MouseTestTimestampCapacity = 40_000;
+    public const int TimerJitterDurationSeconds = 5;
     public const int GatewayPingSampleCount = 10;
     public const int WmInputMessage = 0x00FF;
+
+    private const uint CreateWaitableTimerHighResolution = 0x00000002u;
+    private const uint TimerAllAccess = 0x001F0003u;
+    private const uint WaitObject0 = 0x00000000u;
 
     private const ushort HidUsagePageGeneric = 0x01;
     private const ushort HidUsageGenericMouse = 0x02;
@@ -122,6 +149,28 @@ public static class GameLabService
         out uint minimumResolution,
         out uint maximumResolution,
         out uint currentResolution);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateWaitableTimerExW(
+        IntPtr lpTimerAttributes,
+        string? lpTimerName,
+        uint dwFlags,
+        uint dwDesiredAccess);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetWaitableTimer(
+        IntPtr hTimer,
+        ref long pDueTime,
+        int lPeriod,
+        IntPtr pfnCompletionRoutine,
+        IntPtr lpArgToCompletionRoutine,
+        bool fResume);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
 
     // ---- 1. Raw Input Fare Yoklama & Jitter (Saf test edilebilir analiz + güvenli pencere kaydı) ----
 
@@ -244,7 +293,161 @@ public static class GameLabService
         return best;
     }
 
-    // ---- 2. Anlık Zamanlayıcı Çözünürlüğü (NtQueryTimerResolution — salt-okunur) ----
+    // ---- 2. Waitable Timer Jitter (5 sn, 1 ms hedef, Task.Run, p50/p95/p99/max + sparkline) ----
+
+    public static TimerJitterResult AnalyzeTimerJitterDeltasMs(
+        IReadOnlyList<double> deltasMs,
+        double targetMs = 1.0,
+        double durationSeconds = TimerJitterDurationSeconds,
+        int sparklinePointCount = 48,
+        DateTime? measuredAt = null)
+    {
+        if (deltasMs is null || deltasMs.Count == 0)
+        {
+            return new TimerJitterResult(0, targetMs, 0, 0, 0, 0, durationSeconds, Array.Empty<double>(), measuredAt ?? DateTime.Now);
+        }
+
+        var valid = new List<double>(deltasMs.Count);
+        for (int i = 0; i < deltasMs.Count; i++)
+        {
+            double v = deltasMs[i];
+            if (!double.IsNaN(v) && !double.IsInfinity(v) && v >= 0.0 && v <= 500.0)
+                valid.Add(v);
+        }
+
+        if (valid.Count == 0)
+            return new TimerJitterResult(0, targetMs, 0, 0, 0, 0, durationSeconds, Array.Empty<double>(), measuredAt ?? DateTime.Now);
+
+        var sorted = new List<double>(valid);
+        sorted.Sort();
+
+        double p50 = PercentileSorted(sorted, 0.50);
+        double p95 = PercentileSorted(sorted, 0.95);
+        double p99 = PercentileSorted(sorted, 0.99);
+        double max = sorted[^1];
+
+        var sparkline = DownsampleSparkline(valid, Math.Clamp(sparklinePointCount, 8, 120));
+
+        return new TimerJitterResult(
+            SampleCount: valid.Count,
+            TargetMs: targetMs,
+            P50Ms: Math.Round(p50, 3),
+            P95Ms: Math.Round(p95, 3),
+            P99Ms: Math.Round(p99, 3),
+            MaxMs: Math.Round(max, 3),
+            DurationSeconds: Math.Round(durationSeconds, 2),
+            SparklineMs: sparkline,
+            MeasuredAt: measuredAt ?? DateTime.Now);
+    }
+
+    private static double PercentileSorted(IReadOnlyList<double> sorted, double quantile)
+    {
+        if (sorted.Count == 0) return 0;
+        if (sorted.Count == 1) return sorted[0];
+        double idx = Math.Clamp(quantile, 0.0, 1.0) * (sorted.Count - 1);
+        int lo = (int)Math.Floor(idx);
+        int hi = Math.Min(sorted.Count - 1, lo + 1);
+        double frac = idx - lo;
+        return sorted[lo] + (sorted[hi] - sorted[lo]) * frac;
+    }
+
+    private static IReadOnlyList<double> DownsampleSparkline(IReadOnlyList<double> samples, int targetPoints)
+    {
+        if (samples.Count <= targetPoints)
+            return samples.Select(v => Math.Round(v, 3)).ToList();
+
+        var result = new List<double>(targetPoints);
+        double bucketSize = (double)samples.Count / targetPoints;
+        for (int b = 0; b < targetPoints; b++)
+        {
+            int start = (int)Math.Floor(b * bucketSize);
+            int end = Math.Min(samples.Count, (int)Math.Floor((b + 1) * bucketSize));
+            if (end <= start) end = Math.Min(samples.Count, start + 1);
+
+            // Preserve spikes per bucket by taking local max
+            double peak = 0;
+            for (int i = start; i < end; i++)
+            {
+                if (samples[i] > peak) peak = samples[i];
+            }
+            result.Add(Math.Round(peak, 3));
+        }
+        return result;
+    }
+
+    public static Task<TimerJitterResult> RunWaitableTimerJitterAsync(
+        int durationSeconds = TimerJitterDurationSeconds,
+        Action<TimerJitterProgress>? onProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        int clampedSec = Math.Clamp(durationSeconds, 1, 15);
+        return Task.Run(() => RunWaitableTimerJitterCore(clampedSec, onProgress, cancellationToken), cancellationToken);
+    }
+
+    private static TimerJitterResult RunWaitableTimerJitterCore(
+        int durationSeconds,
+        Action<TimerJitterProgress>? onProgress,
+        CancellationToken cancellationToken)
+    {
+        const double targetMs = 1.0;
+        long dueTime100Ns = -10_000L; // 1.0 ms relative
+        var samples = new List<double>(durationSeconds * 1050);
+
+        IntPtr hTimer = CreateWaitableTimerExW(IntPtr.Zero, null, CreateWaitableTimerHighResolution, TimerAllAccess);
+        if (hTimer == IntPtr.Zero)
+            hTimer = CreateWaitableTimerExW(IntPtr.Zero, null, 0u, TimerAllAccess);
+
+        if (hTimer == IntPtr.Zero)
+            return AnalyzeTimerJitterDeltasMs(Array.Empty<double>(), targetMs, durationSeconds);
+
+        try
+        {
+            var totalSw = Stopwatch.StartNew();
+            var progressSw = Stopwatch.StartNew();
+            double totalLimitMs = durationSeconds * 1000.0;
+            double ticksToMs = 1000.0 / Stopwatch.Frequency;
+
+            while (totalSw.Elapsed.TotalMilliseconds < totalLimitMs && !cancellationToken.IsCancellationRequested)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                long due = dueTime100Ns;
+                if (!SetWaitableTimer(hTimer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false))
+                    break;
+
+                uint wait = WaitForSingleObject(hTimer, 500u);
+                long t1 = Stopwatch.GetTimestamp();
+                if (wait != WaitObject0)
+                    break;
+
+                double actualMs = (t1 - t0) * ticksToMs;
+                double overshootMs = Math.Max(0.0, actualMs - targetMs);
+                samples.Add(overshootMs);
+
+                if (onProgress is not null && progressSw.ElapsedMilliseconds >= 200 && samples.Count >= 5)
+                {
+                    progressSw.Restart();
+                    var snapshot = new List<double>(samples);
+                    snapshot.Sort();
+                    onProgress(new TimerJitterProgress(
+                        ElapsedSeconds: Math.Round(totalSw.Elapsed.TotalSeconds, 1),
+                        TotalSeconds: durationSeconds,
+                        SampleCount: samples.Count,
+                        LiveP50Ms: Math.Round(PercentileSorted(snapshot, 0.50), 3),
+                        LiveP95Ms: Math.Round(PercentileSorted(snapshot, 0.95), 3),
+                        LatestDeltaMs: Math.Round(overshootMs, 3)));
+                }
+            }
+
+            totalSw.Stop();
+            return AnalyzeTimerJitterDeltasMs(samples, targetMs, totalSw.Elapsed.TotalSeconds);
+        }
+        finally
+        {
+            _ = CloseHandle(hTimer);
+        }
+    }
+
+    // ---- 3. Anlık Zamanlayıcı Çözünürlüğü (NtQueryTimerResolution — salt-okunur) ----
 
     public static TimerResolutionSnapshot QueryTimerResolution()
     {

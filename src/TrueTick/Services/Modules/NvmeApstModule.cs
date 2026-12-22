@@ -5,7 +5,7 @@ public sealed class NvmeApstModule : IOptimizationModule
     public const string ModuleId = "nvme_apst_latency";
 
     public string Id => ModuleId;
-    public string Title => "Disk Gecikme Koruması";
+    public string Title => "SSD Uyku Koruması";
     public string Category => "Disk";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => true;
@@ -53,9 +53,9 @@ public sealed class NvmeApstModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Prizde yüksek hızlı diskin anlık uyku gecikmelerini önler.",
-            EngineeringNote: "powrprof.dll üzerinden yalnızca aktif güç planının AC (priz) NVMe APST parametrelerini 0 ms yapar; pil (DC) verimliliğine dokunmaz.",
+            EngineeringNote: "Oyun içi harita ve doku yüklemelerinde NVMe diskin düşük güç uykusundan uyanırken oluşturduğu anlık takılmaları önler. powrprof.dll üzerinden yalnızca aktif güç planının priz (AC) NVMe APST gecikme eşiklerini 0 ms yapar; pil (DC) verimliliğine dokunmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: RequiresAdmin,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

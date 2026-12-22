@@ -15,7 +15,7 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
     private static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, int[] pvParam, uint fWinIni);
 
     public string Id => ModuleId;
-    public string Title => "Doğrudan Fare Hassasiyeti";
+    public string Title => "1:1 Fare Hassasiyeti";
     public string Category => "Giriş";
     public ModuleTier Tier => ModuleTier.Recommended;
     public bool RequiresAdmin => false;
@@ -57,9 +57,9 @@ public sealed class MouseRawPrecisionModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Windows fare ivmesini kapatarak birebir hedef hareketi sağlar.",
-            EngineeringNote: "HKCU\\Control Panel\\Mouse altında MouseSpeed=0 (EPP kapalı), Threshold1/2=0 yazar ve SystemParametersInfoW(SPI_SETMOUSE) ile anında uygular. Not: Modern oyunların çoğu doğrudan Raw Input (WM_INPUT) kullandığı için bu ayar esasen masaüstü imlecini, oyun menülerini ve Raw Input kullanmayan eski oyunları etkiler.",
+            EngineeringNote: "Windows işaretçi ivmesini kapatarak masaüstünde, oyun menülerinde ve Raw Input (WM_INPUT) kullanmayan oyunlarda fare hareketinin birebir aktarılmasını sağlar. HKCU\\Control Panel\\Mouse altında MouseSpeed=0, Threshold1/2=0 yazar ve SystemParametersInfoW(SPI_SETMOUSE) ile yeniden başlatmadan uygular.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: RequiresAdmin,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),

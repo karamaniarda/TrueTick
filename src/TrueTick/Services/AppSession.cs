@@ -84,8 +84,15 @@ public sealed class AppSession
     public bool CanOfferHealthRepair { get; private set; }
     public bool IsHealthBusy => HealthProgress is not null && HealthProgress.Mode != SystemHealthOperationMode.Idle;
     public MousePollingResult? LastMousePollingResult { get; private set; }
+    public MousePollingResult? MousePollingBaseline { get; private set; }
     public bool IsMouseTesting { get; private set; }
     public int MouseTestRemainingSeconds { get; private set; }
+    public TimerJitterResult? LastTimerJitterResult { get; private set; }
+    public TimerJitterResult? TimerJitterBaseline { get; private set; }
+    public bool IsTimerJitterTesting { get; private set; }
+    public TimerJitterProgress? LastTimerJitterProgress { get; private set; }
+    public EventAndDriverDiagnosticReport? LastEventDriverReport { get; private set; }
+    public bool IsScanningEventDriver { get; private set; }
     public TimerResolutionSnapshot? LastTimerResolution { get; private set; }
     public GatewayPingResult? LastGatewayPingResult { get; private set; }
     public bool IsPingingGateway { get; private set; }
@@ -626,6 +633,97 @@ public sealed class AppSession
         IsMouseTesting = false;
         MouseTestRemainingSeconds = 0;
         RaiseChanged();
+    }
+
+    public void PinMousePollingBaseline()
+    {
+        if (LastMousePollingResult is null) return;
+        MousePollingBaseline = LastMousePollingResult;
+        RaiseChanged();
+    }
+
+    public void ClearMousePollingBaseline()
+    {
+        if (MousePollingBaseline is null) return;
+        MousePollingBaseline = null;
+        RaiseChanged();
+    }
+
+    public void SetTimerJitterTesting(bool active, TimerJitterProgress? progress = null)
+    {
+        IsTimerJitterTesting = active;
+        LastTimerJitterProgress = progress;
+        RaiseChanged();
+    }
+
+    public void SetTimerJitterResult(TimerJitterResult result)
+    {
+        LastTimerJitterResult = result;
+        IsTimerJitterTesting = false;
+        LastTimerJitterProgress = null;
+        RaiseChanged();
+    }
+
+    public void PinTimerJitterBaseline()
+    {
+        if (LastTimerJitterResult is null) return;
+        TimerJitterBaseline = LastTimerJitterResult;
+        RaiseChanged();
+    }
+
+    public void ClearTimerJitterBaseline()
+    {
+        if (TimerJitterBaseline is null) return;
+        TimerJitterBaseline = null;
+        RaiseChanged();
+    }
+
+    public void SetScanningEventDriver(bool scanning)
+    {
+        if (IsScanningEventDriver == scanning) return;
+        IsScanningEventDriver = scanning;
+        RaiseChanged();
+    }
+
+    public void SetEventDriverReport(EventAndDriverDiagnosticReport report)
+    {
+        LastEventDriverReport = report;
+        IsScanningEventDriver = false;
+        RaiseChanged();
+    }
+
+    public sealed record MeasurementDelta(
+        double DeltaValue,
+        bool WithinDeadband,
+        bool IsImproved
+    );
+
+    /// <summary>
+    /// Computes p95 Timer Jitter delta (current - baseline) with a 0.05 ms deadband to ignore noise.
+    /// Lower jitter is better.
+    /// </summary>
+    public static MeasurementDelta ComputeTimerJitterDelta(
+        TimerJitterResult baseline,
+        TimerJitterResult current,
+        double deadbandMs = 0.05)
+    {
+        double delta = Math.Round(current.P95Ms - baseline.P95Ms, 3);
+        bool within = Math.Abs(delta) < deadbandMs;
+        return new MeasurementDelta(delta, within, IsImproved: !within && delta < 0);
+    }
+
+    /// <summary>
+    /// Computes Mouse Polling jitter delta (current - baseline) with a 0.05 ms deadband.
+    /// Lower jitter is better.
+    /// </summary>
+    public static MeasurementDelta ComputeMousePollingJitterDelta(
+        MousePollingResult baseline,
+        MousePollingResult current,
+        double deadbandMs = 0.05)
+    {
+        double delta = Math.Round(current.JitterMs - baseline.JitterMs, 3);
+        bool within = Math.Abs(delta) < deadbandMs;
+        return new MeasurementDelta(delta, within, IsImproved: !within && delta < 0);
     }
 
     public void SetTimerResolution(TimerResolutionSnapshot snapshot, bool forceNotify = false)

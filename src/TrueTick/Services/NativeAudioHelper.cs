@@ -11,7 +11,10 @@ public sealed record DefaultAudioEndpointInfo(
     int? DisableSysFx,
     string FxPropertiesSubKey,
     int? FormFactor = null,
-    string EnumeratorName = ""
+    string EnumeratorName = "",
+    uint SampleRate = 0,
+    ushort ValidBitsPerSample = 0,
+    ushort Channels = 0
 );
 
 public static class NativeAudioHelper
@@ -123,7 +126,7 @@ public static class NativeAudioHelper
             string fxSubKey = baseSubKey + @"\FxProperties";
 
             string friendly = ReadEndpointName(propsSubKey, guid);
-            string formatLabel = ReadEndpointFormat(propsSubKey);
+            var (formatLabel, sampleRate, validBits, channels) = ReadEndpointFormatDetails(propsSubKey);
             int? disableSysFx = ReadDisableSysFx(fxSubKey);
             var (formFactor, enumeratorName) = ReadEndpointFormFactorAndEnumerator(propsSubKey);
 
@@ -134,7 +137,10 @@ public static class NativeAudioHelper
                 DisableSysFx: disableSysFx,
                 FxPropertiesSubKey: fxSubKey,
                 FormFactor: formFactor,
-                EnumeratorName: enumeratorName);
+                EnumeratorName: enumeratorName,
+                SampleRate: sampleRate,
+                ValidBitsPerSample: validBits,
+                Channels: channels);
         }
         catch
         {
@@ -272,19 +278,19 @@ public static class NativeAudioHelper
         return fallback;
     }
 
-    private static string ReadEndpointFormat(string propsSubKey)
+    private static (string FormatLabel, uint SampleRate, ushort ValidBitsPerSample, ushort Channels) ReadEndpointFormatDetails(string propsSubKey)
     {
         try
         {
             using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             using var key = root.OpenSubKey(propsSubKey, writable: false);
             if (key?.GetValue(PropDeviceFormat) is not byte[] blob || blob.Length < 26)
-                return LocalizationService.IsEnglish ? "Default format" : "Varsayılan format";
+                return (LocalizationService.IsEnglish ? "Default format" : "Varsayılan format", 0u, 0, 0);
 
             // MMDevices PROPVARIANT BLOB header = 8 bytes, followed by WAVEFORMATEX/EXTENSIBLE
             int ofs = 8;
             if (blob.Length < ofs + 18)
-                return LocalizationService.IsEnglish ? "Default format" : "Varsayılan format";
+                return (LocalizationService.IsEnglish ? "Default format" : "Varsayılan format", 0u, 0, 0);
 
             ushort formatTag = BitConverter.ToUInt16(blob, ofs);
             ushort channels = BitConverter.ToUInt16(blob, ofs + 2);
@@ -299,11 +305,11 @@ public static class NativeAudioHelper
             }
 
             string chLabel = channels == 2 ? "Stereo" : $"{channels}ch";
-            return $"{sampleRate} Hz / {validBits}-bit {chLabel}";
+            return ($"{sampleRate} Hz / {validBits}-bit {chLabel}", sampleRate, validBits, channels);
         }
         catch
         {
-            return LocalizationService.IsEnglish ? "Unavailable" : "Okunamadı";
+            return (LocalizationService.IsEnglish ? "Unavailable" : "Okunamadı", 0u, 0, 0);
         }
     }
 

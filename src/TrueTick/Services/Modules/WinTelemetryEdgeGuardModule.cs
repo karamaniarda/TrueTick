@@ -9,7 +9,7 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
     private const string EdgePolicyKey = @"SOFTWARE\Policies\Microsoft\Edge";
 
     public string Id => ModuleId;
-    public string Title => "Telemetri, P2P & Edge Freni";
+    public string Title => "Telemetri ve Arka Plan Ön Yükleme";
     public string Category => "Sistem";
     public ModuleTier Tier => ModuleTier.Optional;
     public bool RequiresAdmin => true;
@@ -64,15 +64,15 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
             Title: Title,
             Category: Category,
             ShortSummary: "Arka plan veri paylaşımını ve tarayıcı ön yükleme yükünü azaltır.",
-            EngineeringNote: "Resmi grup politikaları ile Home/Pro'da AllowTelemetry<=1 (mevcut 0 ise korunur, Enterprise/Edu'da 0), DODownloadMode=0 ve Edge StartupBoost/BackgroundMode=0 ayarlar; Windows Update'i bozmaz.",
+            EngineeringNote: "Arka planda ağ ve bellek tüketen Windows tanılama verisi paylaşımını, P2P güncelleme dağıtımını ve tarayıcı başlangıç ön yüklemesini sınırlar. Resmi HKLM politikalarıyla AllowTelemetry (mevcut 0 korunur), DODownloadMode=0 ve Edge StartupBoost/BackgroundMode=0 ayarlar; Windows Update'i bozmaz.",
             State: optimal ? ModuleState.Optimal : ModuleState.Improvable,
-            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Iyilestirilebilir,
+            StateLabel: optimal ? StateLabels.Aktif : StateLabels.Uygulanabilir,
             RequiresAdmin: true,
             DiffRows: rows,
             AffectedItems: Array.Empty<string>(),
             AutoRecommended: false,
             Tier: Tier,
-            TradeoffNote: "Ne zaman açmalı: Arka plan ağ/RAM yükünü azaltmak isteyenler için güvenlidir. Microsoft Edge'in hızlı başlangıç ön yüklemesini kapatır. Resmi HKLM grup politikası kullanıldığı için Windows Ayarları veya Edge içinde 'kuruluşunuz tarafından yönetiliyor' bandı görülebilir; geri alınca kaybolur.",
+            TradeoffNote: "Microsoft Edge hızlı başlangıç ön yüklemesi kapanır. Resmi HKLM grup politikası kullanıldığı için Windows Ayarları veya Edge içinde 'kuruluşunuz tarafından yönetiliyor' bandı görülebilir; geri alınca kaybolur.",
             IconGlyph: IconGlyph);
     }
 
@@ -120,7 +120,7 @@ public sealed class WinTelemetryEdgeGuardModule : IOptimizationModule
                 $"Telemetry & Edge: {telemetryProof}, DODownloadMode=0, Edge StartupBoost/Bg=0"));
             return new OperationResult(
                 true,
-                ModuleHelpers.T("Windows telemetri, P2P teslimat ve Edge arka plan freni uygulandı.", "Windows telemetry, P2P delivery, and Edge background brake applied."),
+                ModuleHelpers.T("Windows telemetri, P2P teslimat ve Edge arka plan ön yükleme politikaları uygulandı.", "Windows telemetry, P2P delivery, and Edge background preload policies applied."),
                 BackupFilePath: savedPath);
         }
         catch (UnauthorizedAccessException ex)

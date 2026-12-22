@@ -43,7 +43,7 @@ public static class KnownGameCatalog
         new("lol", "League of Legends",
             new[] { "League of Legends", "Riot Game league_of_legends.live" },
             Array.Empty<string>(),
-            new[] { @"Game\League of Legends.exe" },
+            new[] { @"Game\League of Legends.exe", @"live\Game\League of Legends.exe" },
             new[] { "League of Legends.exe" }),
 
         new("dota2", "Dota 2",
@@ -193,7 +193,7 @@ public static class KnownGameCatalog
         "cefsharp", "qtwebengine", "webview", "reportbug", "bugsplat", "diagnostic",
         "helper", "service", "dedicated", "server", "editor", "modtool", "benchmark",
         "config", "bootstrapper", "start_protected_game", "epicwebhelper", "steamwebhelper",
-        "unitycrashhandler", "ue4prereq", "ueprereq", "javelin"
+        "unitycrashhandler", "ue4prereq", "ueprereq", "javelin", "riotclient", "vanguard"
     };
 
     // Doğrulanmış oyun-dışı Steam AppID'leri (uydurma AppID içermez)
