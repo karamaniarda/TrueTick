@@ -134,7 +134,7 @@ gh attestation verify TrueTick.exe -R karamaniarda/TrueTick
 
 ## Neden Yönetici Yetkisi?
 
-* **Varsayılan olarak salt-okunur:** TrueTick UAC zorlamadan standart kullanıcı yetkisiyle açılır (ilk açılışta Türkçe Windows sistemlerde Türkçe, diğer tüm sistemlerde İngilizce başlar; üst çubuktan anlık TR ↔ EN geçişi yapılır). Donanım taraması, Oyuna Hazır mı kontrolü, PCIe MSI Mode teşhisi ve anonim rapor dışa aktarımı yönetici yetkisi gerektirmez.
+* **Varsayılan olarak salt-okunur:** TrueTick UAC zorlamadan standart kullanıcı yetkisiyle açılır (ilk açılışta Türkçe Windows sistemlerde Türkçe, diğer tüm sistemlerde İngilizce başlar; üst çubuktan anlık TR ↔ EN geçişi yapılır). Donanım taraması, Tanılama sekmesi (zamanlayıcı sapması, fare yoklama, olay günlüğü, sürücü yaşı), PCIe MSI Mode teşhisi ve anonim rapor dışa aktarımı yönetici yetkisi gerektirmez.
 * **Yalnızca yazma anında yükseltme:** Yönetici yetkisi yalnızca siz açıkça sistem düzeyinde ayar uygularken, Windows servisi veya başlangıç kaydı düzenlerken, `DISM`/`SFC` çalıştırırken veya makine düzeyi yedek geri yüklerken (`HKLM`, Service Control Manager, `powrprof.dll`) temalı UAC yeniden başlatma onay penceresiyle istenir.
 * **Farklı-hesap güvenlik kilidi:** Oturum açmış kullanıcıdan farklı bir yönetici hesabıyla yükseltme yapıldığında, yanlış kullanıcı profiline yazmamak için tüm `HKCU` ve kullanıcı profili değişiklikleri otomatik kilitlenir.
 * **En az yetkili ses yazımı:** Ses ayarı (`DisableSysFx`), `TrustedInstaller` ACL sahipliğini değiştirmeden `SeBackupPrivilege` / `SeRestorePrivilege` ile uygulanır.
@@ -160,7 +160,7 @@ Arayüzden gizlilik temiz `.truetick.json` profilleri dışa/içe aktarabilir (y
 Gereksinim: Windows 11 (`x64`) ve `.NET 10 SDK`.
 
 ```powershell
-# Çözümü derle (0 hata, 0 uyarı) ve 117 deterministik testi çalıştır
+# Çözümü derle (0 hata, 0 uyarı) ve 121 deterministik testi çalıştır (+ CI'da --ci-live-hkcu ile 1 izole canlı HKCU testi)
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 

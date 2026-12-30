@@ -11,11 +11,11 @@
   * **`Recommended` (10 modül):** Donanıma uygun, görselliği etkilemeyen çekirdek ayarlar. **"Önerilenleri Uygula"** yalnızca `Tier == Recommended && AutoRecommended == true` modülleri ortak **Dry-Run Fark Önizleme** modalıyla onaylayarak uygular.
   * **`Optional` (10 modül):** Kullanım alışkanlığına bağlı uzman ayarları (`audio_comms_ducking` ve Bit-0 erişilebilirlik kalkanlı `accessibility_hotkeys_off` dahil). Otomatik pakete asla girmez.
   * **`Maintenance` (2 modül):** Bozuk ayar onarımı ve açılışta dosya sistemi taramayan on-demand 5 kategorili şeffaf geçici dosya temizliği.
-* **Nötr Grafit Kabuk, `PerMonitorV2` DPI & `CanResize` (`1160×720`, Min `1080×620`):**
-  * `app.manifest` (`asInvoker`, `PerMonitorV2`), `WM_GETMINMAXINFO` görev çubuğu taşma koruması ve `OnDpiChanged` (`100% Display` / `>100% Ideal`) metin keskinliği.
+* **Nötr Grafit Kabuk, `PerMonitorV2` DPI & Sabit `1160×720` (`CanMinimize`):**
+  * `app.manifest` (`asInvoker`, `PerMonitorV2`), `ApplyFixedWindowBounds()` küçük/yüksek DPI ekran sığdırma koruması ve `OnDpiChanged` (`100% Display` / `>100% Ideal`) metin keskinliği.
   * Saf XAML vektör `TrueTickLogoImage` + `Assets/truetick-icon.svg` kaynaklı 9 katmanlı `truetick.ico` (`16/20/24/32/40/48/64/128/256 px`).
-  * `180 px` Sol Rail (`#1B1D22`) + 5 renkli Aday B tek kayan damla (`Özet` `#34D399` | `Optimizasyon` `#8F85F8` | `Tanılama` `#F2C94C` | `Bakım` `#DF6482` | `Yedekler` `#5DA9F6`) + `36 px` çizgisiz sağ üst caption bandı (`TR/EN`, `Yönetici`, `0 px` yerli `Min/Max/Close`).
-  * Boşta `%0 GPU` kuralı: `BitmapCache`, `MouseMove` Reveal, `Mica` ve `RepeatBehavior="Forever"` yasaktır; tüm mikro-animasyonlar `120 fps` ve `UiMotionHelper.ShouldAnimate()` kapılıdır.
+  * `180 px` Sol Rail (`#1F2023`) + 5 renkli 2 parçalı kopan damla (`Özet` `#34D399` | `Optimizasyon` `#8F85F8` | `Tanılama` `#F2C94C` | `Bakım` `#DF6482` | `Yedekler` `#5DA9F6`) + `36 px` çizgisiz sağ üst caption bandı (`TR/EN`, `Yönetici`, `0 px` yerli `Min/Close` 2 parçalı pencere kontrolü).
+  * Boşta `%0 GPU` kuralı: `BitmapCache`, `BlurEffect`, `MouseMove` Reveal, `Mica`, `DrawingBrush` ve `RepeatBehavior="Forever"` yasaktır; tüm mikro-animasyonlar aktif monitör Hz'ine kilitli dinamik `60–240 Hz` ve `UiMotionHelper.ShouldAnimate()` kapılıdır.
 * **Atomik & Paket İçi Tek Modül Geri Alma (`BackupManager`):** `DWord`, `QWord`, `String`, `ExpandString`, `MultiString`, `Binary`, `PowerCfg`, `ServiceStartType`, `ScheduledTask`, `JsonFile` ve `DisplayMode` yedeklerini `.tmp -> File.Move` ile atomik kaydeder. `BackupDiffRow.SourceModuleId` ile paket yedekleri `BackupsView` içinde modül bazlı gruplanır ve tekil modül geri alma desteklenir.
 * **Taşınabilir Profil (`.truetick.json`) & CLI:** `ExportProfile` yalnızca gerçekten `Aktif` bakım-dışı modülleri dışa aktarır; `ImportProfileAsync` ortak Dry-Run modalından ("Uygulanacak / Zaten Aktif / Bu donanımda gerek yok") geçer. Headless `--export-report <dosya.md|.txt>` ve `--apply-profile <profil.truetick.json>` CLI desteği korunur.
 
@@ -39,7 +39,7 @@ TrueTick/
 │       │   ├── truetick-icon.svg           (Vektör kaynak)
 │       │   └── truetick.ico                (9 katman: 16..256 px)
 │       ├── App.xaml / App.xaml.cs          (Nötr Grafit tema, saf XAML vektör logo, single-instance Mutex, CLI)
-│       ├── MainWindow.xaml / .xaml.cs      (180 px Sol Rail, Aday B damla, PerMonitorV2, ortak Dry-Run modalı)
+│       ├── MainWindow.xaml / .xaml.cs      (180 px Sol Rail, 2 parçalı kopan damla, PerMonitorV2, ortak Dry-Run modalı)
 │       ├── ThemedDialog.xaml / .xaml.cs    (Temalı onay / hata / geri sayım penceresi)
 │       ├── Views/
 │       │   ├── OverviewView.xaml(.cs)      (2 sütun Workbench: 6 satırlı Donanım + 10 çentikli Temel Ayarlar + maks. 3 Adım)
@@ -63,11 +63,11 @@ TrueTick/
 │           ├── StartupAuditorService.cs    (StartupApproved + StartupFolder parity + salt-okunur Zamanlanmış Görevler)
 │           ├── SystemHealthService.cs      (DISM/SFC 3 adımlı stepper + salt-okunur CBS.log özeti)
 │           ├── MsiModeDiagnosticService.cs (%100 salt-okunur PCIe MSI Mode tablosu)
-│           ├── UiMotionHelper.cs           (120 fps Aday B kayan damla, yönlü geçiş, kademeli tick, ShouldAnimate kapısı)
+│           ├── UiMotionHelper.cs           (Dinamik 60-240 Hz 2 parçalı kopan damla, yönlü geçiş, kademeli tick, ShouldAnimate kapısı)
 │           ├── Strings.cs / ModuleLocalization.cs / LocalizationService.cs (Doğal TR/EN sözlük ve canlı dil geçişi)
 │           └── Modules/                    (22 modül: 10 Önerilen + 10 İsteğe Bağlı + 2 Bakım)
 └── tests/
-    └── TrueTick.Tests/                     (Sıfır-NuGet izole deterministik test paketi — 117 test + --ci-live-hkcu)
+    └── TrueTick.Tests/                     (Sıfır-NuGet izole deterministik test paketi — 121 deterministik + 1 CI izole canlı --ci-live-hkcu testi)
         ├── TrueTick.Tests.csproj
         └── Program.cs
 ```

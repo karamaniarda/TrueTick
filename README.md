@@ -134,7 +134,7 @@ gh attestation verify TrueTick.exe -R karamaniarda/TrueTick
 
 ## Why Administrator?
 
-* **Read-only by default:** TrueTick opens as a standard user without forcing a UAC prompt (selecting Turkish on Turkish Windows UI locales and English on all other locales on first launch, with instant in-app TR ↔ EN switching). Hardware inspection, Game Ready checks, PCIe MSI Mode diagnostics, and anonymous report exports work without elevation.
+* **Read-only by default:** TrueTick opens as a standard user without forcing a UAC prompt (selecting Turkish on Turkish Windows UI locales and English on all other locales on first launch, with instant in-app TR ↔ EN switching). Hardware inspection, the Diagnostics tab (timer jitter, raw input mouse polling, event log, driver age), PCIe MSI Mode diagnostics, and anonymous report exports work without elevation.
 * **Elevation only when writing:** Administrator rights are requested via a themed UAC restart confirmation dialog only when you explicitly apply a system-level setting, adjust a Windows service or startup entry, run `DISM`/`SFC`, or restore a machine-level backup (`HKLM`, Service Control Manager, `powrprof.dll`).
 * **Cross-account safety lock:** If you elevate with a different administrator account than the signed-in user, TrueTick automatically locks all per-user (`HKCU` and user-profile) mutations and restores so it never writes to the wrong profile.
 * **Least-privilege audio writes:** Audio endpoint tweaks (`DisableSysFx`) use `SeBackupPrivilege` / `SeRestorePrivilege` without modifying `TrustedInstaller` ACL ownership.
@@ -160,7 +160,7 @@ Export and import privacy-clean `.truetick.json` profiles (module IDs and option
 Requirements: Windows 11 (`x64`) and the `.NET 10 SDK`.
 
 ```powershell
-# Build solution (0 errors, 0 warnings) and run all 117 deterministic tests
+# Build solution (0 errors, 0 warnings) and run all 121 deterministic tests (+ 1 isolated live HKCU test in CI via --ci-live-hkcu)
 dotnet build src/TrueTick/TrueTick.csproj -c Release /warnaserror
 dotnet run --project tests/TrueTick.Tests/TrueTick.Tests.csproj -c Release
 
